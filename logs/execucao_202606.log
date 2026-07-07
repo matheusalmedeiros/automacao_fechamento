@@ -1,0 +1,1269 @@
+2026-06-24 11:10:15,656 - INFO - main - === INICIANDO PIPELINE DE FECHAMENTO FINANCEIRO ===
+2026-06-24 11:10:15,657 - INFO - utils.calendario - Iniciando apuração do calendário comercial entre 2026-06-01 e 2026-06-24.
+2026-06-24 11:10:15,846 - INFO - utils.calendario - Apuração concluída: 18.599999999999998 dias úteis ponderados calculados.
+2026-06-24 11:10:15,847 - INFO - main - Dias úteis apurados para o período: 18.599999999999998
+2026-06-24 11:10:15,847 - INFO - extrator - Iniciando varredura e extração de dados no diretório raw/.
+2026-06-24 11:10:15,847 - INFO - extrator - Aplicando extração no arquivo: CMV 20.05.TXT
+2026-06-24 11:10:15,849 - INFO - extrator - Aplicando extração no arquivo: CMV 20.06.TXT
+2026-06-24 11:10:15,850 - INFO - extrator - Aplicando extração no arquivo: CMV ANA 20.05.TXT
+2026-06-24 11:10:15,859 - INFO - extrator - Aplicando extração no arquivo: CMV ANA 20.06.TXT
+2026-06-24 11:10:15,870 - INFO - extrator - Aplicando extração no arquivo: Movimento 20.05.TXT
+2026-06-24 11:10:15,871 - CRITICAL - main - Pipeline interrompido devido a erro crítico: name 'cite' is not defined
+2026-06-24 11:12:31,242 - INFO - main - === INICIANDO PIPELINE DE FECHAMENTO FINANCEIRO ===
+2026-06-24 11:12:31,243 - INFO - utils.calendario - Iniciando apuração do calendário comercial entre 2026-06-01 e 2026-06-24.
+2026-06-24 11:12:31,411 - INFO - utils.calendario - Apuração concluída: 18.599999999999998 dias úteis ponderados calculados.
+2026-06-24 11:12:31,411 - INFO - main - Dias úteis apurados para o período: 18.599999999999998
+2026-06-24 11:12:31,412 - INFO - extrator - Iniciando varredura e extração de dados no diretório raw/.
+2026-06-24 11:12:31,412 - INFO - extrator - Aplicando extração no arquivo: CMV 20.05.TXT
+2026-06-24 11:12:31,413 - INFO - extrator - Aplicando extração no arquivo: CMV 20.06.TXT
+2026-06-24 11:12:31,414 - INFO - extrator - Aplicando extração no arquivo: CMV ANA 20.05.TXT
+2026-06-24 11:12:31,423 - INFO - extrator - Aplicando extração no arquivo: CMV ANA 20.06.TXT
+2026-06-24 11:12:31,432 - INFO - extrator - Aplicando extração no arquivo: Movimento 20.05.TXT
+2026-06-24 11:12:31,433 - INFO - extrator - Aplicando extração no arquivo: Movimento 20.06.TXT
+2026-06-24 11:12:31,434 - INFO - extrator - Fase de extração (Extract) finalizada. Dados carregados na memória.
+2026-06-24 11:12:31,435 - INFO - processador - Iniciando transformação e reconciliação de dados de custo.
+2026-06-24 11:12:31,441 - INFO - processador - Reconciliação de regras de negócio concluída com sucesso.
+2026-06-24 11:12:31,441 - INFO - processador - Iniciando compilação do dashboard executivo em formato .xlsx.
+2026-06-24 11:12:31,697 - INFO - processador - Dashboard físico gerado e salvo em: C:\Users\teteu\Desktop\Casa\Automação de Fechamento Financeiro\automacao_fechamento\data\processed\Fechamento_Consolidado_2026_06.xlsx
+2026-06-24 11:12:31,697 - INFO - notificador - Iniciando preparação do informe executivo via integração COM (Outlook).
+2026-06-24 11:12:33,084 - INFO - notificador - Planilha anexada com sucesso: C:\Users\teteu\Desktop\Casa\Automação de Fechamento Financeiro\automacao_fechamento\data\processed\Fechamento_Consolidado_2026_06.xlsx
+2026-06-24 11:12:34,474 - INFO - notificador - E-mail renderizado com sucesso no Outlook. Aguardando validação do usuário.
+2026-06-24 11:12:34,503 - INFO - main - === PIPELINE CONCLUÍDO COM SUCESSO ===
+2026-06-24 11:39:11,086 - INFO - main - === INICIANDO PIPELINE DE FECHAMENTO FINANCEIRO ===
+2026-06-24 11:39:11,087 - INFO - utils.calendario - Iniciando apuração do calendário comercial entre 2026-06-01 e 2026-06-24.
+2026-06-24 11:39:11,265 - INFO - utils.calendario - Apuração concluída: 18.599999999999998 dias úteis ponderados calculados.
+2026-06-24 11:39:11,266 - INFO - main - Dias úteis apurados para o período: 18.599999999999998
+2026-06-24 11:39:11,266 - INFO - extrator - Iniciando varredura com rastreamento de seção no diretório raw/.
+2026-06-24 11:39:11,266 - INFO - extrator - Extraindo blocos do arquivo: CMV 20.05.TXT
+2026-06-24 11:39:11,267 - INFO - extrator - Extraindo blocos do arquivo: CMV 20.06.TXT
+2026-06-24 11:39:11,268 - INFO - extrator - Extraindo blocos do arquivo: CMV ANA 20.05.TXT
+2026-06-24 11:39:11,354 - INFO - extrator - Extraindo blocos do arquivo: CMV ANA 20.06.TXT
+2026-06-24 11:39:11,437 - INFO - extrator - Extraindo blocos do arquivo: Movimento 20.05.TXT
+2026-06-24 11:39:11,438 - INFO - extrator - Extraindo blocos do arquivo: Movimento 20.06.TXT
+2026-06-24 11:39:11,439 - INFO - processador - Iniciando reconciliação analítica (Revenda vs. Requisição).
+2026-06-24 11:39:11,448 - INFO - processador - Iniciando compilação estética do dashboard.
+2026-06-24 11:39:11,620 - INFO - processador - Dashboard gerado com layout final em: C:\Users\teteu\Desktop\Casa\Automação de Fechamento Financeiro\automacao_fechamento\data\processed\Fechamento_Consolidado_2026_06.xlsx
+2026-06-24 11:39:11,620 - INFO - notificador - Iniciando preparação do informe executivo via integração COM (Outlook).
+2026-06-24 11:39:11,645 - INFO - notificador - Planilha anexada com sucesso: C:\Users\teteu\Desktop\Casa\Automação de Fechamento Financeiro\automacao_fechamento\data\processed\Fechamento_Consolidado_2026_06.xlsx
+2026-06-24 11:39:11,888 - INFO - notificador - E-mail renderizado com sucesso no Outlook. Aguardando validação do usuário.
+2026-06-24 11:39:11,905 - INFO - main - === PIPELINE CONCLUÍDO COM SUCESSO ===
+2026-06-24 11:44:37,765 - INFO - main - === INICIANDO PIPELINE DE FECHAMENTO FINANCEIRO ===
+2026-06-24 11:44:37,766 - INFO - utils.calendario - Iniciando apuração do calendário comercial entre 2026-06-01 e 2026-06-24.
+2026-06-24 11:44:37,941 - INFO - utils.calendario - Apuração concluída: 18.599999999999998 dias úteis ponderados calculados.
+2026-06-24 11:44:37,941 - INFO - main - Dias úteis apurados para o período: 18.599999999999998
+2026-06-24 11:44:37,942 - INFO - extrator - Iniciando varredura com rastreamento de seção no diretório raw/.
+2026-06-24 11:44:37,942 - INFO - extrator - Extraindo blocos do arquivo: CMV 20.05.TXT
+2026-06-24 11:44:37,943 - INFO - extrator - Extraindo blocos do arquivo: CMV 20.06.TXT
+2026-06-24 11:44:37,944 - INFO - extrator - Extraindo blocos do arquivo: CMV ANA 20.05.TXT
+2026-06-24 11:44:38,026 - INFO - extrator - Extraindo blocos do arquivo: CMV ANA 20.06.TXT
+2026-06-24 11:44:38,105 - INFO - extrator - Extraindo blocos do arquivo: Movimento 20.05.TXT
+2026-06-24 11:44:38,106 - INFO - extrator - Extraindo blocos do arquivo: Movimento 20.06.TXT
+2026-06-24 11:44:38,108 - INFO - processador - Iniciando reconciliação analítica (Revenda vs. Requisição).
+2026-06-24 11:44:38,115 - INFO - processador - Iniciando compilação estética do dashboard.
+2026-06-24 11:44:38,277 - INFO - processador - Dashboard gerado com layout final em: C:\Users\teteu\Desktop\Casa\Automação de Fechamento Financeiro\automacao_fechamento\data\processed\Fechamento_Consolidado_2026_06.xlsx
+2026-06-24 11:44:38,278 - INFO - notificador - Iniciando preparação do informe executivo via integração COM (Outlook).
+2026-06-24 11:44:38,745 - INFO - notificador - Planilha anexada com sucesso: C:\Users\teteu\Desktop\Casa\Automação de Fechamento Financeiro\automacao_fechamento\data\processed\Fechamento_Consolidado_2026_06.xlsx
+2026-06-24 11:44:39,205 - INFO - notificador - E-mail renderizado com sucesso no Outlook. Aguardando validação do usuário.
+2026-06-24 11:44:39,227 - INFO - main - === PIPELINE CONCLUÍDO COM SUCESSO ===
+2026-06-24 11:45:03,972 - INFO - main - === INICIANDO PIPELINE DE FECHAMENTO FINANCEIRO ===
+2026-06-24 11:45:03,972 - INFO - utils.calendario - Iniciando apuração do calendário comercial entre 2026-06-01 e 2026-06-24.
+2026-06-24 11:45:04,149 - INFO - utils.calendario - Apuração concluída: 18.599999999999998 dias úteis ponderados calculados.
+2026-06-24 11:45:04,149 - INFO - main - Dias úteis apurados para o período: 18.599999999999998
+2026-06-24 11:45:04,149 - INFO - extrator - Iniciando varredura com rastreamento de seção no diretório raw/.
+2026-06-24 11:45:04,150 - INFO - extrator - Extraindo blocos do arquivo: CMV 20.05.TXT
+2026-06-24 11:45:04,151 - INFO - extrator - Extraindo blocos do arquivo: CMV 20.06.TXT
+2026-06-24 11:45:04,152 - INFO - extrator - Extraindo blocos do arquivo: CMV ANA 20.05.TXT
+2026-06-24 11:45:04,235 - INFO - extrator - Extraindo blocos do arquivo: CMV ANA 20.06.TXT
+2026-06-24 11:45:04,315 - INFO - extrator - Extraindo blocos do arquivo: Movimento 20.05.TXT
+2026-06-24 11:45:04,316 - INFO - extrator - Extraindo blocos do arquivo: Movimento 20.06.TXT
+2026-06-24 11:45:04,317 - INFO - processador - Iniciando reconciliação analítica (Revenda vs. Requisição).
+2026-06-24 11:45:04,325 - INFO - processador - Iniciando compilação estética do dashboard.
+2026-06-24 11:45:04,498 - INFO - processador - Dashboard gerado com layout final em: C:\Users\teteu\Desktop\Casa\Automação de Fechamento Financeiro\automacao_fechamento\data\processed\Fechamento_Consolidado_2026_06.xlsx
+2026-06-24 11:45:04,498 - INFO - notificador - Iniciando preparação do informe executivo via integração COM (Outlook).
+2026-06-24 11:45:04,504 - ERROR - notificador - Falha de integração com o cliente de e-mail: (-2147352567, 'Exceção.', (4096, 'Microsoft Outlook', 'Falha na operação.', None, 0, -2147467259), None)
+2026-06-24 11:45:04,505 - CRITICAL - main - Pipeline interrompido devido a erro crítico: (-2147352567, 'Exceção.', (4096, 'Microsoft Outlook', 'Falha na operação.', None, 0, -2147467259), None)
+2026-06-24 12:45:11,235 - INFO - main - === INICIANDO PIPELINE DE FECHAMENTO FINANCEIRO ===
+2026-06-24 12:45:11,236 - INFO - utils.calendario - Iniciando apuração do calendário comercial entre 2026-06-01 e 2026-06-24.
+2026-06-24 12:45:11,418 - INFO - utils.calendario - Apuração concluída: 18.599999999999998 dias úteis ponderados calculados.
+2026-06-24 12:45:11,418 - INFO - main - Dias úteis apurados para o período: 18.599999999999998
+2026-06-24 12:45:11,419 - INFO - extrator - Iniciando varredura com rastreamento de seção no diretório raw/.
+2026-06-24 12:45:11,419 - INFO - extrator - Extraindo blocos do arquivo: CMV 20.05.TXT
+2026-06-24 12:45:11,425 - INFO - extrator - Extraindo blocos do arquivo: CMV 20.06.TXT
+2026-06-24 12:45:11,431 - INFO - extrator - Extraindo blocos do arquivo: CMV ANA 20.05.TXT
+2026-06-24 12:45:11,519 - INFO - extrator - Extraindo blocos do arquivo: CMV ANA 20.06.TXT
+2026-06-24 12:45:11,604 - INFO - extrator - Extraindo blocos do arquivo: Movimento 20.05.TXT
+2026-06-24 12:45:11,611 - INFO - extrator - Extraindo blocos do arquivo: Movimento 20.06.TXT
+2026-06-24 12:45:11,617 - INFO - processador - Iniciando reconciliação analítica (Revenda vs. Requisição).
+2026-06-24 12:45:11,627 - INFO - processador - Iniciando compilação estética do dashboard.
+2026-06-24 12:45:11,881 - INFO - processador - Dashboard gerado com layout final em: C:\Users\teteu\Desktop\Casa\Automação de Fechamento Financeiro\automacao_fechamento\data\processed\Fechamento_Consolidado_2026_06.xlsx
+2026-06-24 12:45:11,881 - INFO - notificador - Iniciando preparação do informe executivo via integração COM (Outlook).
+2026-06-24 12:45:12,410 - INFO - notificador - Planilha anexada com sucesso: C:\Users\teteu\Desktop\Casa\Automação de Fechamento Financeiro\automacao_fechamento\data\processed\Fechamento_Consolidado_2026_06.xlsx
+2026-06-24 12:45:12,893 - INFO - notificador - E-mail renderizado com sucesso no Outlook. Aguardando validação do usuário.
+2026-06-24 12:45:12,913 - INFO - main - === PIPELINE CONCLUÍDO COM SUCESSO ===
+2026-06-24 12:53:17,528 - INFO - main - === INICIANDO PIPELINE DE FECHAMENTO (MODO SQL) ===
+2026-06-24 12:53:17,528 - INFO - utils.calendario - Iniciando apuração do calendário comercial entre 2026-06-01 e 2026-06-24.
+2026-06-24 12:53:17,707 - INFO - utils.calendario - Apuração concluída: 18.599999999999998 dias úteis ponderados calculados.
+2026-06-24 12:53:17,707 - INFO - extrator - Iniciando varredura com rastreamento de seção no diretório raw/.
+2026-06-24 12:53:17,708 - INFO - extrator - Extraindo blocos do arquivo: CMV 20.05.TXT
+2026-06-24 12:53:17,709 - INFO - extrator - Extraindo blocos do arquivo: CMV 20.06.TXT
+2026-06-24 12:53:17,710 - INFO - extrator - Extraindo blocos do arquivo: CMV ANA 20.05.TXT
+2026-06-24 12:53:17,791 - INFO - extrator - Extraindo blocos do arquivo: CMV ANA 20.06.TXT
+2026-06-24 12:53:17,873 - INFO - extrator - Extraindo blocos do arquivo: Movimento 20.05.TXT
+2026-06-24 12:53:17,875 - INFO - extrator - Extraindo blocos do arquivo: Movimento 20.06.TXT
+2026-06-24 12:53:17,879 - INFO - processador - Iniciando reconciliação analítica (Revenda vs. Requisição).
+2026-06-24 12:53:17,890 - INFO - database - Iniciando persistência de dados no SQL para o mês 2026_06.
+2026-06-24 12:53:17,908 - INFO - database - Dados salvos com sucesso no banco: C:\Users\teteu\Desktop\Casa\Automação de Fechamento Financeiro\automacao_fechamento\data\processed\base_fechamentos.db
+2026-06-24 12:53:17,909 - INFO - main - === PIPELINE CONCLUÍDO COM SUCESSO ===
+2026-06-24 12:53:17,909 - INFO - main - Iniciando o servidor web e abrindo o Dashboard no navegador...
+2026-06-24 13:12:57,220 - INFO - extrator - Iniciando varredura e separação de períodos no diretório raw/.
+2026-06-24 13:12:57,388 - INFO - processador - Iniciando processamento por períodos temporais.
+2026-06-24 13:12:57,389 - INFO - utils.calendario - Iniciando apuração do calendário comercial entre 2026-06-01 e 2026-06-20.
+2026-06-24 13:12:57,571 - INFO - utils.calendario - Apuração concluída: 15.599999999999998 dias úteis ponderados calculados.
+2026-06-24 13:12:57,584 - INFO - utils.calendario - Iniciando apuração do calendário comercial entre 2026-05-01 e 2026-05-20.
+2026-06-24 13:12:57,585 - INFO - utils.calendario - Apuração concluída: 13.6 dias úteis ponderados calculados.
+2026-06-24 13:12:57,594 - INFO - database - Persistindo matriz consolidada no banco de dados SQLite.
+2026-06-24 13:12:57,598 - ERROR - database - Falha de I/O no SQLite: Execution failed
+2026-06-24 13:12:57,598 - CRITICAL - main - Erro: Execution failed
+2026-06-24 13:14:38,462 - INFO - extrator - Iniciando varredura e separação de períodos no diretório raw/.
+2026-06-24 13:14:38,631 - INFO - processador - Iniciando processamento por períodos temporais.
+2026-06-24 13:14:38,632 - INFO - utils.calendario - Iniciando apuração do calendário comercial entre 2026-06-01 e 2026-06-20.
+2026-06-24 13:14:38,803 - INFO - utils.calendario - Apuração concluída: 15.599999999999998 dias úteis ponderados calculados.
+2026-06-24 13:14:38,816 - INFO - utils.calendario - Iniciando apuração do calendário comercial entre 2026-05-01 e 2026-05-20.
+2026-06-24 13:14:38,818 - INFO - utils.calendario - Apuração concluída: 13.6 dias úteis ponderados calculados.
+2026-06-24 13:14:38,828 - INFO - database - Persistindo matriz consolidada no banco de dados SQLite.
+2026-06-24 13:14:38,841 - INFO - database - Dados salvos com sucesso. Histórico mantido para os períodos <ArrowStringArray>
+['20/06/2026', '20/05/2026']
+Length: 2, dtype: str
+2026-06-24 13:40:02,793 - INFO - extrator - A iniciar varredura com lógica posicional exata baseada no texto bruto.
+2026-06-24 13:40:02,852 - INFO - processador - Iniciando processamento por períodos temporais.
+2026-06-24 13:40:02,854 - INFO - utils.calendario - Iniciando apuração do calendário comercial entre 2026-06-01 e 2026-06-20.
+2026-06-24 13:40:03,018 - INFO - utils.calendario - Apuração concluída: 15.599999999999998 dias úteis ponderados calculados.
+2026-06-24 13:40:03,039 - INFO - utils.calendario - Iniciando apuração do calendário comercial entre 2026-05-01 e 2026-05-20.
+2026-06-24 13:40:03,041 - INFO - utils.calendario - Apuração concluída: 13.6 dias úteis ponderados calculados.
+2026-06-24 13:40:03,058 - INFO - database - Persistindo matriz consolidada no banco de dados SQLite.
+2026-06-24 13:40:03,066 - INFO - database - Dados salvos com sucesso. Histórico mantido para os períodos <ArrowStringArray>
+['20/06/2026', '20/05/2026']
+Length: 2, dtype: str
+2026-06-24 13:43:49,994 - INFO - extrator - Iniciando extração via leitura posicional (Fixed-Width).
+2026-06-24 13:43:49,995 - CRITICAL - main - Erro: name 're' is not defined
+2026-06-24 13:45:55,342 - INFO - processador - Iniciando processamento por períodos temporais.
+2026-06-24 13:45:55,343 - INFO - utils.calendario - Iniciando apuração do calendário comercial entre 2026-05-01 e 2026-05-20.
+2026-06-24 13:45:55,515 - INFO - utils.calendario - Apuração concluída: 13.6 dias úteis ponderados calculados.
+2026-06-24 13:45:55,527 - INFO - utils.calendario - Iniciando apuração do calendário comercial entre 2026-06-01 e 2026-06-20.
+2026-06-24 13:45:55,529 - INFO - utils.calendario - Apuração concluída: 15.599999999999998 dias úteis ponderados calculados.
+2026-06-24 13:45:55,538 - INFO - database - Persistindo matriz consolidada no banco de dados SQLite.
+2026-06-24 13:45:55,547 - INFO - database - Dados salvos com sucesso. Histórico mantido para os períodos <ArrowStringArray>
+['20/05/2026', '20/06/2026']
+Length: 2, dtype: str
+2026-06-24 13:50:48,850 - INFO - processador - Iniciando processamento por períodos temporais.
+2026-06-24 13:50:48,852 - INFO - utils.calendario - Iniciando apuração do calendário comercial entre 2026-06-01 e 2026-06-20.
+2026-06-24 13:50:49,025 - INFO - utils.calendario - Apuração concluída: 15.599999999999998 dias úteis ponderados calculados.
+2026-06-24 13:50:49,043 - INFO - utils.calendario - Iniciando apuração do calendário comercial entre 2026-05-01 e 2026-05-20.
+2026-06-24 13:50:49,045 - INFO - utils.calendario - Apuração concluída: 13.6 dias úteis ponderados calculados.
+2026-06-24 13:50:49,061 - INFO - database - Persistindo matriz consolidada no banco de dados SQLite.
+2026-06-24 13:50:49,068 - INFO - database - Dados salvos com sucesso. Histórico mantido para os períodos <ArrowStringArray>
+['20/06/2026', '20/05/2026']
+Length: 2, dtype: str
+2026-06-24 13:53:18,634 - INFO - processador - Iniciando processamento por períodos temporais.
+2026-06-24 13:53:18,636 - INFO - utils.calendario - Iniciando apuração do calendário comercial entre 2026-05-01 e 2026-05-20.
+2026-06-24 13:53:18,809 - INFO - utils.calendario - Apuração concluída: 13.6 dias úteis ponderados calculados.
+2026-06-24 13:53:18,828 - INFO - utils.calendario - Iniciando apuração do calendário comercial entre 2026-06-01 e 2026-06-20.
+2026-06-24 13:53:18,829 - INFO - utils.calendario - Apuração concluída: 15.599999999999998 dias úteis ponderados calculados.
+2026-06-24 13:53:18,846 - INFO - database - Persistindo matriz consolidada no banco de dados SQLite.
+2026-06-24 13:53:18,856 - INFO - database - Dados salvos com sucesso. Histórico mantido para os períodos <ArrowStringArray>
+['20/05/2026', '20/06/2026']
+Length: 2, dtype: str
+2026-06-24 13:54:30,698 - INFO - processador - Iniciando processamento por períodos temporais.
+2026-06-24 13:54:30,700 - INFO - utils.calendario - Iniciando apuração do calendário comercial entre 2026-06-01 e 2026-06-20.
+2026-06-24 13:54:30,878 - INFO - utils.calendario - Apuração concluída: 15.599999999999998 dias úteis ponderados calculados.
+2026-06-24 13:54:30,897 - INFO - utils.calendario - Iniciando apuração do calendário comercial entre 2026-05-01 e 2026-05-20.
+2026-06-24 13:54:30,899 - INFO - utils.calendario - Apuração concluída: 13.6 dias úteis ponderados calculados.
+2026-06-24 13:54:30,915 - INFO - database - Persistindo matriz consolidada no banco de dados SQLite.
+2026-06-24 13:54:30,923 - INFO - database - Dados salvos com sucesso. Histórico mantido para os períodos <ArrowStringArray>
+['20/06/2026', '20/05/2026']
+Length: 2, dtype: str
+2026-06-24 15:52:47,987 - INFO - main - Executando auditoria pré-voo na pasta raw/...
+2026-06-24 15:52:47,988 - CRITICAL - main - Auditoria falhou! Estão faltando os seguintes arquivos na pasta raw: CMV ANA 20.06.TXT
+2026-06-24 15:52:47,988 - CRITICAL - main - Pipeline abortado: Auditoria falhou! Estão faltando os seguintes arquivos na pasta raw: CMV ANA 20.06.TXT
+2026-06-24 16:00:53,695 - INFO - main - Executando auditoria pré-voo na pasta raw/...
+2026-06-24 16:00:53,695 - INFO - main - Auditoria concluída: Arquivos completos para os períodos {'20.05', '20.06'}.
+2026-06-24 16:00:53,749 - INFO - processador - Iniciando processamento por períodos temporais.
+2026-06-24 16:00:53,751 - INFO - utils.calendario - Iniciando apuração do calendário comercial entre 2026-05-01 e 2026-05-20.
+2026-06-24 16:00:53,942 - INFO - utils.calendario - Apuração concluída: 13.6 dias úteis ponderados calculados.
+2026-06-24 16:00:53,963 - INFO - utils.calendario - Iniciando apuração do calendário comercial entre 2026-06-01 e 2026-06-20.
+2026-06-24 16:00:53,964 - INFO - utils.calendario - Apuração concluída: 15.599999999999998 dias úteis ponderados calculados.
+2026-06-24 16:00:53,982 - INFO - database - Persistindo matriz consolidada no banco de dados SQLite.
+2026-06-24 16:00:53,991 - INFO - database - Dados salvos com sucesso. Histórico mantido para os períodos <ArrowStringArray>
+['20/05/2026', '20/06/2026']
+Length: 2, dtype: str
+2026-06-24 16:03:25,953 - INFO - main - Executando auditoria pré-voo na pasta raw/...
+2026-06-24 16:03:25,953 - INFO - main - Auditoria concluída: Arquivos completos para os períodos {'20.06', '20.05'}.
+2026-06-24 16:03:26,005 - INFO - processador - Iniciando processamento por períodos temporais.
+2026-06-24 16:03:26,007 - INFO - utils.calendario - Iniciando apuração do calendário comercial entre 2026-06-01 e 2026-06-20.
+2026-06-24 16:03:26,180 - INFO - utils.calendario - Apuração concluída: 15.599999999999998 dias úteis ponderados calculados.
+2026-06-24 16:03:26,199 - INFO - utils.calendario - Iniciando apuração do calendário comercial entre 2026-05-01 e 2026-05-20.
+2026-06-24 16:03:26,201 - INFO - utils.calendario - Apuração concluída: 13.6 dias úteis ponderados calculados.
+2026-06-24 16:03:26,218 - INFO - database - Persistindo matriz consolidada no banco de dados SQLite.
+2026-06-24 16:03:26,228 - INFO - database - Dados salvos com sucesso. Histórico mantido para os períodos <ArrowStringArray>
+['20/06/2026', '20/05/2026']
+Length: 2, dtype: str
+2026-06-24 16:22:57,230 - INFO - main - Executando auditoria pré-voo na pasta raw/...
+2026-06-24 16:22:57,231 - INFO - main - Auditoria concluída: Arquivos completos para os períodos {'20.06', '20.05'}.
+2026-06-24 16:22:57,282 - INFO - processador - Iniciando processamento e cálculos de KPIs financeiros.
+2026-06-24 16:22:57,284 - INFO - utils.calendario - Iniciando apuração do calendário comercial entre 2026-06-01 e 2026-06-20.
+2026-06-24 16:22:57,472 - INFO - utils.calendario - Apuração concluída: 15.599999999999998 dias úteis ponderados calculados.
+2026-06-24 16:22:57,498 - INFO - utils.calendario - Iniciando apuração do calendário comercial entre 2026-05-01 e 2026-05-20.
+2026-06-24 16:22:57,500 - INFO - utils.calendario - Apuração concluída: 13.6 dias úteis ponderados calculados.
+2026-06-24 16:22:57,525 - INFO - database - Persistindo matriz consolidada no banco de dados SQLite.
+2026-06-24 16:22:57,541 - INFO - database - Dados salvos com sucesso. Histórico mantido para os períodos <ArrowStringArray>
+['20/06/2026', '20/05/2026']
+Length: 2, dtype: str
+2026-06-24 16:40:43,543 - INFO - main - Executando auditoria pré-voo na pasta raw/...
+2026-06-24 16:40:43,543 - INFO - main - Auditoria concluída: Arquivos completos para os períodos {'20.05', '20.06'}.
+2026-06-24 16:40:43,595 - INFO - processador - Iniciando processamento e cálculos de KPIs financeiros.
+2026-06-24 16:40:43,596 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-05-01 e 2026-05-20.
+2026-06-24 16:40:43,772 - INFO - utils.calendario - Apuração concluída: 13.6 dias úteis ponderados calculados.
+2026-06-24 16:40:43,802 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-06-01 e 2026-06-20.
+2026-06-24 16:40:43,803 - INFO - utils.calendario - Apuração concluída: 14.599999999999998 dias úteis ponderados calculados.
+2026-06-24 16:40:43,827 - INFO - database - Persistindo matriz consolidada no banco de dados SQLite.
+2026-06-24 16:40:43,841 - INFO - database - Dados salvos com sucesso. Histórico mantido para os períodos <ArrowStringArray>
+['20/05/2026', '20/06/2026']
+Length: 2, dtype: str
+2026-06-24 18:51:16,161 - INFO - main - Executando auditoria pré-voo na pasta raw/...
+2026-06-24 18:51:16,162 - INFO - main - Auditoria concluída: Arquivos completos para os períodos {'20.05', '20.06'}.
+2026-06-24 18:51:16,215 - INFO - processador - Iniciando processamento e cálculos de KPIs financeiros.
+2026-06-24 18:51:16,217 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-05-01 e 2026-05-20.
+2026-06-24 18:51:16,393 - INFO - utils.calendario - Apuração concluída: 13.6 dias úteis ponderados calculados.
+2026-06-24 18:51:16,419 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-06-01 e 2026-06-20.
+2026-06-24 18:51:16,421 - INFO - utils.calendario - Apuração concluída: 14.599999999999998 dias úteis ponderados calculados.
+2026-06-24 18:51:16,444 - INFO - database - Persistindo matriz consolidada no banco de dados SQLite.
+2026-06-24 18:51:16,460 - INFO - database - Dados salvos com sucesso. Histórico mantido para os períodos <ArrowStringArray>
+['20/05/2026', '20/06/2026']
+Length: 2, dtype: str
+2026-06-25 00:59:02,919 - INFO - main - Executando auditoria pré-voo na pasta raw/...
+2026-06-25 00:59:02,920 - INFO - main - Auditoria concluída: Arquivos completos para os períodos {'20.05', '20.06'}.
+2026-06-25 00:59:03,010 - INFO - processador - Iniciando processamento e cálculos de KPIs financeiros.
+2026-06-25 00:59:03,012 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-05-01 e 2026-05-20.
+2026-06-25 00:59:03,212 - INFO - utils.calendario - Apuração concluída: 13.6 dias úteis ponderados calculados.
+2026-06-25 00:59:03,241 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-06-01 e 2026-06-20.
+2026-06-25 00:59:03,243 - INFO - utils.calendario - Apuração concluída: 14.599999999999998 dias úteis ponderados calculados.
+2026-06-25 00:59:03,268 - INFO - database - Persistindo matriz consolidada no banco de dados SQLite.
+2026-06-25 00:59:03,284 - INFO - database - Dados salvos com sucesso. Histórico mantido para os períodos <ArrowStringArray>
+['20/05/2026', '20/06/2026']
+Length: 2, dtype: str
+2026-06-25 01:23:30,918 - INFO - main - Executando auditoria pré-voo na pasta raw/...
+2026-06-25 01:23:30,918 - INFO - main - Auditoria concluída: Arquivos completos para os períodos {'20.06', '20.05'}.
+2026-06-25 01:23:31,003 - INFO - processador - Iniciando processamento e cálculos de KPIs financeiros.
+2026-06-25 01:23:31,004 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-06-01 e 2026-06-20.
+2026-06-25 01:23:31,191 - INFO - utils.calendario - Apuração concluída: 14.599999999999998 dias úteis ponderados calculados.
+2026-06-25 01:23:31,217 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-05-01 e 2026-05-20.
+2026-06-25 01:23:31,218 - INFO - utils.calendario - Apuração concluída: 13.6 dias úteis ponderados calculados.
+2026-06-25 01:23:31,242 - INFO - database - Persistindo matriz consolidada no banco de dados SQLite.
+2026-06-25 01:23:31,257 - INFO - database - Dados salvos com sucesso. Histórico mantido para os períodos <ArrowStringArray>
+['20/06/2026', '20/05/2026']
+Length: 2, dtype: str
+2026-06-25 02:10:34,729 - INFO - main - Executando auditoria pré-voo na pasta raw/...
+2026-06-25 02:10:34,731 - CRITICAL - main - Auditoria falhou! Estão faltando os seguintes arquivos na pasta raw: CMV 01.21.TXT, CMV ANA 01.21.TXT, Movimento 24.01.TXT, CMV ANA 24.01.TXT, Movimento 07.01.TXT, Movimento 21.01.TXT, CMV 01.07.TXT, CMV ANA 01.07.TXT, Movimento 24.12.TXT, CMV ANA 24.12.TXT
+2026-06-25 02:10:34,732 - CRITICAL - main - Pipeline abortado: Auditoria falhou! Estão faltando os seguintes arquivos na pasta raw: CMV 01.21.TXT, CMV ANA 01.21.TXT, Movimento 24.01.TXT, CMV ANA 24.01.TXT, Movimento 07.01.TXT, Movimento 21.01.TXT, CMV 01.07.TXT, CMV ANA 01.07.TXT, Movimento 24.12.TXT, CMV ANA 24.12.TXT
+2026-06-25 02:13:37,039 - INFO - main - Executando auditoria pré-voo na pasta raw/...
+2026-06-25 02:13:37,041 - CRITICAL - main - Auditoria falhou! Estão faltando os seguintes arquivos na pasta raw: Movimento 21.01.TXT
+2026-06-25 02:13:37,041 - CRITICAL - main - Pipeline abortado: Auditoria falhou! Estão faltando os seguintes arquivos na pasta raw: Movimento 21.01.TXT
+2026-06-25 02:14:39,217 - INFO - main - Executando auditoria pré-voo na pasta raw/...
+2026-06-25 02:14:39,219 - INFO - main - Auditoria concluída: Arquivos completos para os períodos {'11.04', '30.04', '14.03', '24.05', '20.06', '28.02', '16.05', '18.03', '21.02', '09.05', '09.04', '28.03', '04.04', '25.04', '14.02', '24.04', '28.01', '14.06', '31.03', '11.03', '07.03', '31.01', '04.03', '31.05', '25.03', '07.02', '21.03', '18.04', '20.05', '16.04', '31.12', '07.01', '14.05'}.
+2026-06-25 02:14:39,861 - INFO - processador - Iniciando processamento e cálculos de KPIs financeiros.
+2026-06-25 02:14:39,864 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-11.
+2026-06-25 02:14:40,064 - INFO - utils.calendario - Apuração concluída: 7.4 dias úteis ponderados calculados.
+2026-06-25 02:14:40,091 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-30.
+2026-06-25 02:14:40,092 - INFO - utils.calendario - Apuração concluída: 20.8 dias úteis ponderados calculados.
+2026-06-25 02:14:40,118 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-14.
+2026-06-25 02:14:40,120 - INFO - utils.calendario - Apuração concluída: 10.399999999999999 dias úteis ponderados calculados.
+2026-06-25 02:14:40,144 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-05-01 e 2026-05-24.
+2026-06-25 02:14:40,145 - INFO - utils.calendario - Apuração concluída: 15.799999999999999 dias úteis ponderados calculados.
+2026-06-25 02:14:40,169 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-06-01 e 2026-06-20.
+2026-06-25 02:14:40,171 - INFO - utils.calendario - Apuração concluída: 14.599999999999998 dias úteis ponderados calculados.
+2026-06-25 02:14:40,195 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-02-01 e 2026-02-28.
+2026-06-25 02:14:40,197 - INFO - utils.calendario - Apuração concluída: 19.799999999999997 dias úteis ponderados calculados.
+2026-06-25 02:14:40,221 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-05-01 e 2026-05-16.
+2026-06-25 02:14:40,222 - INFO - utils.calendario - Apuração concluída: 10.6 dias úteis ponderados calculados.
+2026-06-25 02:14:40,246 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-18.
+2026-06-25 02:14:40,248 - INFO - utils.calendario - Apuração concluída: 13.399999999999999 dias úteis ponderados calculados.
+2026-06-25 02:14:40,272 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-02-01 e 2026-02-21.
+2026-06-25 02:14:40,274 - INFO - utils.calendario - Apuração concluída: 14.599999999999998 dias úteis ponderados calculados.
+2026-06-25 02:14:40,298 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-05-01 e 2026-05-09.
+2026-06-25 02:14:40,299 - INFO - utils.calendario - Apuração concluída: 5.4 dias úteis ponderados calculados.
+2026-06-25 02:14:40,324 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-09.
+2026-06-25 02:14:40,325 - INFO - utils.calendario - Apuração concluída: 6.2 dias úteis ponderados calculados.
+2026-06-25 02:14:40,350 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-28.
+2026-06-25 02:14:40,351 - INFO - utils.calendario - Apuração concluída: 20.799999999999997 dias úteis ponderados calculados.
+2026-06-25 02:14:40,375 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-04.
+2026-06-25 02:14:40,377 - INFO - utils.calendario - Apuração concluída: 2.2 dias úteis ponderados calculados.
+2026-06-25 02:14:40,401 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-25.
+2026-06-25 02:14:40,402 - INFO - utils.calendario - Apuração concluída: 16.8 dias úteis ponderados calculados.
+2026-06-25 02:14:40,428 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-02-01 e 2026-02-14.
+2026-06-25 02:14:40,430 - INFO - utils.calendario - Apuração concluída: 10.399999999999999 dias úteis ponderados calculados.
+2026-06-25 02:14:40,454 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-24.
+2026-06-25 02:14:40,455 - INFO - utils.calendario - Apuração concluída: 16.6 dias úteis ponderados calculados.
+2026-06-25 02:14:40,479 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-01-01 e 2026-01-28.
+2026-06-25 02:14:40,481 - INFO - utils.calendario - Apuração concluída: 19.8 dias úteis ponderados calculados.
+2026-06-25 02:14:40,505 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-06-01 e 2026-06-14.
+2026-06-25 02:14:40,506 - INFO - utils.calendario - Apuração concluída: 9.399999999999999 dias úteis ponderados calculados.
+2026-06-25 02:14:40,530 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-31.
+2026-06-25 02:14:40,532 - INFO - utils.calendario - Apuração concluída: 22.799999999999997 dias úteis ponderados calculados.
+2026-06-25 02:14:40,555 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-11.
+2026-06-25 02:14:40,557 - INFO - utils.calendario - Apuração concluída: 8.2 dias úteis ponderados calculados.
+2026-06-25 02:14:40,581 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-07.
+2026-06-25 02:14:40,583 - INFO - utils.calendario - Apuração concluída: 5.2 dias úteis ponderados calculados.
+2026-06-25 02:14:40,607 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-01-01 e 2026-01-31.
+2026-06-25 02:14:40,608 - INFO - utils.calendario - Apuração concluída: 22.0 dias úteis ponderados calculados.
+2026-06-25 02:14:40,632 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-04.
+2026-06-25 02:14:40,634 - INFO - utils.calendario - Apuração concluída: 3.0 dias úteis ponderados calculados.
+2026-06-25 02:14:40,657 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-05-01 e 2026-05-31.
+2026-06-25 02:14:40,659 - INFO - utils.calendario - Apuração concluída: 20.999999999999996 dias úteis ponderados calculados.
+2026-06-25 02:14:40,683 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-25.
+2026-06-25 02:14:40,684 - INFO - utils.calendario - Apuração concluída: 18.599999999999998 dias úteis ponderados calculados.
+2026-06-25 02:14:40,709 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-02-01 e 2026-02-07.
+2026-06-25 02:14:40,711 - INFO - utils.calendario - Apuração concluída: 5.2 dias úteis ponderados calculados.
+2026-06-25 02:14:40,735 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-21.
+2026-06-25 02:14:40,737 - INFO - utils.calendario - Apuração concluída: 15.599999999999998 dias úteis ponderados calculados.
+2026-06-25 02:14:40,762 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-18.
+2026-06-25 02:14:40,763 - INFO - utils.calendario - Apuração concluída: 12.6 dias úteis ponderados calculados.
+2026-06-25 02:14:40,787 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-05-01 e 2026-05-20.
+2026-06-25 02:14:40,789 - INFO - utils.calendario - Apuração concluída: 13.6 dias úteis ponderados calculados.
+2026-06-25 02:14:40,812 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-16.
+2026-06-25 02:14:40,814 - INFO - utils.calendario - Apuração concluída: 11.4 dias úteis ponderados calculados.
+2026-06-25 02:14:40,840 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-12-01 e 2026-12-31.
+2026-06-25 02:14:40,841 - INFO - utils.calendario - Apuração concluída: 21.799999999999997 dias úteis ponderados calculados.
+2026-06-25 02:14:40,865 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-01-01 e 2026-01-07.
+2026-06-25 02:14:40,867 - INFO - utils.calendario - Apuração concluída: 4.2 dias úteis ponderados calculados.
+2026-06-25 02:14:40,890 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-05-01 e 2026-05-14.
+2026-06-25 02:14:40,892 - INFO - utils.calendario - Apuração concluída: 9.4 dias úteis ponderados calculados.
+2026-06-25 02:14:40,921 - INFO - database - Persistindo matriz consolidada no banco de dados SQLite.
+2026-06-25 02:14:40,932 - INFO - database - Dados salvos com sucesso. Histórico mantido para os períodos <ArrowStringArray>
+['11/04/2026', '30/04/2026', '14/03/2026', '24/05/2026', '20/06/2026',
+ '28/02/2026', '16/05/2026', '18/03/2026', '21/02/2026', '09/05/2026',
+ '09/04/2026', '28/03/2026', '04/04/2026', '25/04/2026', '14/02/2026',
+ '24/04/2026', '28/01/2026', '14/06/2026', '31/03/2026', '11/03/2026',
+ '07/03/2026', '31/01/2026', '04/03/2026', '31/05/2026', '25/03/2026',
+ '07/02/2026', '21/03/2026', '18/04/2026', '20/05/2026', '16/04/2026',
+ '31/12/2026', '07/01/2026', '14/05/2026']
+Length: 33, dtype: str
+2026-06-25 02:16:33,475 - INFO - main - Executando auditoria pré-voo na pasta raw/...
+2026-06-25 02:16:33,477 - INFO - main - Auditoria concluída: Arquivos completos para os períodos {'31.05', '16.05', '14.02', '31.12', '28.03', '28.01', '25.04', '28.02', '09.04', '16.04', '31.03', '14.05', '24.05', '07.03', '30.04', '18.04', '14.06', '25.03', '07.01', '14.03', '21.02', '24.04', '11.03', '20.05', '09.05', '21.03', '18.03', '04.03', '04.04', '20.06', '07.02', '31.01', '11.04'}.
+2026-06-25 02:16:34,127 - INFO - processador - Iniciando processamento e cálculos de KPIs financeiros.
+2026-06-25 02:16:34,130 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-05-01 e 2026-05-31.
+2026-06-25 02:16:34,300 - INFO - utils.calendario - Apuração concluída: 20.999999999999996 dias úteis ponderados calculados.
+2026-06-25 02:16:34,328 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-05-01 e 2026-05-16.
+2026-06-25 02:16:34,329 - INFO - utils.calendario - Apuração concluída: 10.6 dias úteis ponderados calculados.
+2026-06-25 02:16:34,353 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-02-01 e 2026-02-14.
+2026-06-25 02:16:34,355 - INFO - utils.calendario - Apuração concluída: 10.399999999999999 dias úteis ponderados calculados.
+2026-06-25 02:16:34,379 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-12-01 e 2026-12-31.
+2026-06-25 02:16:34,380 - INFO - utils.calendario - Apuração concluída: 21.799999999999997 dias úteis ponderados calculados.
+2026-06-25 02:16:34,404 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-28.
+2026-06-25 02:16:34,406 - INFO - utils.calendario - Apuração concluída: 20.799999999999997 dias úteis ponderados calculados.
+2026-06-25 02:16:34,431 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-01-01 e 2026-01-28.
+2026-06-25 02:16:34,433 - INFO - utils.calendario - Apuração concluída: 19.8 dias úteis ponderados calculados.
+2026-06-25 02:16:34,456 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-25.
+2026-06-25 02:16:34,458 - INFO - utils.calendario - Apuração concluída: 16.8 dias úteis ponderados calculados.
+2026-06-25 02:16:34,482 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-02-01 e 2026-02-28.
+2026-06-25 02:16:34,483 - INFO - utils.calendario - Apuração concluída: 19.799999999999997 dias úteis ponderados calculados.
+2026-06-25 02:16:34,507 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-09.
+2026-06-25 02:16:34,509 - INFO - utils.calendario - Apuração concluída: 6.2 dias úteis ponderados calculados.
+2026-06-25 02:16:34,532 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-16.
+2026-06-25 02:16:34,534 - INFO - utils.calendario - Apuração concluída: 11.4 dias úteis ponderados calculados.
+2026-06-25 02:16:34,557 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-31.
+2026-06-25 02:16:34,559 - INFO - utils.calendario - Apuração concluída: 22.799999999999997 dias úteis ponderados calculados.
+2026-06-25 02:16:34,584 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-05-01 e 2026-05-14.
+2026-06-25 02:16:34,586 - INFO - utils.calendario - Apuração concluída: 9.4 dias úteis ponderados calculados.
+2026-06-25 02:16:34,609 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-05-01 e 2026-05-24.
+2026-06-25 02:16:34,611 - INFO - utils.calendario - Apuração concluída: 15.799999999999999 dias úteis ponderados calculados.
+2026-06-25 02:16:34,636 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-07.
+2026-06-25 02:16:34,637 - INFO - utils.calendario - Apuração concluída: 5.2 dias úteis ponderados calculados.
+2026-06-25 02:16:34,661 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-30.
+2026-06-25 02:16:34,662 - INFO - utils.calendario - Apuração concluída: 20.8 dias úteis ponderados calculados.
+2026-06-25 02:16:34,686 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-18.
+2026-06-25 02:16:34,687 - INFO - utils.calendario - Apuração concluída: 12.6 dias úteis ponderados calculados.
+2026-06-25 02:16:34,711 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-06-01 e 2026-06-14.
+2026-06-25 02:16:34,713 - INFO - utils.calendario - Apuração concluída: 9.399999999999999 dias úteis ponderados calculados.
+2026-06-25 02:16:34,736 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-25.
+2026-06-25 02:16:34,738 - INFO - utils.calendario - Apuração concluída: 18.599999999999998 dias úteis ponderados calculados.
+2026-06-25 02:16:34,762 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-01-01 e 2026-01-07.
+2026-06-25 02:16:34,763 - INFO - utils.calendario - Apuração concluída: 4.2 dias úteis ponderados calculados.
+2026-06-25 02:16:34,787 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-14.
+2026-06-25 02:16:34,788 - INFO - utils.calendario - Apuração concluída: 10.399999999999999 dias úteis ponderados calculados.
+2026-06-25 02:16:34,812 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-02-01 e 2026-02-21.
+2026-06-25 02:16:34,813 - INFO - utils.calendario - Apuração concluída: 14.599999999999998 dias úteis ponderados calculados.
+2026-06-25 02:16:34,837 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-24.
+2026-06-25 02:16:34,839 - INFO - utils.calendario - Apuração concluída: 16.6 dias úteis ponderados calculados.
+2026-06-25 02:16:34,862 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-11.
+2026-06-25 02:16:34,864 - INFO - utils.calendario - Apuração concluída: 8.2 dias úteis ponderados calculados.
+2026-06-25 02:16:34,888 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-05-01 e 2026-05-20.
+2026-06-25 02:16:34,889 - INFO - utils.calendario - Apuração concluída: 13.6 dias úteis ponderados calculados.
+2026-06-25 02:16:34,914 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-05-01 e 2026-05-09.
+2026-06-25 02:16:34,916 - INFO - utils.calendario - Apuração concluída: 5.4 dias úteis ponderados calculados.
+2026-06-25 02:16:34,939 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-21.
+2026-06-25 02:16:34,941 - INFO - utils.calendario - Apuração concluída: 15.599999999999998 dias úteis ponderados calculados.
+2026-06-25 02:16:34,964 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-18.
+2026-06-25 02:16:34,966 - INFO - utils.calendario - Apuração concluída: 13.399999999999999 dias úteis ponderados calculados.
+2026-06-25 02:16:34,990 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-04.
+2026-06-25 02:16:34,991 - INFO - utils.calendario - Apuração concluída: 3.0 dias úteis ponderados calculados.
+2026-06-25 02:16:35,019 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-04.
+2026-06-25 02:16:35,021 - INFO - utils.calendario - Apuração concluída: 2.2 dias úteis ponderados calculados.
+2026-06-25 02:16:35,048 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-06-01 e 2026-06-20.
+2026-06-25 02:16:35,049 - INFO - utils.calendario - Apuração concluída: 14.599999999999998 dias úteis ponderados calculados.
+2026-06-25 02:16:35,073 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-02-01 e 2026-02-07.
+2026-06-25 02:16:35,074 - INFO - utils.calendario - Apuração concluída: 5.2 dias úteis ponderados calculados.
+2026-06-25 02:16:35,098 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-01-01 e 2026-01-31.
+2026-06-25 02:16:35,099 - INFO - utils.calendario - Apuração concluída: 22.0 dias úteis ponderados calculados.
+2026-06-25 02:16:35,125 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-11.
+2026-06-25 02:16:35,126 - INFO - utils.calendario - Apuração concluída: 7.4 dias úteis ponderados calculados.
+2026-06-25 02:16:35,155 - INFO - database - Persistindo matriz consolidada no banco de dados SQLite.
+2026-06-25 02:16:35,171 - INFO - database - Dados salvos com sucesso. Histórico mantido para os períodos <ArrowStringArray>
+['31/05/2026', '16/05/2026', '14/02/2026', '31/12/2026', '28/03/2026',
+ '28/01/2026', '25/04/2026', '28/02/2026', '09/04/2026', '16/04/2026',
+ '31/03/2026', '14/05/2026', '24/05/2026', '07/03/2026', '30/04/2026',
+ '18/04/2026', '14/06/2026', '25/03/2026', '07/01/2026', '14/03/2026',
+ '21/02/2026', '24/04/2026', '11/03/2026', '20/05/2026', '09/05/2026',
+ '21/03/2026', '18/03/2026', '04/03/2026', '04/04/2026', '20/06/2026',
+ '07/02/2026', '31/01/2026', '11/04/2026']
+Length: 33, dtype: str
+2026-06-25 02:17:21,672 - INFO - main - Executando auditoria pré-voo na pasta raw/...
+2026-06-25 02:17:21,674 - INFO - main - Auditoria concluída: Arquivos completos para os períodos {'07.02', '28.02', '07.01', '25.04', '04.03', '25.03', '20.06', '09.05', '24.04', '14.05', '28.03', '11.03', '21.03', '18.04', '14.03', '07.03', '04.04', '30.04', '31.05', '24.05', '18.03', '31.01', '11.04', '16.04', '14.06', '20.05', '16.05', '31.03', '28.01', '14.02', '09.04', '21.02'}.
+2026-06-25 02:17:22,299 - INFO - processador - Iniciando processamento e cálculos de KPIs financeiros.
+2026-06-25 02:17:22,302 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-02-01 e 2026-02-07.
+2026-06-25 02:17:22,468 - INFO - utils.calendario - Apuração concluída: 5.2 dias úteis ponderados calculados.
+2026-06-25 02:17:22,496 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-02-01 e 2026-02-28.
+2026-06-25 02:17:22,497 - INFO - utils.calendario - Apuração concluída: 19.799999999999997 dias úteis ponderados calculados.
+2026-06-25 02:17:22,524 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-01-01 e 2026-01-07.
+2026-06-25 02:17:22,526 - INFO - utils.calendario - Apuração concluída: 4.2 dias úteis ponderados calculados.
+2026-06-25 02:17:22,550 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-25.
+2026-06-25 02:17:22,551 - INFO - utils.calendario - Apuração concluída: 16.8 dias úteis ponderados calculados.
+2026-06-25 02:17:22,575 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-04.
+2026-06-25 02:17:22,576 - INFO - utils.calendario - Apuração concluída: 3.0 dias úteis ponderados calculados.
+2026-06-25 02:17:22,601 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-25.
+2026-06-25 02:17:22,602 - INFO - utils.calendario - Apuração concluída: 18.599999999999998 dias úteis ponderados calculados.
+2026-06-25 02:17:22,626 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-06-01 e 2026-06-20.
+2026-06-25 02:17:22,627 - INFO - utils.calendario - Apuração concluída: 14.599999999999998 dias úteis ponderados calculados.
+2026-06-25 02:17:22,650 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-05-01 e 2026-05-09.
+2026-06-25 02:17:22,652 - INFO - utils.calendario - Apuração concluída: 5.4 dias úteis ponderados calculados.
+2026-06-25 02:17:22,675 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-24.
+2026-06-25 02:17:22,677 - INFO - utils.calendario - Apuração concluída: 16.6 dias úteis ponderados calculados.
+2026-06-25 02:17:22,700 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-05-01 e 2026-05-14.
+2026-06-25 02:17:22,702 - INFO - utils.calendario - Apuração concluída: 9.4 dias úteis ponderados calculados.
+2026-06-25 02:17:22,725 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-28.
+2026-06-25 02:17:22,727 - INFO - utils.calendario - Apuração concluída: 20.799999999999997 dias úteis ponderados calculados.
+2026-06-25 02:17:22,750 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-11.
+2026-06-25 02:17:22,752 - INFO - utils.calendario - Apuração concluída: 8.2 dias úteis ponderados calculados.
+2026-06-25 02:17:22,775 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-21.
+2026-06-25 02:17:22,776 - INFO - utils.calendario - Apuração concluída: 15.599999999999998 dias úteis ponderados calculados.
+2026-06-25 02:17:22,802 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-18.
+2026-06-25 02:17:22,804 - INFO - utils.calendario - Apuração concluída: 12.6 dias úteis ponderados calculados.
+2026-06-25 02:17:22,827 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-14.
+2026-06-25 02:17:22,828 - INFO - utils.calendario - Apuração concluída: 10.399999999999999 dias úteis ponderados calculados.
+2026-06-25 02:17:22,853 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-07.
+2026-06-25 02:17:22,855 - INFO - utils.calendario - Apuração concluída: 5.2 dias úteis ponderados calculados.
+2026-06-25 02:17:22,880 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-04.
+2026-06-25 02:17:22,881 - INFO - utils.calendario - Apuração concluída: 2.2 dias úteis ponderados calculados.
+2026-06-25 02:17:22,905 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-30.
+2026-06-25 02:17:22,906 - INFO - utils.calendario - Apuração concluída: 20.8 dias úteis ponderados calculados.
+2026-06-25 02:17:22,930 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-05-01 e 2026-05-31.
+2026-06-25 02:17:22,932 - INFO - utils.calendario - Apuração concluída: 20.999999999999996 dias úteis ponderados calculados.
+2026-06-25 02:17:22,956 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-05-01 e 2026-05-24.
+2026-06-25 02:17:22,957 - INFO - utils.calendario - Apuração concluída: 15.799999999999999 dias úteis ponderados calculados.
+2026-06-25 02:17:22,981 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-18.
+2026-06-25 02:17:22,982 - INFO - utils.calendario - Apuração concluída: 13.399999999999999 dias úteis ponderados calculados.
+2026-06-25 02:17:23,006 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-01-01 e 2026-01-31.
+2026-06-25 02:17:23,007 - INFO - utils.calendario - Apuração concluída: 22.0 dias úteis ponderados calculados.
+2026-06-25 02:17:23,031 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-11.
+2026-06-25 02:17:23,032 - INFO - utils.calendario - Apuração concluída: 7.4 dias úteis ponderados calculados.
+2026-06-25 02:17:23,057 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-16.
+2026-06-25 02:17:23,058 - INFO - utils.calendario - Apuração concluída: 11.4 dias úteis ponderados calculados.
+2026-06-25 02:17:23,082 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-06-01 e 2026-06-14.
+2026-06-25 02:17:23,083 - INFO - utils.calendario - Apuração concluída: 9.399999999999999 dias úteis ponderados calculados.
+2026-06-25 02:17:23,106 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-05-01 e 2026-05-20.
+2026-06-25 02:17:23,108 - INFO - utils.calendario - Apuração concluída: 13.6 dias úteis ponderados calculados.
+2026-06-25 02:17:23,131 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-05-01 e 2026-05-16.
+2026-06-25 02:17:23,133 - INFO - utils.calendario - Apuração concluída: 10.6 dias úteis ponderados calculados.
+2026-06-25 02:17:23,157 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-31.
+2026-06-25 02:17:23,158 - INFO - utils.calendario - Apuração concluída: 22.799999999999997 dias úteis ponderados calculados.
+2026-06-25 02:17:23,183 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-01-01 e 2026-01-28.
+2026-06-25 02:17:23,184 - INFO - utils.calendario - Apuração concluída: 19.8 dias úteis ponderados calculados.
+2026-06-25 02:17:23,208 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-02-01 e 2026-02-14.
+2026-06-25 02:17:23,209 - INFO - utils.calendario - Apuração concluída: 10.399999999999999 dias úteis ponderados calculados.
+2026-06-25 02:17:23,233 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-09.
+2026-06-25 02:17:23,234 - INFO - utils.calendario - Apuração concluída: 6.2 dias úteis ponderados calculados.
+2026-06-25 02:17:23,258 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-02-01 e 2026-02-21.
+2026-06-25 02:17:23,259 - INFO - utils.calendario - Apuração concluída: 14.599999999999998 dias úteis ponderados calculados.
+2026-06-25 02:17:23,287 - INFO - database - Persistindo matriz consolidada no banco de dados SQLite.
+2026-06-25 02:17:23,303 - INFO - database - Dados salvos com sucesso. Histórico mantido para os períodos <ArrowStringArray>
+['07/02/2026', '28/02/2026', '07/01/2026', '25/04/2026', '04/03/2026',
+ '25/03/2026', '20/06/2026', '09/05/2026', '24/04/2026', '14/05/2026',
+ '28/03/2026', '11/03/2026', '21/03/2026', '18/04/2026', '14/03/2026',
+ '07/03/2026', '04/04/2026', '30/04/2026', '31/05/2026', '24/05/2026',
+ '18/03/2026', '31/01/2026', '11/04/2026', '16/04/2026', '14/06/2026',
+ '20/05/2026', '16/05/2026', '31/03/2026', '28/01/2026', '14/02/2026',
+ '09/04/2026', '21/02/2026']
+Length: 32, dtype: str
+2026-06-25 02:27:17,692 - INFO - main - Executando auditoria pré-voo na pasta raw/...
+2026-06-25 02:27:17,694 - INFO - main - Auditoria concluída: Arquivos completos para os períodos {'04.04', '16.05', '21.03', '07.02', '18.04', '25.03', '21.02', '14.02', '20.06', '16.04', '18.03', '09.05', '14.03', '07.03', '11.04', '31.03', '31.05', '09.04', '14.05', '04.03', '24.05', '25.04', '28.02', '14.06', '31.01', '20.05', '07.01', '24.04', '30.04', '28.01', '28.03', '11.03'}.
+2026-06-25 02:27:18,344 - INFO - processador - Iniciando processamento e cálculos de KPIs financeiros.
+2026-06-25 02:27:18,347 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-04.
+2026-06-25 02:27:18,536 - INFO - utils.calendario - Apuração concluída: 2.2 dias úteis ponderados calculados.
+2026-06-25 02:27:18,565 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-05-01 e 2026-05-16.
+2026-06-25 02:27:18,567 - INFO - utils.calendario - Apuração concluída: 10.6 dias úteis ponderados calculados.
+2026-06-25 02:27:18,595 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-21.
+2026-06-25 02:27:18,597 - INFO - utils.calendario - Apuração concluída: 15.599999999999998 dias úteis ponderados calculados.
+2026-06-25 02:27:18,623 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-02-01 e 2026-02-07.
+2026-06-25 02:27:18,625 - INFO - utils.calendario - Apuração concluída: 5.2 dias úteis ponderados calculados.
+2026-06-25 02:27:18,651 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-18.
+2026-06-25 02:27:18,652 - INFO - utils.calendario - Apuração concluída: 12.6 dias úteis ponderados calculados.
+2026-06-25 02:27:18,677 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-25.
+2026-06-25 02:27:18,679 - INFO - utils.calendario - Apuração concluída: 18.599999999999998 dias úteis ponderados calculados.
+2026-06-25 02:27:18,705 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-02-01 e 2026-02-21.
+2026-06-25 02:27:18,706 - INFO - utils.calendario - Apuração concluída: 14.599999999999998 dias úteis ponderados calculados.
+2026-06-25 02:27:18,731 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-02-01 e 2026-02-14.
+2026-06-25 02:27:18,733 - INFO - utils.calendario - Apuração concluída: 10.399999999999999 dias úteis ponderados calculados.
+2026-06-25 02:27:18,758 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-06-01 e 2026-06-20.
+2026-06-25 02:27:18,759 - INFO - utils.calendario - Apuração concluída: 14.599999999999998 dias úteis ponderados calculados.
+2026-06-25 02:27:18,785 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-16.
+2026-06-25 02:27:18,787 - INFO - utils.calendario - Apuração concluída: 11.4 dias úteis ponderados calculados.
+2026-06-25 02:27:18,812 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-18.
+2026-06-25 02:27:18,813 - INFO - utils.calendario - Apuração concluída: 13.399999999999999 dias úteis ponderados calculados.
+2026-06-25 02:27:18,839 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-05-01 e 2026-05-09.
+2026-06-25 02:27:18,840 - INFO - utils.calendario - Apuração concluída: 5.4 dias úteis ponderados calculados.
+2026-06-25 02:27:18,865 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-14.
+2026-06-25 02:27:18,868 - INFO - utils.calendario - Apuração concluída: 10.399999999999999 dias úteis ponderados calculados.
+2026-06-25 02:27:18,893 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-07.
+2026-06-25 02:27:18,894 - INFO - utils.calendario - Apuração concluída: 5.2 dias úteis ponderados calculados.
+2026-06-25 02:27:18,922 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-11.
+2026-06-25 02:27:18,923 - INFO - utils.calendario - Apuração concluída: 7.4 dias úteis ponderados calculados.
+2026-06-25 02:27:18,949 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-31.
+2026-06-25 02:27:18,952 - INFO - utils.calendario - Apuração concluída: 22.799999999999997 dias úteis ponderados calculados.
+2026-06-25 02:27:18,978 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-05-01 e 2026-05-31.
+2026-06-25 02:27:18,979 - INFO - utils.calendario - Apuração concluída: 20.999999999999996 dias úteis ponderados calculados.
+2026-06-25 02:27:19,006 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-09.
+2026-06-25 02:27:19,007 - INFO - utils.calendario - Apuração concluída: 6.2 dias úteis ponderados calculados.
+2026-06-25 02:27:19,032 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-05-01 e 2026-05-14.
+2026-06-25 02:27:19,033 - INFO - utils.calendario - Apuração concluída: 9.4 dias úteis ponderados calculados.
+2026-06-25 02:27:19,060 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-04.
+2026-06-25 02:27:19,061 - INFO - utils.calendario - Apuração concluída: 3.0 dias úteis ponderados calculados.
+2026-06-25 02:27:19,088 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-05-01 e 2026-05-24.
+2026-06-25 02:27:19,089 - INFO - utils.calendario - Apuração concluída: 15.799999999999999 dias úteis ponderados calculados.
+2026-06-25 02:27:19,114 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-25.
+2026-06-25 02:27:19,116 - INFO - utils.calendario - Apuração concluída: 16.8 dias úteis ponderados calculados.
+2026-06-25 02:27:19,146 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-02-01 e 2026-02-28.
+2026-06-25 02:27:19,147 - INFO - utils.calendario - Apuração concluída: 19.799999999999997 dias úteis ponderados calculados.
+2026-06-25 02:27:19,174 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-06-01 e 2026-06-14.
+2026-06-25 02:27:19,175 - INFO - utils.calendario - Apuração concluída: 9.399999999999999 dias úteis ponderados calculados.
+2026-06-25 02:27:19,201 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-01-01 e 2026-01-31.
+2026-06-25 02:27:19,203 - INFO - utils.calendario - Apuração concluída: 22.0 dias úteis ponderados calculados.
+2026-06-25 02:27:19,228 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-05-01 e 2026-05-20.
+2026-06-25 02:27:19,230 - INFO - utils.calendario - Apuração concluída: 13.6 dias úteis ponderados calculados.
+2026-06-25 02:27:19,255 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-01-01 e 2026-01-07.
+2026-06-25 02:27:19,256 - INFO - utils.calendario - Apuração concluída: 4.2 dias úteis ponderados calculados.
+2026-06-25 02:27:19,281 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-24.
+2026-06-25 02:27:19,282 - INFO - utils.calendario - Apuração concluída: 16.6 dias úteis ponderados calculados.
+2026-06-25 02:27:19,309 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-30.
+2026-06-25 02:27:19,310 - INFO - utils.calendario - Apuração concluída: 20.8 dias úteis ponderados calculados.
+2026-06-25 02:27:19,337 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-01-01 e 2026-01-28.
+2026-06-25 02:27:19,338 - INFO - utils.calendario - Apuração concluída: 19.8 dias úteis ponderados calculados.
+2026-06-25 02:27:19,363 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-28.
+2026-06-25 02:27:19,365 - INFO - utils.calendario - Apuração concluída: 20.799999999999997 dias úteis ponderados calculados.
+2026-06-25 02:27:19,389 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-11.
+2026-06-25 02:27:19,391 - INFO - utils.calendario - Apuração concluída: 8.2 dias úteis ponderados calculados.
+2026-06-25 02:27:19,422 - INFO - database - Persistindo matriz consolidada no banco de dados SQLite.
+2026-06-25 02:27:19,436 - INFO - database - Dados salvos com sucesso. Histórico mantido para os períodos <ArrowStringArray>
+['04/04/2026', '16/05/2026', '21/03/2026', '07/02/2026', '18/04/2026',
+ '25/03/2026', '21/02/2026', '14/02/2026', '20/06/2026', '16/04/2026',
+ '18/03/2026', '09/05/2026', '14/03/2026', '07/03/2026', '11/04/2026',
+ '31/03/2026', '31/05/2026', '09/04/2026', '14/05/2026', '04/03/2026',
+ '24/05/2026', '25/04/2026', '28/02/2026', '14/06/2026', '31/01/2026',
+ '20/05/2026', '07/01/2026', '24/04/2026', '30/04/2026', '28/01/2026',
+ '28/03/2026', '11/03/2026']
+Length: 32, dtype: str
+2026-06-25 03:54:51,875 - INFO - main - Executando auditoria pré-voo na pasta raw/...
+2026-06-25 03:54:51,877 - INFO - main - Auditoria concluída: Arquivos completos para os períodos {'09.04', '07.01', '25.03', '25.04', '16.05', '28.01', '20.05', '07.02', '21.03', '18.04', '31.01', '14.06', '24.04', '04.03', '14.02', '24.05', '28.03', '16.04', '20.06', '28.02', '11.03', '31.03', '09.05', '21.02', '14.03', '18.03', '11.04', '04.04', '14.05', '07.03', '30.04', '31.05'}.
+2026-06-25 03:54:52,498 - INFO - processador - Iniciando processamento e cálculos de KPIs financeiros.
+2026-06-25 03:54:52,501 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-09.
+2026-06-25 03:54:52,679 - INFO - utils.calendario - Apuração concluída: 6.2 dias úteis ponderados calculados.
+2026-06-25 03:54:52,707 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-01-01 e 2026-01-07.
+2026-06-25 03:54:52,709 - INFO - utils.calendario - Apuração concluída: 4.2 dias úteis ponderados calculados.
+2026-06-25 03:54:52,736 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-25.
+2026-06-25 03:54:52,737 - INFO - utils.calendario - Apuração concluída: 18.599999999999998 dias úteis ponderados calculados.
+2026-06-25 03:54:52,764 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-25.
+2026-06-25 03:54:52,765 - INFO - utils.calendario - Apuração concluída: 16.8 dias úteis ponderados calculados.
+2026-06-25 03:54:52,791 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-05-01 e 2026-05-16.
+2026-06-25 03:54:52,792 - INFO - utils.calendario - Apuração concluída: 10.6 dias úteis ponderados calculados.
+2026-06-25 03:54:52,818 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-01-01 e 2026-01-28.
+2026-06-25 03:54:52,819 - INFO - utils.calendario - Apuração concluída: 19.8 dias úteis ponderados calculados.
+2026-06-25 03:54:52,845 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-05-01 e 2026-05-20.
+2026-06-25 03:54:52,846 - INFO - utils.calendario - Apuração concluída: 13.6 dias úteis ponderados calculados.
+2026-06-25 03:54:52,872 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-02-01 e 2026-02-07.
+2026-06-25 03:54:52,873 - INFO - utils.calendario - Apuração concluída: 5.2 dias úteis ponderados calculados.
+2026-06-25 03:54:52,899 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-21.
+2026-06-25 03:54:52,900 - INFO - utils.calendario - Apuração concluída: 15.599999999999998 dias úteis ponderados calculados.
+2026-06-25 03:54:52,925 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-18.
+2026-06-25 03:54:52,926 - INFO - utils.calendario - Apuração concluída: 12.6 dias úteis ponderados calculados.
+2026-06-25 03:54:52,950 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-01-01 e 2026-01-31.
+2026-06-25 03:54:52,952 - INFO - utils.calendario - Apuração concluída: 22.0 dias úteis ponderados calculados.
+2026-06-25 03:54:52,977 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-06-01 e 2026-06-14.
+2026-06-25 03:54:52,979 - INFO - utils.calendario - Apuração concluída: 9.399999999999999 dias úteis ponderados calculados.
+2026-06-25 03:54:53,003 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-24.
+2026-06-25 03:54:53,004 - INFO - utils.calendario - Apuração concluída: 16.6 dias úteis ponderados calculados.
+2026-06-25 03:54:53,029 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-04.
+2026-06-25 03:54:53,031 - INFO - utils.calendario - Apuração concluída: 3.0 dias úteis ponderados calculados.
+2026-06-25 03:54:53,056 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-02-01 e 2026-02-14.
+2026-06-25 03:54:53,057 - INFO - utils.calendario - Apuração concluída: 10.399999999999999 dias úteis ponderados calculados.
+2026-06-25 03:54:53,081 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-05-01 e 2026-05-24.
+2026-06-25 03:54:53,083 - INFO - utils.calendario - Apuração concluída: 15.799999999999999 dias úteis ponderados calculados.
+2026-06-25 03:54:53,108 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-28.
+2026-06-25 03:54:53,109 - INFO - utils.calendario - Apuração concluída: 20.799999999999997 dias úteis ponderados calculados.
+2026-06-25 03:54:53,134 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-16.
+2026-06-25 03:54:53,135 - INFO - utils.calendario - Apuração concluída: 11.4 dias úteis ponderados calculados.
+2026-06-25 03:54:53,161 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-06-01 e 2026-06-20.
+2026-06-25 03:54:53,162 - INFO - utils.calendario - Apuração concluída: 14.599999999999998 dias úteis ponderados calculados.
+2026-06-25 03:54:53,188 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-02-01 e 2026-02-28.
+2026-06-25 03:54:53,189 - INFO - utils.calendario - Apuração concluída: 19.799999999999997 dias úteis ponderados calculados.
+2026-06-25 03:54:53,215 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-11.
+2026-06-25 03:54:53,216 - INFO - utils.calendario - Apuração concluída: 8.2 dias úteis ponderados calculados.
+2026-06-25 03:54:53,240 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-31.
+2026-06-25 03:54:53,242 - INFO - utils.calendario - Apuração concluída: 22.799999999999997 dias úteis ponderados calculados.
+2026-06-25 03:54:53,266 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-05-01 e 2026-05-09.
+2026-06-25 03:54:53,267 - INFO - utils.calendario - Apuração concluída: 5.4 dias úteis ponderados calculados.
+2026-06-25 03:54:53,292 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-02-01 e 2026-02-21.
+2026-06-25 03:54:53,294 - INFO - utils.calendario - Apuração concluída: 14.599999999999998 dias úteis ponderados calculados.
+2026-06-25 03:54:53,318 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-14.
+2026-06-25 03:54:53,320 - INFO - utils.calendario - Apuração concluída: 10.399999999999999 dias úteis ponderados calculados.
+2026-06-25 03:54:53,344 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-18.
+2026-06-25 03:54:53,345 - INFO - utils.calendario - Apuração concluída: 13.399999999999999 dias úteis ponderados calculados.
+2026-06-25 03:54:53,370 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-11.
+2026-06-25 03:54:53,371 - INFO - utils.calendario - Apuração concluída: 7.4 dias úteis ponderados calculados.
+2026-06-25 03:54:53,396 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-04.
+2026-06-25 03:54:53,398 - INFO - utils.calendario - Apuração concluída: 2.2 dias úteis ponderados calculados.
+2026-06-25 03:54:53,422 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-05-01 e 2026-05-14.
+2026-06-25 03:54:53,423 - INFO - utils.calendario - Apuração concluída: 9.4 dias úteis ponderados calculados.
+2026-06-25 03:54:53,448 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-07.
+2026-06-25 03:54:53,449 - INFO - utils.calendario - Apuração concluída: 5.2 dias úteis ponderados calculados.
+2026-06-25 03:54:53,474 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-30.
+2026-06-25 03:54:53,476 - INFO - utils.calendario - Apuração concluída: 20.8 dias úteis ponderados calculados.
+2026-06-25 03:54:53,502 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-05-01 e 2026-05-31.
+2026-06-25 03:54:53,503 - INFO - utils.calendario - Apuração concluída: 20.999999999999996 dias úteis ponderados calculados.
+2026-06-25 03:54:53,531 - INFO - database - Persistindo matriz consolidada no banco de dados SQLite.
+2026-06-25 03:54:53,541 - INFO - database - Dados salvos com sucesso. Histórico mantido para os períodos <ArrowStringArray>
+['09/04/2026', '07/01/2026', '25/03/2026', '25/04/2026', '16/05/2026',
+ '28/01/2026', '20/05/2026', '07/02/2026', '21/03/2026', '18/04/2026',
+ '31/01/2026', '14/06/2026', '24/04/2026', '04/03/2026', '14/02/2026',
+ '24/05/2026', '28/03/2026', '16/04/2026', '20/06/2026', '28/02/2026',
+ '11/03/2026', '31/03/2026', '09/05/2026', '21/02/2026', '14/03/2026',
+ '18/03/2026', '11/04/2026', '04/04/2026', '14/05/2026', '07/03/2026',
+ '30/04/2026', '31/05/2026']
+Length: 32, dtype: str
+2026-06-25 04:00:06,915 - INFO - main - Executando auditoria pré-voo na pasta raw/...
+2026-06-25 04:00:06,917 - INFO - main - Auditoria concluída: Arquivos completos para os períodos {'28.01', '16.05', '11.03', '21.03', '25.03', '04.03', '04.04', '18.03', '25.04', '21.02', '30.04', '18.04', '28.03', '31.01', '16.04', '07.01', '14.03', '09.04', '09.05', '28.02', '31.05', '14.05', '14.02', '20.05', '24.05', '31.03', '14.06', '24.04', '07.02', '07.03', '20.06', '11.04'}.
+2026-06-25 04:00:07,595 - INFO - processador - Iniciando processamento e cálculos de KPIs financeiros.
+2026-06-25 04:00:07,598 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-01-01 e 2026-01-28.
+2026-06-25 04:00:07,789 - INFO - utils.calendario - Apuração concluída: 19.8 dias úteis ponderados calculados.
+2026-06-25 04:00:07,819 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-05-01 e 2026-05-16.
+2026-06-25 04:00:07,820 - INFO - utils.calendario - Apuração concluída: 10.6 dias úteis ponderados calculados.
+2026-06-25 04:00:07,849 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-11.
+2026-06-25 04:00:07,850 - INFO - utils.calendario - Apuração concluída: 8.2 dias úteis ponderados calculados.
+2026-06-25 04:00:07,875 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-21.
+2026-06-25 04:00:07,876 - INFO - utils.calendario - Apuração concluída: 15.599999999999998 dias úteis ponderados calculados.
+2026-06-25 04:00:07,904 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-25.
+2026-06-25 04:00:07,905 - INFO - utils.calendario - Apuração concluída: 18.599999999999998 dias úteis ponderados calculados.
+2026-06-25 04:00:07,931 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-04.
+2026-06-25 04:00:07,933 - INFO - utils.calendario - Apuração concluída: 3.0 dias úteis ponderados calculados.
+2026-06-25 04:00:07,957 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-04.
+2026-06-25 04:00:07,959 - INFO - utils.calendario - Apuração concluída: 2.2 dias úteis ponderados calculados.
+2026-06-25 04:00:07,984 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-18.
+2026-06-25 04:00:07,985 - INFO - utils.calendario - Apuração concluída: 13.399999999999999 dias úteis ponderados calculados.
+2026-06-25 04:00:08,011 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-25.
+2026-06-25 04:00:08,013 - INFO - utils.calendario - Apuração concluída: 16.8 dias úteis ponderados calculados.
+2026-06-25 04:00:08,038 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-02-01 e 2026-02-21.
+2026-06-25 04:00:08,040 - INFO - utils.calendario - Apuração concluída: 14.599999999999998 dias úteis ponderados calculados.
+2026-06-25 04:00:08,066 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-30.
+2026-06-25 04:00:08,068 - INFO - utils.calendario - Apuração concluída: 20.8 dias úteis ponderados calculados.
+2026-06-25 04:00:08,092 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-18.
+2026-06-25 04:00:08,094 - INFO - utils.calendario - Apuração concluída: 12.6 dias úteis ponderados calculados.
+2026-06-25 04:00:08,120 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-28.
+2026-06-25 04:00:08,122 - INFO - utils.calendario - Apuração concluída: 20.799999999999997 dias úteis ponderados calculados.
+2026-06-25 04:00:08,153 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-01-01 e 2026-01-31.
+2026-06-25 04:00:08,154 - INFO - utils.calendario - Apuração concluída: 22.0 dias úteis ponderados calculados.
+2026-06-25 04:00:08,180 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-16.
+2026-06-25 04:00:08,182 - INFO - utils.calendario - Apuração concluída: 11.4 dias úteis ponderados calculados.
+2026-06-25 04:00:08,207 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-01-01 e 2026-01-07.
+2026-06-25 04:00:08,208 - INFO - utils.calendario - Apuração concluída: 4.2 dias úteis ponderados calculados.
+2026-06-25 04:00:08,234 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-14.
+2026-06-25 04:00:08,235 - INFO - utils.calendario - Apuração concluída: 10.399999999999999 dias úteis ponderados calculados.
+2026-06-25 04:00:08,261 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-09.
+2026-06-25 04:00:08,262 - INFO - utils.calendario - Apuração concluída: 6.2 dias úteis ponderados calculados.
+2026-06-25 04:00:08,288 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-05-01 e 2026-05-09.
+2026-06-25 04:00:08,289 - INFO - utils.calendario - Apuração concluída: 5.4 dias úteis ponderados calculados.
+2026-06-25 04:00:08,316 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-02-01 e 2026-02-28.
+2026-06-25 04:00:08,318 - INFO - utils.calendario - Apuração concluída: 19.799999999999997 dias úteis ponderados calculados.
+2026-06-25 04:00:08,343 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-05-01 e 2026-05-31.
+2026-06-25 04:00:08,344 - INFO - utils.calendario - Apuração concluída: 20.999999999999996 dias úteis ponderados calculados.
+2026-06-25 04:00:08,369 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-05-01 e 2026-05-14.
+2026-06-25 04:00:08,371 - INFO - utils.calendario - Apuração concluída: 9.4 dias úteis ponderados calculados.
+2026-06-25 04:00:08,397 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-02-01 e 2026-02-14.
+2026-06-25 04:00:08,399 - INFO - utils.calendario - Apuração concluída: 10.399999999999999 dias úteis ponderados calculados.
+2026-06-25 04:00:08,424 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-05-01 e 2026-05-20.
+2026-06-25 04:00:08,426 - INFO - utils.calendario - Apuração concluída: 13.6 dias úteis ponderados calculados.
+2026-06-25 04:00:08,451 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-05-01 e 2026-05-24.
+2026-06-25 04:00:08,452 - INFO - utils.calendario - Apuração concluída: 15.799999999999999 dias úteis ponderados calculados.
+2026-06-25 04:00:08,477 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-31.
+2026-06-25 04:00:08,478 - INFO - utils.calendario - Apuração concluída: 22.799999999999997 dias úteis ponderados calculados.
+2026-06-25 04:00:08,503 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-06-01 e 2026-06-14.
+2026-06-25 04:00:08,505 - INFO - utils.calendario - Apuração concluída: 9.399999999999999 dias úteis ponderados calculados.
+2026-06-25 04:00:08,530 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-24.
+2026-06-25 04:00:08,532 - INFO - utils.calendario - Apuração concluída: 16.6 dias úteis ponderados calculados.
+2026-06-25 04:00:08,556 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-02-01 e 2026-02-07.
+2026-06-25 04:00:08,558 - INFO - utils.calendario - Apuração concluída: 5.2 dias úteis ponderados calculados.
+2026-06-25 04:00:08,584 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-07.
+2026-06-25 04:00:08,585 - INFO - utils.calendario - Apuração concluída: 5.2 dias úteis ponderados calculados.
+2026-06-25 04:00:08,610 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-06-01 e 2026-06-20.
+2026-06-25 04:00:08,612 - INFO - utils.calendario - Apuração concluída: 14.599999999999998 dias úteis ponderados calculados.
+2026-06-25 04:00:08,636 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-11.
+2026-06-25 04:00:08,638 - INFO - utils.calendario - Apuração concluída: 7.4 dias úteis ponderados calculados.
+2026-06-25 04:00:08,666 - INFO - database - Persistindo matriz consolidada no banco de dados SQLite.
+2026-06-25 04:00:08,677 - INFO - database - Dados salvos com sucesso. Histórico mantido para os períodos <ArrowStringArray>
+['28/01/2026', '16/05/2026', '11/03/2026', '21/03/2026', '25/03/2026',
+ '04/03/2026', '04/04/2026', '18/03/2026', '25/04/2026', '21/02/2026',
+ '30/04/2026', '18/04/2026', '28/03/2026', '31/01/2026', '16/04/2026',
+ '07/01/2026', '14/03/2026', '09/04/2026', '09/05/2026', '28/02/2026',
+ '31/05/2026', '14/05/2026', '14/02/2026', '20/05/2026', '24/05/2026',
+ '31/03/2026', '14/06/2026', '24/04/2026', '07/02/2026', '07/03/2026',
+ '20/06/2026', '11/04/2026']
+Length: 32, dtype: str
+2026-06-25 04:05:28,063 - INFO - main - Executando auditoria pré-voo na pasta raw/...
+2026-06-25 04:05:28,065 - INFO - main - Auditoria concluída: Arquivos completos para os períodos {'11.03', '31.01', '04.03', '28.01', '21.02', '16.05', '30.04', '28.02', '24.04', '04.04', '09.05', '18.03', '20.05', '25.03', '16.04', '14.02', '21.03', '07.03', '07.02', '28.03', '11.04', '09.04', '18.04', '14.06', '14.05', '31.05', '24.05', '14.03', '20.06', '31.03', '25.04', '07.01'}.
+2026-06-25 04:05:28,686 - INFO - processador - Iniciando processamento e cálculos de KPIs financeiros.
+2026-06-25 04:05:28,689 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-11.
+2026-06-25 04:05:28,871 - INFO - utils.calendario - Apuração concluída: 8.2 dias úteis ponderados calculados.
+2026-06-25 04:05:28,899 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-01-01 e 2026-01-31.
+2026-06-25 04:05:28,900 - INFO - utils.calendario - Apuração concluída: 22.0 dias úteis ponderados calculados.
+2026-06-25 04:05:28,926 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-04.
+2026-06-25 04:05:28,927 - INFO - utils.calendario - Apuração concluída: 3.0 dias úteis ponderados calculados.
+2026-06-25 04:05:28,952 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-01-01 e 2026-01-28.
+2026-06-25 04:05:28,953 - INFO - utils.calendario - Apuração concluída: 19.8 dias úteis ponderados calculados.
+2026-06-25 04:05:28,977 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-02-01 e 2026-02-21.
+2026-06-25 04:05:28,979 - INFO - utils.calendario - Apuração concluída: 14.599999999999998 dias úteis ponderados calculados.
+2026-06-25 04:05:29,002 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-05-01 e 2026-05-16.
+2026-06-25 04:05:29,004 - INFO - utils.calendario - Apuração concluída: 10.6 dias úteis ponderados calculados.
+2026-06-25 04:05:29,027 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-30.
+2026-06-25 04:05:29,028 - INFO - utils.calendario - Apuração concluída: 20.8 dias úteis ponderados calculados.
+2026-06-25 04:05:29,052 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-02-01 e 2026-02-28.
+2026-06-25 04:05:29,053 - INFO - utils.calendario - Apuração concluída: 19.799999999999997 dias úteis ponderados calculados.
+2026-06-25 04:05:29,077 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-24.
+2026-06-25 04:05:29,078 - INFO - utils.calendario - Apuração concluída: 16.6 dias úteis ponderados calculados.
+2026-06-25 04:05:29,102 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-04.
+2026-06-25 04:05:29,104 - INFO - utils.calendario - Apuração concluída: 2.2 dias úteis ponderados calculados.
+2026-06-25 04:05:29,126 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-05-01 e 2026-05-09.
+2026-06-25 04:05:29,128 - INFO - utils.calendario - Apuração concluída: 5.4 dias úteis ponderados calculados.
+2026-06-25 04:05:29,151 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-18.
+2026-06-25 04:05:29,153 - INFO - utils.calendario - Apuração concluída: 13.399999999999999 dias úteis ponderados calculados.
+2026-06-25 04:05:29,176 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-05-01 e 2026-05-20.
+2026-06-25 04:05:29,177 - INFO - utils.calendario - Apuração concluída: 13.6 dias úteis ponderados calculados.
+2026-06-25 04:05:29,200 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-25.
+2026-06-25 04:05:29,202 - INFO - utils.calendario - Apuração concluída: 18.599999999999998 dias úteis ponderados calculados.
+2026-06-25 04:05:29,225 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-16.
+2026-06-25 04:05:29,227 - INFO - utils.calendario - Apuração concluída: 11.4 dias úteis ponderados calculados.
+2026-06-25 04:05:29,250 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-02-01 e 2026-02-14.
+2026-06-25 04:05:29,252 - INFO - utils.calendario - Apuração concluída: 10.399999999999999 dias úteis ponderados calculados.
+2026-06-25 04:05:29,274 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-21.
+2026-06-25 04:05:29,276 - INFO - utils.calendario - Apuração concluída: 15.599999999999998 dias úteis ponderados calculados.
+2026-06-25 04:05:29,299 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-07.
+2026-06-25 04:05:29,300 - INFO - utils.calendario - Apuração concluída: 5.2 dias úteis ponderados calculados.
+2026-06-25 04:05:29,323 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-02-01 e 2026-02-07.
+2026-06-25 04:05:29,325 - INFO - utils.calendario - Apuração concluída: 5.2 dias úteis ponderados calculados.
+2026-06-25 04:05:29,348 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-28.
+2026-06-25 04:05:29,350 - INFO - utils.calendario - Apuração concluída: 20.799999999999997 dias úteis ponderados calculados.
+2026-06-25 04:05:29,373 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-11.
+2026-06-25 04:05:29,374 - INFO - utils.calendario - Apuração concluída: 7.4 dias úteis ponderados calculados.
+2026-06-25 04:05:29,397 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-09.
+2026-06-25 04:05:29,399 - INFO - utils.calendario - Apuração concluída: 6.2 dias úteis ponderados calculados.
+2026-06-25 04:05:29,422 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-18.
+2026-06-25 04:05:29,424 - INFO - utils.calendario - Apuração concluída: 12.6 dias úteis ponderados calculados.
+2026-06-25 04:05:29,447 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-06-01 e 2026-06-14.
+2026-06-25 04:05:29,449 - INFO - utils.calendario - Apuração concluída: 9.399999999999999 dias úteis ponderados calculados.
+2026-06-25 04:05:29,473 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-05-01 e 2026-05-14.
+2026-06-25 04:05:29,474 - INFO - utils.calendario - Apuração concluída: 9.4 dias úteis ponderados calculados.
+2026-06-25 04:05:29,497 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-05-01 e 2026-05-31.
+2026-06-25 04:05:29,499 - INFO - utils.calendario - Apuração concluída: 20.999999999999996 dias úteis ponderados calculados.
+2026-06-25 04:05:29,522 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-05-01 e 2026-05-24.
+2026-06-25 04:05:29,524 - INFO - utils.calendario - Apuração concluída: 15.799999999999999 dias úteis ponderados calculados.
+2026-06-25 04:05:29,547 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-14.
+2026-06-25 04:05:29,549 - INFO - utils.calendario - Apuração concluída: 10.399999999999999 dias úteis ponderados calculados.
+2026-06-25 04:05:29,573 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-06-01 e 2026-06-20.
+2026-06-25 04:05:29,575 - INFO - utils.calendario - Apuração concluída: 14.599999999999998 dias úteis ponderados calculados.
+2026-06-25 04:05:29,598 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-31.
+2026-06-25 04:05:29,599 - INFO - utils.calendario - Apuração concluída: 22.799999999999997 dias úteis ponderados calculados.
+2026-06-25 04:05:29,623 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-25.
+2026-06-25 04:05:29,624 - INFO - utils.calendario - Apuração concluída: 16.8 dias úteis ponderados calculados.
+2026-06-25 04:05:29,647 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-01-01 e 2026-01-07.
+2026-06-25 04:05:29,649 - INFO - utils.calendario - Apuração concluída: 4.2 dias úteis ponderados calculados.
+2026-06-25 04:05:29,676 - INFO - database - Persistindo matriz consolidada no banco de dados SQLite.
+2026-06-25 04:05:29,688 - INFO - database - Dados salvos com sucesso. Histórico mantido para os períodos <ArrowStringArray>
+['11/03/2026', '31/01/2026', '04/03/2026', '28/01/2026', '21/02/2026',
+ '16/05/2026', '30/04/2026', '28/02/2026', '24/04/2026', '04/04/2026',
+ '09/05/2026', '18/03/2026', '20/05/2026', '25/03/2026', '16/04/2026',
+ '14/02/2026', '21/03/2026', '07/03/2026', '07/02/2026', '28/03/2026',
+ '11/04/2026', '09/04/2026', '18/04/2026', '14/06/2026', '14/05/2026',
+ '31/05/2026', '24/05/2026', '14/03/2026', '20/06/2026', '31/03/2026',
+ '25/04/2026', '07/01/2026']
+Length: 32, dtype: str
+2026-06-25 04:09:32,265 - INFO - main - Executando auditoria pré-voo na pasta raw/...
+2026-06-25 04:09:32,266 - INFO - main - Auditoria concluída: Arquivos completos para os períodos {'21.03', '28.03', '07.03', '07.01', '09.04', '18.03', '24.05', '18.04', '14.03', '24.04', '31.05', '04.04', '11.03', '28.01', '31.03', '21.02', '25.03', '28.02', '16.05', '20.06', '09.05', '30.04', '31.01', '16.04', '04.03', '11.04', '07.02', '14.06', '20.05', '14.02', '14.05', '25.04'}.
+2026-06-25 04:09:32,915 - INFO - processador - Iniciando processamento e cálculos de KPIs financeiros.
+2026-06-25 04:09:32,919 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-21.
+2026-06-25 04:09:33,117 - INFO - utils.calendario - Apuração concluída: 15.599999999999998 dias úteis ponderados calculados.
+2026-06-25 04:09:33,145 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-28.
+2026-06-25 04:09:33,146 - INFO - utils.calendario - Apuração concluída: 20.799999999999997 dias úteis ponderados calculados.
+2026-06-25 04:09:33,175 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-07.
+2026-06-25 04:09:33,177 - INFO - utils.calendario - Apuração concluída: 5.2 dias úteis ponderados calculados.
+2026-06-25 04:09:33,202 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-01-01 e 2026-01-07.
+2026-06-25 04:09:33,204 - INFO - utils.calendario - Apuração concluída: 4.2 dias úteis ponderados calculados.
+2026-06-25 04:09:33,231 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-09.
+2026-06-25 04:09:33,232 - INFO - utils.calendario - Apuração concluída: 6.2 dias úteis ponderados calculados.
+2026-06-25 04:09:33,256 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-18.
+2026-06-25 04:09:33,258 - INFO - utils.calendario - Apuração concluída: 13.399999999999999 dias úteis ponderados calculados.
+2026-06-25 04:09:33,281 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-05-01 e 2026-05-24.
+2026-06-25 04:09:33,283 - INFO - utils.calendario - Apuração concluída: 15.799999999999999 dias úteis ponderados calculados.
+2026-06-25 04:09:33,307 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-18.
+2026-06-25 04:09:33,308 - INFO - utils.calendario - Apuração concluída: 12.6 dias úteis ponderados calculados.
+2026-06-25 04:09:33,332 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-14.
+2026-06-25 04:09:33,333 - INFO - utils.calendario - Apuração concluída: 10.399999999999999 dias úteis ponderados calculados.
+2026-06-25 04:09:33,357 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-24.
+2026-06-25 04:09:33,358 - INFO - utils.calendario - Apuração concluída: 16.6 dias úteis ponderados calculados.
+2026-06-25 04:09:33,383 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-05-01 e 2026-05-31.
+2026-06-25 04:09:33,384 - INFO - utils.calendario - Apuração concluída: 20.999999999999996 dias úteis ponderados calculados.
+2026-06-25 04:09:33,408 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-04.
+2026-06-25 04:09:33,409 - INFO - utils.calendario - Apuração concluída: 2.2 dias úteis ponderados calculados.
+2026-06-25 04:09:33,434 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-11.
+2026-06-25 04:09:33,436 - INFO - utils.calendario - Apuração concluída: 8.2 dias úteis ponderados calculados.
+2026-06-25 04:09:33,459 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-01-01 e 2026-01-28.
+2026-06-25 04:09:33,460 - INFO - utils.calendario - Apuração concluída: 19.8 dias úteis ponderados calculados.
+2026-06-25 04:09:33,484 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-31.
+2026-06-25 04:09:33,486 - INFO - utils.calendario - Apuração concluída: 22.799999999999997 dias úteis ponderados calculados.
+2026-06-25 04:09:33,510 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-02-01 e 2026-02-21.
+2026-06-25 04:09:33,511 - INFO - utils.calendario - Apuração concluída: 14.599999999999998 dias úteis ponderados calculados.
+2026-06-25 04:09:33,534 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-25.
+2026-06-25 04:09:33,536 - INFO - utils.calendario - Apuração concluída: 18.599999999999998 dias úteis ponderados calculados.
+2026-06-25 04:09:33,560 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-02-01 e 2026-02-28.
+2026-06-25 04:09:33,562 - INFO - utils.calendario - Apuração concluída: 19.799999999999997 dias úteis ponderados calculados.
+2026-06-25 04:09:33,586 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-05-01 e 2026-05-16.
+2026-06-25 04:09:33,587 - INFO - utils.calendario - Apuração concluída: 10.6 dias úteis ponderados calculados.
+2026-06-25 04:09:33,611 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-06-01 e 2026-06-20.
+2026-06-25 04:09:33,612 - INFO - utils.calendario - Apuração concluída: 14.599999999999998 dias úteis ponderados calculados.
+2026-06-25 04:09:33,637 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-05-01 e 2026-05-09.
+2026-06-25 04:09:33,638 - INFO - utils.calendario - Apuração concluída: 5.4 dias úteis ponderados calculados.
+2026-06-25 04:09:33,662 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-30.
+2026-06-25 04:09:33,663 - INFO - utils.calendario - Apuração concluída: 20.8 dias úteis ponderados calculados.
+2026-06-25 04:09:33,687 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-01-01 e 2026-01-31.
+2026-06-25 04:09:33,688 - INFO - utils.calendario - Apuração concluída: 22.0 dias úteis ponderados calculados.
+2026-06-25 04:09:33,713 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-16.
+2026-06-25 04:09:33,714 - INFO - utils.calendario - Apuração concluída: 11.4 dias úteis ponderados calculados.
+2026-06-25 04:09:33,738 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-04.
+2026-06-25 04:09:33,739 - INFO - utils.calendario - Apuração concluída: 3.0 dias úteis ponderados calculados.
+2026-06-25 04:09:33,763 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-11.
+2026-06-25 04:09:33,765 - INFO - utils.calendario - Apuração concluída: 7.4 dias úteis ponderados calculados.
+2026-06-25 04:09:33,789 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-02-01 e 2026-02-07.
+2026-06-25 04:09:33,791 - INFO - utils.calendario - Apuração concluída: 5.2 dias úteis ponderados calculados.
+2026-06-25 04:09:33,815 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-06-01 e 2026-06-14.
+2026-06-25 04:09:33,816 - INFO - utils.calendario - Apuração concluída: 9.399999999999999 dias úteis ponderados calculados.
+2026-06-25 04:09:33,840 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-05-01 e 2026-05-20.
+2026-06-25 04:09:33,841 - INFO - utils.calendario - Apuração concluída: 13.6 dias úteis ponderados calculados.
+2026-06-25 04:09:33,865 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-02-01 e 2026-02-14.
+2026-06-25 04:09:33,866 - INFO - utils.calendario - Apuração concluída: 10.399999999999999 dias úteis ponderados calculados.
+2026-06-25 04:09:33,890 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-05-01 e 2026-05-14.
+2026-06-25 04:09:33,891 - INFO - utils.calendario - Apuração concluída: 9.4 dias úteis ponderados calculados.
+2026-06-25 04:09:33,915 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-25.
+2026-06-25 04:09:33,917 - INFO - utils.calendario - Apuração concluída: 16.8 dias úteis ponderados calculados.
+2026-06-25 04:09:33,944 - INFO - database - Persistindo matriz consolidada no banco de dados SQLite.
+2026-06-25 04:09:33,957 - INFO - database - Dados salvos com sucesso. Histórico mantido para os períodos <ArrowStringArray>
+['21/03/2026', '28/03/2026', '07/03/2026', '07/01/2026', '09/04/2026',
+ '18/03/2026', '24/05/2026', '18/04/2026', '14/03/2026', '24/04/2026',
+ '31/05/2026', '04/04/2026', '11/03/2026', '28/01/2026', '31/03/2026',
+ '21/02/2026', '25/03/2026', '28/02/2026', '16/05/2026', '20/06/2026',
+ '09/05/2026', '30/04/2026', '31/01/2026', '16/04/2026', '04/03/2026',
+ '11/04/2026', '07/02/2026', '14/06/2026', '20/05/2026', '14/02/2026',
+ '14/05/2026', '25/04/2026']
+Length: 32, dtype: str
+2026-06-25 04:10:00,933 - INFO - main - Executando auditoria pré-voo na pasta raw/...
+2026-06-25 04:10:00,935 - INFO - main - Auditoria concluída: Arquivos completos para os períodos {'07.02', '14.06', '24.05', '16.05', '21.02', '28.03', '25.03', '31.03', '14.03', '30.04', '18.04', '07.03', '20.05', '24.04', '09.04', '09.05', '16.04', '21.03', '31.01', '14.05', '04.04', '20.06', '28.01', '07.01', '31.05', '04.03', '11.03', '25.04', '11.04', '28.02', '18.03', '14.02'}.
+2026-06-25 04:10:01,556 - INFO - processador - Iniciando processamento e cálculos de KPIs financeiros.
+2026-06-25 04:10:01,558 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-02-01 e 2026-02-07.
+2026-06-25 04:10:01,725 - INFO - utils.calendario - Apuração concluída: 5.2 dias úteis ponderados calculados.
+2026-06-25 04:10:01,751 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-06-01 e 2026-06-14.
+2026-06-25 04:10:01,753 - INFO - utils.calendario - Apuração concluída: 9.399999999999999 dias úteis ponderados calculados.
+2026-06-25 04:10:01,779 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-05-01 e 2026-05-24.
+2026-06-25 04:10:01,780 - INFO - utils.calendario - Apuração concluída: 15.799999999999999 dias úteis ponderados calculados.
+2026-06-25 04:10:01,804 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-05-01 e 2026-05-16.
+2026-06-25 04:10:01,806 - INFO - utils.calendario - Apuração concluída: 10.6 dias úteis ponderados calculados.
+2026-06-25 04:10:01,831 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-02-01 e 2026-02-21.
+2026-06-25 04:10:01,833 - INFO - utils.calendario - Apuração concluída: 14.599999999999998 dias úteis ponderados calculados.
+2026-06-25 04:10:01,858 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-28.
+2026-06-25 04:10:01,859 - INFO - utils.calendario - Apuração concluída: 20.799999999999997 dias úteis ponderados calculados.
+2026-06-25 04:10:01,886 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-25.
+2026-06-25 04:10:01,888 - INFO - utils.calendario - Apuração concluída: 18.599999999999998 dias úteis ponderados calculados.
+2026-06-25 04:10:01,912 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-31.
+2026-06-25 04:10:01,913 - INFO - utils.calendario - Apuração concluída: 22.799999999999997 dias úteis ponderados calculados.
+2026-06-25 04:10:01,937 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-14.
+2026-06-25 04:10:01,939 - INFO - utils.calendario - Apuração concluída: 10.399999999999999 dias úteis ponderados calculados.
+2026-06-25 04:10:01,962 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-30.
+2026-06-25 04:10:01,963 - INFO - utils.calendario - Apuração concluída: 20.8 dias úteis ponderados calculados.
+2026-06-25 04:10:01,987 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-18.
+2026-06-25 04:10:01,988 - INFO - utils.calendario - Apuração concluída: 12.6 dias úteis ponderados calculados.
+2026-06-25 04:10:02,012 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-07.
+2026-06-25 04:10:02,013 - INFO - utils.calendario - Apuração concluída: 5.2 dias úteis ponderados calculados.
+2026-06-25 04:10:02,037 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-05-01 e 2026-05-20.
+2026-06-25 04:10:02,039 - INFO - utils.calendario - Apuração concluída: 13.6 dias úteis ponderados calculados.
+2026-06-25 04:10:02,062 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-24.
+2026-06-25 04:10:02,063 - INFO - utils.calendario - Apuração concluída: 16.6 dias úteis ponderados calculados.
+2026-06-25 04:10:02,087 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-09.
+2026-06-25 04:10:02,088 - INFO - utils.calendario - Apuração concluída: 6.2 dias úteis ponderados calculados.
+2026-06-25 04:10:02,112 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-05-01 e 2026-05-09.
+2026-06-25 04:10:02,113 - INFO - utils.calendario - Apuração concluída: 5.4 dias úteis ponderados calculados.
+2026-06-25 04:10:02,136 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-16.
+2026-06-25 04:10:02,138 - INFO - utils.calendario - Apuração concluída: 11.4 dias úteis ponderados calculados.
+2026-06-25 04:10:02,162 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-21.
+2026-06-25 04:10:02,163 - INFO - utils.calendario - Apuração concluída: 15.599999999999998 dias úteis ponderados calculados.
+2026-06-25 04:10:02,188 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-01-01 e 2026-01-31.
+2026-06-25 04:10:02,189 - INFO - utils.calendario - Apuração concluída: 22.0 dias úteis ponderados calculados.
+2026-06-25 04:10:02,213 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-05-01 e 2026-05-14.
+2026-06-25 04:10:02,215 - INFO - utils.calendario - Apuração concluída: 9.4 dias úteis ponderados calculados.
+2026-06-25 04:10:02,239 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-04.
+2026-06-25 04:10:02,241 - INFO - utils.calendario - Apuração concluída: 2.2 dias úteis ponderados calculados.
+2026-06-25 04:10:02,265 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-06-01 e 2026-06-20.
+2026-06-25 04:10:02,267 - INFO - utils.calendario - Apuração concluída: 14.599999999999998 dias úteis ponderados calculados.
+2026-06-25 04:10:02,290 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-01-01 e 2026-01-28.
+2026-06-25 04:10:02,292 - INFO - utils.calendario - Apuração concluída: 19.8 dias úteis ponderados calculados.
+2026-06-25 04:10:02,315 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-01-01 e 2026-01-07.
+2026-06-25 04:10:02,317 - INFO - utils.calendario - Apuração concluída: 4.2 dias úteis ponderados calculados.
+2026-06-25 04:10:02,342 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-05-01 e 2026-05-31.
+2026-06-25 04:10:02,345 - INFO - utils.calendario - Apuração concluída: 20.999999999999996 dias úteis ponderados calculados.
+2026-06-25 04:10:02,371 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-04.
+2026-06-25 04:10:02,373 - INFO - utils.calendario - Apuração concluída: 3.0 dias úteis ponderados calculados.
+2026-06-25 04:10:02,396 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-11.
+2026-06-25 04:10:02,398 - INFO - utils.calendario - Apuração concluída: 8.2 dias úteis ponderados calculados.
+2026-06-25 04:10:02,421 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-25.
+2026-06-25 04:10:02,423 - INFO - utils.calendario - Apuração concluída: 16.8 dias úteis ponderados calculados.
+2026-06-25 04:10:02,447 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-11.
+2026-06-25 04:10:02,448 - INFO - utils.calendario - Apuração concluída: 7.4 dias úteis ponderados calculados.
+2026-06-25 04:10:02,472 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-02-01 e 2026-02-28.
+2026-06-25 04:10:02,474 - INFO - utils.calendario - Apuração concluída: 19.799999999999997 dias úteis ponderados calculados.
+2026-06-25 04:10:02,497 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-18.
+2026-06-25 04:10:02,498 - INFO - utils.calendario - Apuração concluída: 13.399999999999999 dias úteis ponderados calculados.
+2026-06-25 04:10:02,523 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-02-01 e 2026-02-14.
+2026-06-25 04:10:02,524 - INFO - utils.calendario - Apuração concluída: 10.399999999999999 dias úteis ponderados calculados.
+2026-06-25 04:10:02,551 - INFO - database - Persistindo matriz consolidada no banco de dados SQLite.
+2026-06-25 04:10:02,562 - INFO - database - Dados salvos com sucesso. Histórico mantido para os períodos <ArrowStringArray>
+['07/02/2026', '14/06/2026', '24/05/2026', '16/05/2026', '21/02/2026',
+ '28/03/2026', '25/03/2026', '31/03/2026', '14/03/2026', '30/04/2026',
+ '18/04/2026', '07/03/2026', '20/05/2026', '24/04/2026', '09/04/2026',
+ '09/05/2026', '16/04/2026', '21/03/2026', '31/01/2026', '14/05/2026',
+ '04/04/2026', '20/06/2026', '28/01/2026', '07/01/2026', '31/05/2026',
+ '04/03/2026', '11/03/2026', '25/04/2026', '11/04/2026', '28/02/2026',
+ '18/03/2026', '14/02/2026']
+Length: 32, dtype: str
+2026-06-25 04:13:15,478 - INFO - main - Executando auditoria pré-voo na pasta raw/...
+2026-06-25 04:13:15,480 - INFO - main - Auditoria concluída: Arquivos completos para os períodos {'24.04', '04.03', '21.03', '11.04', '24.05', '20.06', '11.03', '14.06', '07.02', '18.04', '25.03', '31.05', '31.01', '14.03', '30.04', '16.05', '14.02', '14.05', '16.04', '21.02', '18.03', '28.01', '28.02', '09.05', '07.03', '07.01', '04.04', '09.04', '31.03', '20.05', '28.03', '25.04'}.
+2026-06-25 04:13:16,091 - INFO - processador - Iniciando processamento e cálculos de KPIs financeiros.
+2026-06-25 04:13:16,094 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-24.
+2026-06-25 04:13:16,299 - INFO - utils.calendario - Apuração concluída: 16.6 dias úteis ponderados calculados.
+2026-06-25 04:13:16,328 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-04.
+2026-06-25 04:13:16,330 - INFO - utils.calendario - Apuração concluída: 3.0 dias úteis ponderados calculados.
+2026-06-25 04:13:16,357 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-21.
+2026-06-25 04:13:16,359 - INFO - utils.calendario - Apuração concluída: 15.599999999999998 dias úteis ponderados calculados.
+2026-06-25 04:13:16,383 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-11.
+2026-06-25 04:13:16,384 - INFO - utils.calendario - Apuração concluída: 7.4 dias úteis ponderados calculados.
+2026-06-25 04:13:16,408 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-05-01 e 2026-05-24.
+2026-06-25 04:13:16,409 - INFO - utils.calendario - Apuração concluída: 15.799999999999999 dias úteis ponderados calculados.
+2026-06-25 04:13:16,432 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-06-01 e 2026-06-20.
+2026-06-25 04:13:16,434 - INFO - utils.calendario - Apuração concluída: 14.599999999999998 dias úteis ponderados calculados.
+2026-06-25 04:13:16,457 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-11.
+2026-06-25 04:13:16,459 - INFO - utils.calendario - Apuração concluída: 8.2 dias úteis ponderados calculados.
+2026-06-25 04:13:16,482 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-06-01 e 2026-06-14.
+2026-06-25 04:13:16,483 - INFO - utils.calendario - Apuração concluída: 9.399999999999999 dias úteis ponderados calculados.
+2026-06-25 04:13:16,507 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-02-01 e 2026-02-07.
+2026-06-25 04:13:16,508 - INFO - utils.calendario - Apuração concluída: 5.2 dias úteis ponderados calculados.
+2026-06-25 04:13:16,536 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-18.
+2026-06-25 04:13:16,538 - INFO - utils.calendario - Apuração concluída: 12.6 dias úteis ponderados calculados.
+2026-06-25 04:13:16,565 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-25.
+2026-06-25 04:13:16,566 - INFO - utils.calendario - Apuração concluída: 18.599999999999998 dias úteis ponderados calculados.
+2026-06-25 04:13:16,589 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-05-01 e 2026-05-31.
+2026-06-25 04:13:16,591 - INFO - utils.calendario - Apuração concluída: 20.999999999999996 dias úteis ponderados calculados.
+2026-06-25 04:13:16,615 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-01-01 e 2026-01-31.
+2026-06-25 04:13:16,616 - INFO - utils.calendario - Apuração concluída: 22.0 dias úteis ponderados calculados.
+2026-06-25 04:13:16,640 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-14.
+2026-06-25 04:13:16,642 - INFO - utils.calendario - Apuração concluída: 10.399999999999999 dias úteis ponderados calculados.
+2026-06-25 04:13:16,665 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-30.
+2026-06-25 04:13:16,666 - INFO - utils.calendario - Apuração concluída: 20.8 dias úteis ponderados calculados.
+2026-06-25 04:13:16,690 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-05-01 e 2026-05-16.
+2026-06-25 04:13:16,692 - INFO - utils.calendario - Apuração concluída: 10.6 dias úteis ponderados calculados.
+2026-06-25 04:13:16,715 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-02-01 e 2026-02-14.
+2026-06-25 04:13:16,717 - INFO - utils.calendario - Apuração concluída: 10.399999999999999 dias úteis ponderados calculados.
+2026-06-25 04:13:16,741 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-05-01 e 2026-05-14.
+2026-06-25 04:13:16,742 - INFO - utils.calendario - Apuração concluída: 9.4 dias úteis ponderados calculados.
+2026-06-25 04:13:16,765 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-16.
+2026-06-25 04:13:16,767 - INFO - utils.calendario - Apuração concluída: 11.4 dias úteis ponderados calculados.
+2026-06-25 04:13:16,792 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-02-01 e 2026-02-21.
+2026-06-25 04:13:16,793 - INFO - utils.calendario - Apuração concluída: 14.599999999999998 dias úteis ponderados calculados.
+2026-06-25 04:13:16,817 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-18.
+2026-06-25 04:13:16,818 - INFO - utils.calendario - Apuração concluída: 13.399999999999999 dias úteis ponderados calculados.
+2026-06-25 04:13:16,841 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-01-01 e 2026-01-28.
+2026-06-25 04:13:16,843 - INFO - utils.calendario - Apuração concluída: 19.8 dias úteis ponderados calculados.
+2026-06-25 04:13:16,876 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-02-01 e 2026-02-28.
+2026-06-25 04:13:16,877 - INFO - utils.calendario - Apuração concluída: 19.799999999999997 dias úteis ponderados calculados.
+2026-06-25 04:13:16,906 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-05-01 e 2026-05-09.
+2026-06-25 04:13:16,907 - INFO - utils.calendario - Apuração concluída: 5.4 dias úteis ponderados calculados.
+2026-06-25 04:13:16,933 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-07.
+2026-06-25 04:13:16,934 - INFO - utils.calendario - Apuração concluída: 5.2 dias úteis ponderados calculados.
+2026-06-25 04:13:16,957 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-01-01 e 2026-01-07.
+2026-06-25 04:13:16,959 - INFO - utils.calendario - Apuração concluída: 4.2 dias úteis ponderados calculados.
+2026-06-25 04:13:16,982 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-04.
+2026-06-25 04:13:16,983 - INFO - utils.calendario - Apuração concluída: 2.2 dias úteis ponderados calculados.
+2026-06-25 04:13:17,008 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-09.
+2026-06-25 04:13:17,010 - INFO - utils.calendario - Apuração concluída: 6.2 dias úteis ponderados calculados.
+2026-06-25 04:13:17,035 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-31.
+2026-06-25 04:13:17,037 - INFO - utils.calendario - Apuração concluída: 22.799999999999997 dias úteis ponderados calculados.
+2026-06-25 04:13:17,061 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-05-01 e 2026-05-20.
+2026-06-25 04:13:17,063 - INFO - utils.calendario - Apuração concluída: 13.6 dias úteis ponderados calculados.
+2026-06-25 04:13:17,087 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-28.
+2026-06-25 04:13:17,088 - INFO - utils.calendario - Apuração concluída: 20.799999999999997 dias úteis ponderados calculados.
+2026-06-25 04:13:17,112 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-25.
+2026-06-25 04:13:17,113 - INFO - utils.calendario - Apuração concluída: 16.8 dias úteis ponderados calculados.
+2026-06-25 04:13:17,140 - INFO - database - Persistindo matriz consolidada no banco de dados SQLite.
+2026-06-25 04:13:17,152 - INFO - database - Dados salvos com sucesso. Histórico mantido para os períodos <ArrowStringArray>
+['24/04/2026', '04/03/2026', '21/03/2026', '11/04/2026', '24/05/2026',
+ '20/06/2026', '11/03/2026', '14/06/2026', '07/02/2026', '18/04/2026',
+ '25/03/2026', '31/05/2026', '31/01/2026', '14/03/2026', '30/04/2026',
+ '16/05/2026', '14/02/2026', '14/05/2026', '16/04/2026', '21/02/2026',
+ '18/03/2026', '28/01/2026', '28/02/2026', '09/05/2026', '07/03/2026',
+ '07/01/2026', '04/04/2026', '09/04/2026', '31/03/2026', '20/05/2026',
+ '28/03/2026', '25/04/2026']
+Length: 32, dtype: str
+2026-06-25 14:32:50,384 - INFO - main - Executando auditoria pré-voo na pasta raw/...
+2026-06-25 14:32:50,388 - INFO - main - Auditoria concluída: Arquivos completos para os períodos {'28.02', '25.03', '11.03', '18.04', '07.01', '31.01', '28.01', '04.04', '09.05', '21.03', '30.04', '14.02', '11.04', '14.05', '28.03', '20.06', '07.02', '31.05', '21.02', '07.03', '16.05', '31.03', '04.03', '25.04', '14.03', '24.04', '14.06', '09.04', '18.03', '24.05', '20.05', '16.04'}.
+2026-06-25 14:32:52,585 - INFO - processador - Iniciando processamento e cálculos de KPIs financeiros.
+2026-06-25 14:32:52,594 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-02-01 e 2026-02-28.
+2026-06-25 14:32:53,091 - INFO - utils.calendario - Apuração concluída: 19.799999999999997 dias úteis ponderados calculados.
+2026-06-25 14:32:53,137 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-25.
+2026-06-25 14:32:53,138 - INFO - utils.calendario - Apuração concluída: 18.599999999999998 dias úteis ponderados calculados.
+2026-06-25 14:32:53,179 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-11.
+2026-06-25 14:32:53,182 - INFO - utils.calendario - Apuração concluída: 8.2 dias úteis ponderados calculados.
+2026-06-25 14:32:53,221 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-18.
+2026-06-25 14:32:53,223 - INFO - utils.calendario - Apuração concluída: 12.6 dias úteis ponderados calculados.
+2026-06-25 14:32:53,259 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-01-01 e 2026-01-07.
+2026-06-25 14:32:53,261 - INFO - utils.calendario - Apuração concluída: 4.2 dias úteis ponderados calculados.
+2026-06-25 14:32:53,295 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-01-01 e 2026-01-31.
+2026-06-25 14:32:53,297 - INFO - utils.calendario - Apuração concluída: 22.0 dias úteis ponderados calculados.
+2026-06-25 14:32:53,334 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-01-01 e 2026-01-28.
+2026-06-25 14:32:53,337 - INFO - utils.calendario - Apuração concluída: 19.8 dias úteis ponderados calculados.
+2026-06-25 14:32:53,372 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-04.
+2026-06-25 14:32:53,374 - INFO - utils.calendario - Apuração concluída: 2.2 dias úteis ponderados calculados.
+2026-06-25 14:32:53,408 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-05-01 e 2026-05-09.
+2026-06-25 14:32:53,410 - INFO - utils.calendario - Apuração concluída: 5.4 dias úteis ponderados calculados.
+2026-06-25 14:32:53,445 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-21.
+2026-06-25 14:32:53,447 - INFO - utils.calendario - Apuração concluída: 15.599999999999998 dias úteis ponderados calculados.
+2026-06-25 14:32:53,484 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-30.
+2026-06-25 14:32:53,486 - INFO - utils.calendario - Apuração concluída: 20.8 dias úteis ponderados calculados.
+2026-06-25 14:32:53,522 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-02-01 e 2026-02-14.
+2026-06-25 14:32:53,524 - INFO - utils.calendario - Apuração concluída: 10.399999999999999 dias úteis ponderados calculados.
+2026-06-25 14:32:53,561 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-11.
+2026-06-25 14:32:53,563 - INFO - utils.calendario - Apuração concluída: 7.4 dias úteis ponderados calculados.
+2026-06-25 14:32:53,603 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-05-01 e 2026-05-14.
+2026-06-25 14:32:53,605 - INFO - utils.calendario - Apuração concluída: 9.4 dias úteis ponderados calculados.
+2026-06-25 14:32:53,643 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-28.
+2026-06-25 14:32:53,645 - INFO - utils.calendario - Apuração concluída: 20.799999999999997 dias úteis ponderados calculados.
+2026-06-25 14:32:53,685 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-06-01 e 2026-06-20.
+2026-06-25 14:32:53,688 - INFO - utils.calendario - Apuração concluída: 14.599999999999998 dias úteis ponderados calculados.
+2026-06-25 14:32:53,726 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-02-01 e 2026-02-07.
+2026-06-25 14:32:53,728 - INFO - utils.calendario - Apuração concluída: 5.2 dias úteis ponderados calculados.
+2026-06-25 14:32:53,763 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-05-01 e 2026-05-31.
+2026-06-25 14:32:53,766 - INFO - utils.calendario - Apuração concluída: 20.999999999999996 dias úteis ponderados calculados.
+2026-06-25 14:32:53,803 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-02-01 e 2026-02-21.
+2026-06-25 14:32:53,805 - INFO - utils.calendario - Apuração concluída: 14.599999999999998 dias úteis ponderados calculados.
+2026-06-25 14:32:53,840 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-07.
+2026-06-25 14:32:53,842 - INFO - utils.calendario - Apuração concluída: 5.2 dias úteis ponderados calculados.
+2026-06-25 14:32:53,876 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-05-01 e 2026-05-16.
+2026-06-25 14:32:53,878 - INFO - utils.calendario - Apuração concluída: 10.6 dias úteis ponderados calculados.
+2026-06-25 14:32:53,912 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-31.
+2026-06-25 14:32:53,914 - INFO - utils.calendario - Apuração concluída: 22.799999999999997 dias úteis ponderados calculados.
+2026-06-25 14:32:53,948 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-04.
+2026-06-25 14:32:53,951 - INFO - utils.calendario - Apuração concluída: 3.0 dias úteis ponderados calculados.
+2026-06-25 14:32:53,986 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-25.
+2026-06-25 14:32:53,988 - INFO - utils.calendario - Apuração concluída: 16.8 dias úteis ponderados calculados.
+2026-06-25 14:32:54,022 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-14.
+2026-06-25 14:32:54,024 - INFO - utils.calendario - Apuração concluída: 10.399999999999999 dias úteis ponderados calculados.
+2026-06-25 14:32:54,057 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-24.
+2026-06-25 14:32:54,059 - INFO - utils.calendario - Apuração concluída: 16.6 dias úteis ponderados calculados.
+2026-06-25 14:32:54,091 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-06-01 e 2026-06-14.
+2026-06-25 14:32:54,093 - INFO - utils.calendario - Apuração concluída: 9.399999999999999 dias úteis ponderados calculados.
+2026-06-25 14:32:54,127 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-09.
+2026-06-25 14:32:54,129 - INFO - utils.calendario - Apuração concluída: 6.2 dias úteis ponderados calculados.
+2026-06-25 14:32:54,162 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-18.
+2026-06-25 14:32:54,165 - INFO - utils.calendario - Apuração concluída: 13.399999999999999 dias úteis ponderados calculados.
+2026-06-25 14:32:54,241 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-05-01 e 2026-05-24.
+2026-06-25 14:32:54,245 - INFO - utils.calendario - Apuração concluída: 15.799999999999999 dias úteis ponderados calculados.
+2026-06-25 14:32:54,291 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-05-01 e 2026-05-20.
+2026-06-25 14:32:54,293 - INFO - utils.calendario - Apuração concluída: 13.6 dias úteis ponderados calculados.
+2026-06-25 14:32:54,330 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-16.
+2026-06-25 14:32:54,333 - INFO - utils.calendario - Apuração concluída: 11.4 dias úteis ponderados calculados.
+2026-06-25 14:32:54,374 - INFO - database - Persistindo matriz consolidada no banco de dados SQLite.
+2026-06-25 14:32:54,412 - INFO - database - Dados salvos com sucesso. Histórico mantido para os períodos ['28/02/2026' '25/03/2026' '11/03/2026' '18/04/2026' '07/01/2026'
+ '31/01/2026' '28/01/2026' '04/04/2026' '09/05/2026' '21/03/2026'
+ '30/04/2026' '14/02/2026' '11/04/2026' '14/05/2026' '28/03/2026'
+ '20/06/2026' '07/02/2026' '31/05/2026' '21/02/2026' '07/03/2026'
+ '16/05/2026' '31/03/2026' '04/03/2026' '25/04/2026' '14/03/2026'
+ '24/04/2026' '14/06/2026' '09/04/2026' '18/03/2026' '24/05/2026'
+ '20/05/2026' '16/04/2026']
+2026-06-25 14:42:06,665 - INFO - main - Executando auditoria pré-voo na pasta raw/...
+2026-06-25 14:42:06,671 - INFO - main - Auditoria concluída: Arquivos completos para os períodos {'18.04', '07.03', '04.03', '09.04', '21.02', '14.03', '11.03', '16.05', '07.01', '25.03', '21.03', '28.03', '31.01', '20.05', '14.02', '14.06', '16.04', '24.04', '28.01', '24.05', '14.05', '07.02', '20.06', '28.02', '30.04', '09.05', '04.04', '31.05', '25.04', '18.03', '11.04', '31.03'}.
+2026-06-25 14:42:08,499 - INFO - processador - Iniciando processamento e cálculos de KPIs financeiros.
+2026-06-25 14:42:08,506 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-18.
+2026-06-25 14:42:09,271 - INFO - utils.calendario - Apuração concluída: 12.6 dias úteis ponderados calculados.
+2026-06-25 14:42:09,348 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-07.
+2026-06-25 14:42:09,353 - INFO - utils.calendario - Apuração concluída: 5.2 dias úteis ponderados calculados.
+2026-06-25 14:42:09,428 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-04.
+2026-06-25 14:42:09,432 - INFO - utils.calendario - Apuração concluída: 3.0 dias úteis ponderados calculados.
+2026-06-25 14:42:09,502 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-09.
+2026-06-25 14:42:09,507 - INFO - utils.calendario - Apuração concluída: 6.2 dias úteis ponderados calculados.
+2026-06-25 14:42:09,582 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-02-01 e 2026-02-21.
+2026-06-25 14:42:09,586 - INFO - utils.calendario - Apuração concluída: 14.599999999999998 dias úteis ponderados calculados.
+2026-06-25 14:42:09,662 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-14.
+2026-06-25 14:42:09,666 - INFO - utils.calendario - Apuração concluída: 10.399999999999999 dias úteis ponderados calculados.
+2026-06-25 14:42:09,733 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-11.
+2026-06-25 14:42:09,737 - INFO - utils.calendario - Apuração concluída: 8.2 dias úteis ponderados calculados.
+2026-06-25 14:42:09,809 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-05-01 e 2026-05-16.
+2026-06-25 14:42:09,813 - INFO - utils.calendario - Apuração concluída: 10.6 dias úteis ponderados calculados.
+2026-06-25 14:42:09,878 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-01-01 e 2026-01-07.
+2026-06-25 14:42:09,882 - INFO - utils.calendario - Apuração concluída: 4.2 dias úteis ponderados calculados.
+2026-06-25 14:42:09,951 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-25.
+2026-06-25 14:42:09,956 - INFO - utils.calendario - Apuração concluída: 18.599999999999998 dias úteis ponderados calculados.
+2026-06-25 14:42:10,023 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-21.
+2026-06-25 14:42:10,027 - INFO - utils.calendario - Apuração concluída: 15.599999999999998 dias úteis ponderados calculados.
+2026-06-25 14:42:10,099 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-28.
+2026-06-25 14:42:10,103 - INFO - utils.calendario - Apuração concluída: 20.799999999999997 dias úteis ponderados calculados.
+2026-06-25 14:42:10,171 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-01-01 e 2026-01-31.
+2026-06-25 14:42:10,175 - INFO - utils.calendario - Apuração concluída: 22.0 dias úteis ponderados calculados.
+2026-06-25 14:42:10,241 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-05-01 e 2026-05-20.
+2026-06-25 14:42:10,245 - INFO - utils.calendario - Apuração concluída: 13.6 dias úteis ponderados calculados.
+2026-06-25 14:42:10,313 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-02-01 e 2026-02-14.
+2026-06-25 14:42:10,319 - INFO - utils.calendario - Apuração concluída: 10.399999999999999 dias úteis ponderados calculados.
+2026-06-25 14:42:10,383 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-06-01 e 2026-06-14.
+2026-06-25 14:42:10,387 - INFO - utils.calendario - Apuração concluída: 9.399999999999999 dias úteis ponderados calculados.
+2026-06-25 14:42:10,455 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-16.
+2026-06-25 14:42:10,459 - INFO - utils.calendario - Apuração concluída: 11.4 dias úteis ponderados calculados.
+2026-06-25 14:42:10,527 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-24.
+2026-06-25 14:42:10,530 - INFO - utils.calendario - Apuração concluída: 16.6 dias úteis ponderados calculados.
+2026-06-25 14:42:10,599 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-01-01 e 2026-01-28.
+2026-06-25 14:42:10,603 - INFO - utils.calendario - Apuração concluída: 19.8 dias úteis ponderados calculados.
+2026-06-25 14:42:10,670 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-05-01 e 2026-05-24.
+2026-06-25 14:42:10,675 - INFO - utils.calendario - Apuração concluída: 15.799999999999999 dias úteis ponderados calculados.
+2026-06-25 14:42:10,741 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-05-01 e 2026-05-14.
+2026-06-25 14:42:10,762 - INFO - utils.calendario - Apuração concluída: 9.4 dias úteis ponderados calculados.
+2026-06-25 14:42:10,832 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-02-01 e 2026-02-07.
+2026-06-25 14:42:10,836 - INFO - utils.calendario - Apuração concluída: 5.2 dias úteis ponderados calculados.
+2026-06-25 14:42:10,906 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-06-01 e 2026-06-20.
+2026-06-25 14:42:10,910 - INFO - utils.calendario - Apuração concluída: 14.599999999999998 dias úteis ponderados calculados.
+2026-06-25 14:42:10,975 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-02-01 e 2026-02-28.
+2026-06-25 14:42:10,978 - INFO - utils.calendario - Apuração concluída: 19.799999999999997 dias úteis ponderados calculados.
+2026-06-25 14:42:11,049 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-30.
+2026-06-25 14:42:11,054 - INFO - utils.calendario - Apuração concluída: 20.8 dias úteis ponderados calculados.
+2026-06-25 14:42:11,118 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-05-01 e 2026-05-09.
+2026-06-25 14:42:11,122 - INFO - utils.calendario - Apuração concluída: 5.4 dias úteis ponderados calculados.
+2026-06-25 14:42:11,188 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-04.
+2026-06-25 14:42:11,192 - INFO - utils.calendario - Apuração concluída: 2.2 dias úteis ponderados calculados.
+2026-06-25 14:42:11,267 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-05-01 e 2026-05-31.
+2026-06-25 14:42:11,271 - INFO - utils.calendario - Apuração concluída: 20.999999999999996 dias úteis ponderados calculados.
+2026-06-25 14:42:11,338 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-25.
+2026-06-25 14:42:11,343 - INFO - utils.calendario - Apuração concluída: 16.8 dias úteis ponderados calculados.
+2026-06-25 14:42:11,411 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-18.
+2026-06-25 14:42:11,414 - INFO - utils.calendario - Apuração concluída: 13.399999999999999 dias úteis ponderados calculados.
+2026-06-25 14:42:11,482 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-11.
+2026-06-25 14:42:11,486 - INFO - utils.calendario - Apuração concluída: 7.4 dias úteis ponderados calculados.
+2026-06-25 14:42:11,552 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-31.
+2026-06-25 14:42:11,557 - INFO - utils.calendario - Apuração concluída: 22.799999999999997 dias úteis ponderados calculados.
+2026-06-25 14:42:11,632 - INFO - database - Persistindo matriz consolidada no banco de dados SQLite.
+2026-06-25 14:42:11,693 - INFO - database - Dados salvos com sucesso. Histórico mantido para os períodos ['18/04/2026' '07/03/2026' '04/03/2026' '09/04/2026' '21/02/2026'
+ '14/03/2026' '11/03/2026' '16/05/2026' '07/01/2026' '25/03/2026'
+ '21/03/2026' '28/03/2026' '31/01/2026' '20/05/2026' '14/02/2026'
+ '14/06/2026' '16/04/2026' '24/04/2026' '28/01/2026' '24/05/2026'
+ '14/05/2026' '07/02/2026' '20/06/2026' '28/02/2026' '30/04/2026'
+ '09/05/2026' '04/04/2026' '31/05/2026' '25/04/2026' '18/03/2026'
+ '11/04/2026' '31/03/2026']
+2026-06-25 15:03:00,916 - INFO - main - Executando auditoria pré-voo na pasta raw/...
+2026-06-25 15:03:00,919 - INFO - main - Auditoria concluída: Arquivos completos para os períodos {'31.03', '20.06', '25.03', '21.03', '28.03', '04.03', '04.04', '31.05', '11.04', '14.02', '28.01', '16.05', '28.02', '14.06', '18.03', '07.03', '24.05', '25.04', '07.01', '09.04', '20.05', '14.05', '31.01', '07.02', '21.02', '24.04', '30.04', '09.05', '11.03', '18.04', '14.03', '16.04'}.
+2026-06-25 15:03:01,837 - INFO - processador - Iniciando processamento e cálculos de KPIs financeiros.
+2026-06-25 15:03:01,841 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-31.
+2026-06-25 15:03:02,218 - INFO - utils.calendario - Apuração concluída: 22.799999999999997 dias úteis ponderados calculados.
+2026-06-25 15:03:02,253 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-06-01 e 2026-06-20.
+2026-06-25 15:03:02,255 - INFO - utils.calendario - Apuração concluída: 14.599999999999998 dias úteis ponderados calculados.
+2026-06-25 15:03:02,288 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-25.
+2026-06-25 15:03:02,290 - INFO - utils.calendario - Apuração concluída: 18.599999999999998 dias úteis ponderados calculados.
+2026-06-25 15:03:02,323 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-21.
+2026-06-25 15:03:02,324 - INFO - utils.calendario - Apuração concluída: 15.599999999999998 dias úteis ponderados calculados.
+2026-06-25 15:03:02,357 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-28.
+2026-06-25 15:03:02,359 - INFO - utils.calendario - Apuração concluída: 20.799999999999997 dias úteis ponderados calculados.
+2026-06-25 15:03:02,391 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-04.
+2026-06-25 15:03:02,393 - INFO - utils.calendario - Apuração concluída: 3.0 dias úteis ponderados calculados.
+2026-06-25 15:03:02,426 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-04.
+2026-06-25 15:03:02,429 - INFO - utils.calendario - Apuração concluída: 2.2 dias úteis ponderados calculados.
+2026-06-25 15:03:02,464 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-05-01 e 2026-05-31.
+2026-06-25 15:03:02,466 - INFO - utils.calendario - Apuração concluída: 20.999999999999996 dias úteis ponderados calculados.
+2026-06-25 15:03:02,500 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-11.
+2026-06-25 15:03:02,502 - INFO - utils.calendario - Apuração concluída: 7.4 dias úteis ponderados calculados.
+2026-06-25 15:03:02,535 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-02-01 e 2026-02-14.
+2026-06-25 15:03:02,537 - INFO - utils.calendario - Apuração concluída: 10.399999999999999 dias úteis ponderados calculados.
+2026-06-25 15:03:02,571 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-01-01 e 2026-01-28.
+2026-06-25 15:03:02,573 - INFO - utils.calendario - Apuração concluída: 19.8 dias úteis ponderados calculados.
+2026-06-25 15:03:02,611 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-05-01 e 2026-05-16.
+2026-06-25 15:03:02,613 - INFO - utils.calendario - Apuração concluída: 10.6 dias úteis ponderados calculados.
+2026-06-25 15:03:02,647 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-02-01 e 2026-02-28.
+2026-06-25 15:03:02,649 - INFO - utils.calendario - Apuração concluída: 19.799999999999997 dias úteis ponderados calculados.
+2026-06-25 15:03:02,687 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-06-01 e 2026-06-14.
+2026-06-25 15:03:02,689 - INFO - utils.calendario - Apuração concluída: 9.399999999999999 dias úteis ponderados calculados.
+2026-06-25 15:03:02,728 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-18.
+2026-06-25 15:03:02,730 - INFO - utils.calendario - Apuração concluída: 13.399999999999999 dias úteis ponderados calculados.
+2026-06-25 15:03:02,761 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-07.
+2026-06-25 15:03:02,763 - INFO - utils.calendario - Apuração concluída: 5.2 dias úteis ponderados calculados.
+2026-06-25 15:03:02,794 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-05-01 e 2026-05-24.
+2026-06-25 15:03:02,796 - INFO - utils.calendario - Apuração concluída: 15.799999999999999 dias úteis ponderados calculados.
+2026-06-25 15:03:02,829 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-25.
+2026-06-25 15:03:02,831 - INFO - utils.calendario - Apuração concluída: 16.8 dias úteis ponderados calculados.
+2026-06-25 15:03:02,864 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-01-01 e 2026-01-07.
+2026-06-25 15:03:02,866 - INFO - utils.calendario - Apuração concluída: 4.2 dias úteis ponderados calculados.
+2026-06-25 15:03:02,899 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-09.
+2026-06-25 15:03:02,901 - INFO - utils.calendario - Apuração concluída: 6.2 dias úteis ponderados calculados.
+2026-06-25 15:03:02,934 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-05-01 e 2026-05-20.
+2026-06-25 15:03:02,936 - INFO - utils.calendario - Apuração concluída: 13.6 dias úteis ponderados calculados.
+2026-06-25 15:03:02,968 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-05-01 e 2026-05-14.
+2026-06-25 15:03:02,970 - INFO - utils.calendario - Apuração concluída: 9.4 dias úteis ponderados calculados.
+2026-06-25 15:03:03,004 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-01-01 e 2026-01-31.
+2026-06-25 15:03:03,006 - INFO - utils.calendario - Apuração concluída: 22.0 dias úteis ponderados calculados.
+2026-06-25 15:03:03,039 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-02-01 e 2026-02-07.
+2026-06-25 15:03:03,041 - INFO - utils.calendario - Apuração concluída: 5.2 dias úteis ponderados calculados.
+2026-06-25 15:03:03,073 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-02-01 e 2026-02-21.
+2026-06-25 15:03:03,075 - INFO - utils.calendario - Apuração concluída: 14.599999999999998 dias úteis ponderados calculados.
+2026-06-25 15:03:03,107 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-24.
+2026-06-25 15:03:03,109 - INFO - utils.calendario - Apuração concluída: 16.6 dias úteis ponderados calculados.
+2026-06-25 15:03:03,142 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-30.
+2026-06-25 15:03:03,144 - INFO - utils.calendario - Apuração concluída: 20.8 dias úteis ponderados calculados.
+2026-06-25 15:03:03,176 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-05-01 e 2026-05-09.
+2026-06-25 15:03:03,179 - INFO - utils.calendario - Apuração concluída: 5.4 dias úteis ponderados calculados.
+2026-06-25 15:03:03,211 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-11.
+2026-06-25 15:03:03,213 - INFO - utils.calendario - Apuração concluída: 8.2 dias úteis ponderados calculados.
+2026-06-25 15:03:03,247 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-18.
+2026-06-25 15:03:03,249 - INFO - utils.calendario - Apuração concluída: 12.6 dias úteis ponderados calculados.
+2026-06-25 15:03:03,284 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-03-01 e 2026-03-14.
+2026-06-25 15:03:03,285 - INFO - utils.calendario - Apuração concluída: 10.399999999999999 dias úteis ponderados calculados.
+2026-06-25 15:03:03,318 - INFO - utils.calendario - A iniciar apuração do calendário comercial entre 2026-04-01 e 2026-04-16.
+2026-06-25 15:03:03,320 - INFO - utils.calendario - Apuração concluída: 11.4 dias úteis ponderados calculados.
+2026-06-25 15:03:03,356 - INFO - database - Persistindo matriz consolidada no banco de dados SQLite.
+2026-06-25 15:03:03,394 - INFO - database - Dados salvos com sucesso. Histórico mantido para os períodos ['31/03/2026' '20/06/2026' '25/03/2026' '21/03/2026' '28/03/2026'
+ '04/03/2026' '04/04/2026' '31/05/2026' '11/04/2026' '14/02/2026'
+ '28/01/2026' '16/05/2026' '28/02/2026' '14/06/2026' '18/03/2026'
+ '07/03/2026' '24/05/2026' '25/04/2026' '07/01/2026' '09/04/2026'
+ '20/05/2026' '14/05/2026' '31/01/2026' '07/02/2026' '21/02/2026'
+ '24/04/2026' '30/04/2026' '09/05/2026' '11/03/2026' '18/04/2026'
+ '14/03/2026' '16/04/2026']

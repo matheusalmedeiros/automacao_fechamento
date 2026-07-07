@@ -1,0 +1,57 @@
+"""
+Módulo de Configuração (config.py)
+Responsabilidade: Centralizar dicionários de categorização (De-Para), caminhos de diretórios
+e constantes operacionais. Mantém a arquitetura limpa e evita hardcoding no projeto.
+"""
+
+import os
+from pathlib import Path
+from typing import Dict, List
+
+# --- CONFIGURAÇÕES DE DIRETÓRIOS ---
+BASE_DIR: Path = Path(__file__).resolve().parent.parent
+PATHS: Dict[str, str] = {
+    "RAW": os.path.join(BASE_DIR, "data", "raw"),
+    "PROCESSED": os.path.join(BASE_DIR, "data", "processed"),
+    "LOGS": os.path.join(BASE_DIR, "logs")
+}
+
+# --- REGRAS DE NEGÓCIO DO FCERTA ---
+FILIAIS_VALIDAS: List[int] = [2, 11, 12, 13, 25, 30, 35, 37, 38, 55, 86]
+DE_PARA_FILIAIS: Dict[int, int] = {14: 11} # Filial Televendas soma-se à filial 11
+
+# --- DE-PARA DE CATEGORIAS CONTA AZUL PARA DRE GERENCIAL (Mapeamento Padrão Ouro) ---
+MAPA_CONTA_AZUL: Dict[str, List[str]] = {
+    # 1. RECEITAS
+    "RECEITA_OPERACIONAL_BRUTA": ["10404", "10405"],
+    
+    # 2. GASTOS VARIÁVEIS MATERIAIS
+    "CMV_MATERIAIS": ["10601"],
+    "CSP_MATERIAIS": ["10901", "10902"],
+    
+    # 3. DESPESAS VARIÁVEIS
+    "MARKETING_DIGITAL": ["41607", "41608", "41612", "41613", "41614", "41618", "41619"],
+    "IMPOSTOS_SOBRE_VENDA": ["20402", "20407", "20409", "20410", "20412", "20413", "20608", "41047", "41806", "41811"],
+    "DESPESAS_POSTAIS": ["41046", "41419"],
+    "COMISSAO_SOBRE_VENDAS": ["41602"],
+    "TAXA_CARTAO_CREDITO": ["41713", "41516"],
+    "MARKETING_PARCEIROS": ["41605", "41621"],
+    "DEVOLUCOES": ["41517"],
+    
+    # 4. GASTOS FIXOS
+    "DESPESAS_PESSOAL": ["20001", "20101", "41201", "41219", "41237", "90064"],
+    "ENCARGOS_PESSOAL": ["20003", "20004", "20005", "41216", "41218", "41220", "41221", "41222", "41224"],
+    "SERVICOS_TERCEIROS": ["41044", "41232", "41234", "41404", "41405", "41406", "41420", "41424", "41440"],
+    "ALUGUEL_AGUA_LUZ_TELEFONE": ["41401", "41402", "41403", "41502", "41503", "41504", "41505", "41506"],
+    "PROVISAO_SALARIO_FGTS_INSS": ["20102", "20103"], # Espaço reservado para lançamentos contábeis
+    "DESPESAS_TRANSPORTE": ["41408", "41409", "41411", "41412", "41428", "41429", "41617", "41622"],
+    "DESPESAS_GERAIS": ["41415", "41425", "41426", "41432", "41435", "41436", "41442", "41501", "41507", "41509", "41512", "41513", "41498", "41499", "90065"],
+    "COMPRA_BENS_PEQUENO_VALOR": ["41497", "12901", "13001", "13401"],
+    "MARKETING_SAZONAL": ["41604"],
+    "TARIFAS_BANCARIAS": ["41416"],
+    
+    # 5. EBITDA E RESULTADO LÍQUIDO
+    "RECEITA_APLICACAO_FINANCEIRA": ["40401", "40403"],
+    "DESPESAS_FINANCEIRAS": ["41701", "41703", "21002", "21003", "21501"],
+    "JUROS_ANTECIPACAO": ["41709"]
+}

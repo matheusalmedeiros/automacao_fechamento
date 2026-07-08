@@ -1,15 +1,29 @@
-# Cache do Python
+# Configurações locais e Chaves de Segurança
+.env
+.env.local
+
+# Banco de Dados Local (SQLite)
+*.db
+*.sqlite3
+data/processed/*.db
+
+# Dados Financeiros Brutos e Planilhas
+data/raw/
+*.txt
+*.xlsx
+*.xls
+*.csv
+
+# Logs de Execução
+logs/
+*.log
+
+# Caches do Python e Ambientes
 __pycache__/
 *.py[cod]
 *$py.class
-
-# Ambientes Virtuais
 venv/
 .venv/
 env/
-
-# Arquivos do sistema e IDEs
-.vscode/
 .cursor/
-.DS_Store
-Thumbs.db
+.vscode/

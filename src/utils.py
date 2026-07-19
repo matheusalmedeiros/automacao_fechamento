@@ -68,6 +68,53 @@ def inferir_ano_periodo(mes: int, dia: int, ano_referencia: Optional[int] = None
     return hoje.year
 
 
+def feriados_comerciais(anos: list[int]) -> Set[date]:
+    """Feriados nacionais/estaduais MG + municipais BH (15/08 e 08/12)."""
+    feriados_mg = holidays.Brazil(state="MG", years=anos)
+    out: Set[date] = set(feriados_mg)
+    for ano in anos:
+        out.add(date(ano, 8, 15))
+        out.add(date(ano, 12, 8))
+    return out
+
+
+def nome_feriado_comercial(d: date) -> Optional[str]:
+    """
+    Nome do feriado comercial (MG + municipais BH), ou None se não for feriado.
+    Municipais BH: 15/08 e 08/12.
+    """
+    if (d.month, d.day) == (8, 15):
+        return "Feriado municipal BH — Assunção de Nossa Senhora"
+    if (d.month, d.day) == (12, 8):
+        return "Feriado municipal BH — Imaculada Conceição"
+
+    feriados_mg = holidays.Brazil(state="MG", years=[d.year])
+    nome = feriados_mg.get(d)
+    if nome:
+        return str(nome)
+    return None
+
+
+def peso_comercial_dia(d: date, feriados: Optional[Set[date]] = None) -> float:
+    """
+    Peso de dia útil comercial para uma data.
+
+    - Segunda a Sexta = 1.0
+    - Sábado = 0.2
+    - Domingos e Feriados (Nacionais, Estaduais MG e Municipais BH) = 0.0
+    """
+    if feriados is None:
+        feriados = feriados_comerciais([d.year])
+    if d in feriados:
+        return 0.0
+    dia_semana = d.weekday()
+    if dia_semana < 5:
+        return 1.0
+    if dia_semana == 5:
+        return 0.2
+    return 0.0
+
+
 def apurar_calendario_comercial(data_inicial: date, data_final: date) -> float:
     """
     Calcula a quantidade de dias úteis ponderados no período especificado.
@@ -84,26 +131,13 @@ def apurar_calendario_comercial(data_inicial: date, data_final: date) -> float:
             return 0.0
 
         anos_envolvidos = list(range(data_inicial.year, data_final.year + 1))
-        feriados_mg = holidays.Brazil(state="MG", years=anos_envolvidos)
-
-        feriados_municipais: Set[date] = set()
-        for ano in anos_envolvidos:
-            feriados_municipais.add(date(ano, 8, 15))
-            feriados_municipais.add(date(ano, 12, 8))
+        feriados = feriados_comerciais(anos_envolvidos)
 
         dias_uteis_ponderados = 0.0
         data_atual = data_inicial
 
         while data_atual <= data_final:
-            eh_feriado = (data_atual in feriados_mg) or (data_atual in feriados_municipais)
-
-            if not eh_feriado:
-                dia_semana = data_atual.weekday()
-                if dia_semana < 5:
-                    dias_uteis_ponderados += 1.0
-                elif dia_semana == 5:
-                    dias_uteis_ponderados += 0.2
-
+            dias_uteis_ponderados += peso_comercial_dia(data_atual, feriados)
             data_atual += timedelta(days=1)
 
         return round(dias_uteis_ponderados, 2)

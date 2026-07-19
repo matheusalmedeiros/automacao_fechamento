@@ -1,0 +1,502 @@
+"""Catálogo de cards do Hub Executivo (KPIs + widgets)."""
+from __future__ import annotations
+
+from calendar import monthcalendar
+from dataclasses import dataclass
+from datetime import date
+from typing import Any, Callable, Dict, List, Optional
+
+import pandas as pd
+import plotly.express as px
+import streamlit as st
+
+from src.utils import (
+    apurar_calendario_comercial,
+    feriados_comerciais,
+    nome_feriado_comercial,
+    peso_comercial_dia,
+)
+from ui.caixa_metrics import totais_mes
+from ui.components import kpi_card, tooltip_label
+from ui.theme import ACCENT, DANGER, aplicar_tema_plotly
+
+
+@dataclass
+class HubCtx:
+    df_atual: pd.DataFrame
+    df_ant: pd.DataFrame
+    df_historico: pd.DataFrame
+    df_caixa: pd.DataFrame
+    periodo_selecionado: str
+    periodo_anterior: str
+    loja_selecionada: str
+    fmt_br: Callable
+    calcular_variacao: Callable
+
+
+def _sum(df: pd.DataFrame, col: str) -> float:
+    if df is None or df.empty or col not in df.columns:
+        return 0.0
+    return float(df[col].sum())
+
+
+def _max(df: pd.DataFrame, col: str) -> float:
+    if df is None or df.empty or col not in df.columns:
+        return 0.0
+    return float(df[col].max())
+
+
+def _delta_dir(atual: float, anterior: float) -> str:
+    if anterior == 0 or pd.isna(anterior) or pd.isna(atual):
+        return "flat"
+    if atual > anterior:
+        return "up"
+    if atual < anterior:
+        return "down"
+    return "flat"
+
+
+def _mes_ano(ctx: HubCtx) -> str:
+    if not ctx.df_atual.empty and "Mês/Ano" in ctx.df_atual.columns:
+        return str(ctx.df_atual["Mês/Ano"].iloc[0])
+    return ""
+
+
+def _hist_mensal(ctx: HubCtx) -> pd.DataFrame:
+    if ctx.df_historico.empty:
+        return pd.DataFrame()
+    idx_max = ctx.df_historico.groupby(["Nome da Loja", "Mês/Ano"])["Data Fim DT"].idxmax()
+    df_m = ctx.df_historico.loc[idx_max].copy()
+    return (
+        df_m.groupby("Mês/Ano")
+        .agg(
+            {
+                "Venda Total": "sum",
+                "Margem Bruta Total": "sum",
+                "Data Fim DT": "max",
+            }
+        )
+        .reset_index()
+        .sort_values("Data Fim DT")
+    )
+
+
+def _ranking_delta(ctx: HubCtx, col: str) -> pd.DataFrame:
+    if ctx.df_atual.empty or ctx.df_ant.empty or "Nome da Loja" not in ctx.df_atual.columns:
+        return pd.DataFrame()
+    if col not in ctx.df_atual.columns or col not in ctx.df_ant.columns:
+        return pd.DataFrame()
+    a = ctx.df_atual[["Nome da Loja", col]].copy()
+    b = ctx.df_ant[["Nome da Loja", col]].copy()
+    m = a.merge(b, on="Nome da Loja", how="outer", suffixes=("_at", "_ant")).fillna(0)
+    m["Delta"] = m[f"{col}_at"] - m[f"{col}_ant"]
+    if ctx.loja_selecionada == "Toda a Rede":
+        m = m[m["Nome da Loja"] != "Drogaria"]
+    return m.sort_values("Delta")
+
+
+# ----- KPI compute -----
+
+def _kpi_venda(ctx: HubCtx) -> Dict[str, Any]:
+    at, ant = _sum(ctx.df_atual, "Venda Total"), _sum(ctx.df_ant, "Venda Total")
+    return {"value": ctx.fmt_br(at, precision=2), "delta": ctx.calcular_variacao(at, ant) if not ctx.df_ant.empty else None, "dir": _delta_dir(at, ant)}
+
+
+def _kpi_margem(ctx: HubCtx) -> Dict[str, Any]:
+    at, ant = _sum(ctx.df_atual, "Margem Bruta Total"), _sum(ctx.df_ant, "Margem Bruta Total")
+    return {"value": ctx.fmt_br(at, precision=2), "delta": ctx.calcular_variacao(at, ant) if not ctx.df_ant.empty else None, "dir": _delta_dir(at, ant)}
+
+
+def _kpi_cmv(ctx: HubCtx) -> Dict[str, Any]:
+    at, ant = _sum(ctx.df_atual, "CMV Total"), _sum(ctx.df_ant, "CMV Total")
+    return {"value": ctx.fmt_br(at, precision=2), "delta": ctx.calcular_variacao(at, ant) if not ctx.df_ant.empty else None, "dir": _delta_dir(at, ant)}
+
+
+def _kpi_venda_du(ctx: HubCtx) -> Dict[str, Any]:
+    du = _max(ctx.df_atual, "Qtde Dias Uteis")
+    du_ant = _max(ctx.df_ant, "Qtde Dias Uteis")
+    at = _sum(ctx.df_atual, "Venda Total") / du if du > 0 else 0.0
+    ant = _sum(ctx.df_ant, "Venda Total") / du_ant if du_ant > 0 else 0.0
+    return {"value": ctx.fmt_br(at, precision=2), "delta": ctx.calcular_variacao(at, ant) if not ctx.df_ant.empty else None, "dir": _delta_dir(at, ant)}
+
+
+def _kpi_pct_margem(ctx: HubCtx) -> Dict[str, Any]:
+    v, m = _sum(ctx.df_atual, "Venda Total"), _sum(ctx.df_atual, "Margem Bruta Total")
+    va, ma = _sum(ctx.df_ant, "Venda Total"), _sum(ctx.df_ant, "Margem Bruta Total")
+    at = (m / v * 100) if v else 0.0
+    ant = (ma / va * 100) if va else 0.0
+    return {
+        "value": f"{at:,.1f}%".replace(".", ","),
+        "delta": ctx.calcular_variacao(at, ant) if not ctx.df_ant.empty else None,
+        "dir": _delta_dir(at, ant),
+    }
+
+
+def _kpi_markup(ctx: HubCtx) -> Dict[str, Any]:
+    # Markup Total na base é por loja; média ponderada aproximada: venda/cmv
+    v, c = _sum(ctx.df_atual, "Venda Total"), _sum(ctx.df_atual, "CMV Total")
+    va, ca = _sum(ctx.df_ant, "Venda Total"), _sum(ctx.df_ant, "CMV Total")
+    at = v / c if c else 0.0
+    ant = va / ca if ca else 0.0
+    return {
+        "value": f"{at:,.2f}".replace(".", ","),
+        "delta": ctx.calcular_variacao(at, ant) if not ctx.df_ant.empty else None,
+        "dir": _delta_dir(at, ant),
+    }
+
+
+def _kpi_desconto(ctx: HubCtx) -> Dict[str, Any]:
+    at, ant = _sum(ctx.df_atual, "Desconto Total"), _sum(ctx.df_ant, "Desconto Total")
+    return {"value": ctx.fmt_br(at, precision=2), "delta": ctx.calcular_variacao(at, ant) if not ctx.df_ant.empty else None, "dir": _delta_dir(at, ant)}
+
+
+def _kpi_pct_desconto(ctx: HubCtx) -> Dict[str, Any]:
+    v, d = _sum(ctx.df_atual, "Venda Total"), _sum(ctx.df_atual, "Desconto Total")
+    va, da = _sum(ctx.df_ant, "Venda Total"), _sum(ctx.df_ant, "Desconto Total")
+    base = v + d
+    base_a = va + da
+    at = (d / base * 100) if base else 0.0
+    ant = (da / base_a * 100) if base_a else 0.0
+    return {
+        "value": f"{at:,.1f}%".replace(".", ","),
+        "delta": ctx.calcular_variacao(at, ant) if not ctx.df_ant.empty else None,
+        "dir": _delta_dir(at, ant),
+    }
+
+
+def _kpi_venda_rev(ctx: HubCtx) -> Dict[str, Any]:
+    at, ant = _sum(ctx.df_atual, "Venda Revenda"), _sum(ctx.df_ant, "Venda Revenda")
+    return {"value": ctx.fmt_br(at, precision=2), "delta": ctx.calcular_variacao(at, ant) if not ctx.df_ant.empty else None, "dir": _delta_dir(at, ant)}
+
+
+def _kpi_venda_req(ctx: HubCtx) -> Dict[str, Any]:
+    at, ant = _sum(ctx.df_atual, "Venda Requisição"), _sum(ctx.df_ant, "Venda Requisição")
+    return {"value": ctx.fmt_br(at, precision=2), "delta": ctx.calcular_variacao(at, ant) if not ctx.df_ant.empty else None, "dir": _delta_dir(at, ant)}
+
+
+def _kpi_caixa(ctx: HubCtx, idx: int) -> Dict[str, Any]:
+    mes = _mes_ano(ctx)
+    if not mes or ctx.df_caixa is None or ctx.df_caixa.empty:
+        return {"value": "—", "delta": None, "dir": "flat"}
+    if mes not in ctx.df_caixa["Mês/Ano"].astype(str).values:
+        return {"value": "—", "delta": None, "dir": "flat"}
+    vals = totais_mes(ctx.df_caixa, mes)
+    return {"value": ctx.fmt_br(vals[idx], precision=2), "delta": None, "dir": "flat"}
+
+
+def _kpi_check(ctx: HubCtx, col: str) -> Dict[str, Any]:
+    if ctx.df_atual.empty or col not in ctx.df_atual.columns:
+        return {"value": "0", "delta": None, "dir": "flat"}
+    n = int((ctx.df_atual[col] == "ERRO").sum())
+    return {"value": str(n), "delta": None, "dir": "down" if n else "flat"}
+
+
+def _kpi_deducoes(ctx: HubCtx) -> Dict[str, Any]:
+    at = _sum(ctx.df_atual, "Deducao CMV ANA")
+    return {"value": ctx.fmt_br(at, precision=2), "delta": None, "dir": "flat"}
+
+
+# ----- Widgets -----
+
+def _render_calendario_du(ctx: HubCtx) -> None:
+    import html as html_mod
+
+    st.markdown("#### Calendário comercial")
+    st.markdown(
+        f"<div style='margin-bottom:0.5rem;color:#6B7280;font-size:0.88rem;'>"
+        f"{tooltip_label('Peso DU por dia', 'Mostra quanto cada dia conta no calendário comercial. Seg–sex 1,0; sábado 0,2; domingo/feriado 0,0 — passe o mouse no ponto âmbar para o nome do feriado.')}</div>",
+        unsafe_allow_html=True,
+    )
+    df = ctx.df_atual
+    if df.empty or "Data inicial" not in df.columns:
+        st.info("Sem datas para montar o calendário comercial.")
+        return
+
+    dt_ini = pd.to_datetime(df["Data inicial"].iloc[0], dayfirst=True, errors="coerce")
+    dt_fim = pd.to_datetime(df["Data Fim"].iloc[0], dayfirst=True, errors="coerce")
+    if pd.isna(dt_ini) or pd.isna(dt_fim):
+        st.info("Datas do período inválidas.")
+        return
+
+    d0, d1 = dt_ini.date(), dt_fim.date()
+    du = _max(df, "Qtde Dias Uteis")
+    if du <= 0:
+        du = apurar_calendario_comercial(d0, d1)
+    venda = _sum(df, "Venda Total")
+    vdu = venda / du if du > 0 else 0.0
+
+    st.markdown(
+        f"**Período:** {d0.strftime('%d/%m/%Y')} → {d1.strftime('%d/%m/%Y')} · "
+        f"**DU ponderados:** {str(round(du, 1)).replace('.', ',')} · "
+        f"**Venda/DU:** {ctx.fmt_br(vdu, precision=2)}"
+    )
+
+    year, month = d1.year, d1.month
+    feriados = feriados_comerciais([year])
+    weeks = monthcalendar(year, month)
+    headers = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"]
+    cells = [f'<div class="ef-cal-cell header">{h}</div>' for h in headers]
+
+    for week in weeks:
+        for i, day in enumerate(week):
+            if day == 0:
+                cells.append('<div class="ef-cal-cell weekend"></div>')
+                continue
+            cur = date(year, month, day)
+            peso = peso_comercial_dia(cur, feriados)
+            peso_txt = f"{peso:.1f}".replace(".", ",")
+            in_range = d0 <= cur <= d1
+            nome_fer = nome_feriado_comercial(cur)
+            eh_feriado = nome_fer is not None
+
+            cls = "ef-cal-cell"
+            if eh_feriado:
+                cls += " holiday"
+            if in_range:
+                cls += " in-range"
+            else:
+                cls += " out-range"
+            if i >= 5 and not in_range and not eh_feriado:
+                cls += " weekend"
+
+            title_attr = ""
+            dot = ""
+            if eh_feriado:
+                safe_nome = html_mod.escape(nome_fer, quote=True)
+                title_attr = f' title="{safe_nome}" data-feriado="{safe_nome}"'
+                dot = '<span class="ef-cal-holiday-dot" aria-hidden="true"></span>'
+
+            cells.append(
+                f'<div class="{cls}"{title_attr}>'
+                f"{dot}"
+                f'<span class="ef-cal-day">{day}</span>'
+                f'<span class="ef-cal-peso">{peso_txt}</span>'
+                f"</div>"
+            )
+
+    st.markdown(f'<div class="ef-cal-grid">{"".join(cells)}</div>', unsafe_allow_html=True)
+    st.markdown(
+        '<div class="ef-cal-legend">'
+        "1,0 útil · 0,2 sábado · 0,0 domingo · "
+        "<strong>feriado</strong> (ponto âmbar — passe o mouse para o nome)"
+        "</div>",
+        unsafe_allow_html=True,
+    )
+
+
+def _render_trend(ctx: HubCtx, col: str, titulo: str, kind: str = "line") -> None:
+    st.markdown(f"#### {titulo}")
+    df_agg = _hist_mensal(ctx)
+    if df_agg.empty or len(df_agg) < 1:
+        st.info("Sem histórico para tendência.")
+        return
+    df_agg = df_agg.tail(8).copy()
+    df_agg["Mês"] = df_agg["Data Fim DT"].dt.strftime("%m/%Y")
+    if kind == "bar":
+        fig = px.bar(df_agg, x="Mês", y=col, color_discrete_sequence=[ACCENT])
+    else:
+        fig = px.line(df_agg, x="Mês", y=col, markers=True)
+    aplicar_tema_plotly(fig)
+    st.plotly_chart(fig, use_container_width=True)
+
+
+def _render_ranking(ctx: HubCtx, col: str, titulo: str) -> None:
+    st.markdown(f"#### {titulo}")
+    m = _ranking_delta(ctx, col)
+    if m.empty:
+        st.info("Selecione um período comparativo para o ranking.")
+        return
+    m = m.copy()
+    m["Status"] = m["Delta"].apply(lambda x: "Queda" if x < 0 else "Crescimento")
+    fig = px.bar(
+        m,
+        y="Nome da Loja",
+        x="Delta",
+        orientation="h",
+        color="Status",
+        color_discrete_map={"Queda": DANGER, "Crescimento": ACCENT},
+        text=m["Delta"].apply(lambda x: ctx.fmt_br(x, precision=0)),
+    )
+    fig.update_traces(textposition="outside", cliponaxis=False)
+    aplicar_tema_plotly(fig)
+    st.plotly_chart(fig, use_container_width=True)
+
+
+def _render_alertas(ctx: HubCtx) -> None:
+    st.markdown("#### Alertas CHECK1 / CHECK2")
+    if ctx.df_atual.empty:
+        st.info("Sem dados do período.")
+        return
+    cols = [c for c in ["Nome da Loja", "CHECK1", "CHECK2", "Venda Total", "CMV Total"] if c in ctx.df_atual.columns]
+    mask = pd.Series(False, index=ctx.df_atual.index)
+    if "CHECK1" in ctx.df_atual.columns:
+        mask = mask | (ctx.df_atual["CHECK1"] == "ERRO")
+    if "CHECK2" in ctx.df_atual.columns:
+        mask = mask | (ctx.df_atual["CHECK2"] == "ERRO")
+    err = ctx.df_atual[mask]
+    if err.empty:
+        st.success("Nenhum erro CHECK1/CHECK2 no período.")
+        return
+    st.dataframe(err[cols], use_container_width=True, hide_index=True)
+
+
+@dataclass
+class CardDef:
+    id: str
+    grupo: str
+    titulo: str
+    tipo: str  # kpi | widget
+    tip: str
+    compute: Optional[Callable[[HubCtx], Dict[str, Any]]] = None
+    render: Optional[Callable[[HubCtx], None]] = None
+
+
+CATALOG: List[CardDef] = [
+    CardDef(
+        "venda_total", "Competência", "Venda Total", "kpi",
+        "Faturamento de competência da seleção (loja e período). Soma da coluna Venda Total do FCERTA.",
+        _kpi_venda,
+    ),
+    CardDef(
+        "venda_du", "Competência", "Venda/DU", "kpi",
+        "Ritmo de venda por dia útil do período. Venda Total ÷ DU ponderados (seg–sex 1,0; sáb 0,2; domingo/feriado 0,0).",
+        _kpi_venda_du,
+    ),
+    CardDef(
+        "margem_bruta", "Competência", "Margem Bruta", "kpi",
+        "Resultado bruto após CMV no regime de competência. Soma da Margem Bruta Total do período filtrado.",
+        _kpi_margem,
+    ),
+    CardDef(
+        "pct_margem", "Competência", "% Margem", "kpi",
+        "Quanto da venda sobra como margem bruta. Margem Bruta Total ÷ Venda Total × 100.",
+        _kpi_pct_margem,
+    ),
+    CardDef(
+        "cmv_total", "Competência", "CMV Total", "kpi",
+        "Custo das mercadorias do período. CMV Revenda + CMV Requisição Final (após deduções ANA).",
+        _kpi_cmv,
+    ),
+    CardDef(
+        "markup_total", "Competência", "Markup", "kpi",
+        "Multiplicador preço sobre custo da seleção. Venda Total ÷ CMV Total (quanto maior, melhor).",
+        _kpi_markup,
+    ),
+    CardDef(
+        "desconto_total", "Competência", "Desconto Total", "kpi",
+        "Descontos concedidos no período filtrado. Soma da coluna Desconto Total do FCERTA.",
+        _kpi_desconto,
+    ),
+    CardDef(
+        "pct_desconto", "Competência", "% Desconto", "kpi",
+        "Peso dos descontos sobre a venda cheia. Desconto ÷ (Venda Total + Desconto) × 100.",
+        _kpi_pct_desconto,
+    ),
+    CardDef(
+        "venda_revenda", "Competência", "Venda Revenda", "kpi",
+        "Venda de produtos de prateleira/revenda. Soma de Venda Revenda no filtro atual.",
+        _kpi_venda_rev,
+    ),
+    CardDef(
+        "venda_requisicao", "Competência", "Venda Requisição", "kpi",
+        "Venda de manipulação/requisição. Soma de Venda Requisição no filtro atual.",
+        _kpi_venda_req,
+    ),
+    CardDef(
+        "caixa_receita", "Caixa", "Receita Caixa", "kpi",
+        "Dinheiro que entrou no mês (Conta Azul). Total de entradas ex-transferências internas.",
+        lambda c: _kpi_caixa(c, 0),
+    ),
+    CardDef(
+        "caixa_despesas", "Caixa", "Despesas Caixa", "kpi",
+        "Dinheiro que saiu no mês (Conta Azul). Total de saídas ex-transferências internas.",
+        lambda c: _kpi_caixa(c, 1),
+    ),
+    CardDef(
+        "caixa_saldo", "Caixa", "Saldo Caixa", "kpi",
+        "Resultado líquido de caixa do mês. Receita realizada − Despesas realizadas (sem transferências).",
+        lambda c: _kpi_caixa(c, 2),
+    ),
+    CardDef(
+        "check1_erros", "Auditoria", "Erros CHECK1", "kpi",
+        "Lojas com inconsistência CMV de revenda. Conta filiais em que CMV Revenda > Venda Revenda.",
+        lambda c: _kpi_check(c, "CHECK1"),
+    ),
+    CardDef(
+        "check2_erros", "Auditoria", "Erros CHECK2", "kpi",
+        "Lojas com inconsistência CMV de requisição. Conta filiais em que CMV Requisição > Venda Requisição.",
+        lambda c: _kpi_check(c, "CHECK2"),
+    ),
+    CardDef(
+        "deducoes_ana", "Auditoria", "Deduções CMV ANA", "kpi",
+        "Ajustes automáticos de CMV aplicados na carga. Soma de Deducao CMV ANA no período.",
+        _kpi_deducoes,
+    ),
+    CardDef(
+        "calendario_du", "Widgets", "Calendário comercial", "widget",
+        "Mapa do mês com peso de cada dia útil e feriados. Seg–sex 1,0; sáb 0,2; domingo/feriado 0,0 — hover no feriado mostra o nome.",
+        None,
+        _render_calendario_du,
+    ),
+    CardDef(
+        "trend_venda", "Widgets", "Tendência de Venda", "widget",
+        "Evolução recente da venda mensal da seleção. Últimos meses cheios agregados por Mês/Ano.",
+        None,
+        lambda c: _render_trend(c, "Venda Total", "Tendência — Venda", "line"),
+    ),
+    CardDef(
+        "trend_margem", "Widgets", "Tendência de Margem", "widget",
+        "Evolução recente da margem bruta mensal. Últimos meses cheios agregados por Mês/Ano.",
+        None,
+        lambda c: _render_trend(c, "Margem Bruta Total", "Tendência — Margem", "bar"),
+    ),
+    CardDef(
+        "ranking_delta_venda", "Widgets", "Ranking Δ Venda", "widget",
+        "Quem ganhou ou perdeu venda vs o período de comparação. Diferença de Venda Total por loja (atual − anterior).",
+        None,
+        lambda c: _render_ranking(c, "Venda Total", "Ranking Δ Venda por loja"),
+    ),
+    CardDef(
+        "ranking_delta_margem", "Widgets", "Ranking Δ Margem", "widget",
+        "Quem ganhou ou perdeu margem vs o período de comparação. Diferença de Margem Bruta por loja (atual − anterior).",
+        None,
+        lambda c: _render_ranking(c, "Margem Bruta Total", "Ranking Δ Margem por loja"),
+    ),
+    CardDef(
+        "alertas_check", "Widgets", "Alertas CHECK", "widget",
+        "Lista rápida de lojas com erro estrutural de CMV. Filtra CHECK1 ou CHECK2 = ERRO no período atual.",
+        None,
+        _render_alertas,
+    ),
+]
+
+CATALOG_BY_ID: Dict[str, CardDef] = {c.id: c for c in CATALOG}
+
+
+def list_kpis() -> List[CardDef]:
+    return [c for c in CATALOG if c.tipo == "kpi"]
+
+
+def list_widgets() -> List[CardDef]:
+    return [c for c in CATALOG if c.tipo == "widget"]
+
+
+def render_kpi_card(card: CardDef, ctx: HubCtx) -> None:
+    if not card.compute:
+        return
+    data = card.compute(ctx)
+    kpi_card(
+        card.titulo,
+        data.get("value", "—"),
+        delta=data.get("delta"),
+        tip=card.tip,
+        delta_dir=data.get("dir", "flat"),
+    )
+
+
+def render_widget(card: CardDef, ctx: HubCtx) -> None:
+    if not card.render:
+        return
+    st.markdown('<div class="ef-card">', unsafe_allow_html=True)
+    card.render(ctx)
+    st.markdown("</div>", unsafe_allow_html=True)

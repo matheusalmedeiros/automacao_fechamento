@@ -5,9 +5,7 @@ from pathlib import Path
 import io
 import os
 import plotly.express as px
-import plotly.graph_objects as go
 from dateutil.relativedelta import relativedelta
-from scipy.stats import linregress
 from dotenv import load_dotenv
 
 import smtplib
@@ -36,11 +34,21 @@ from src.database import (
     listar_meses_caixa,
 )
 from src.plano_contas import LIMITE_ALTO_RISCO
+from ui.theme import inject_styles
+from ui.sidebar import PAGINA_TITULOS, render_sidebar_nav
+from ui.filters_panel import render_context_bar, render_sidebar_filters
+from ui.pages.hub import render_hub
+from ui.pages.operacional import render_operacional
+from ui.pages.caixa import render_caixa
+from ui.pages.fpna import render_fpna
+from ui.pages.forecast import render_forecast
+from ui.components import tooltip_label
 
 # Carrega as senhas do arquivo .env
 load_dotenv()
 
 st.set_page_config(page_title="Fechamento Eficácia", layout="wide", page_icon="💊")
+inject_styles()
 DB_PATH = Path(__file__).resolve().parent / "data" / "processed" / "base_fechamentos.db"
 
 def carregar_dados():
@@ -549,7 +557,15 @@ def render_aba_conciliacao_fpna():
 
     if not df_conc.empty:
         row = df_conc.iloc[0]
-        st.markdown("##### Faturamento vs Recebimento (Passos A–C)")
+        st.markdown(
+            "##### Faturamento vs Recebimento (Passos A–C) "
+            + tooltip_label(
+                "",
+                "Conciliação faturamento × recebimento do mês. "
+                "A = valor a receber total; B = saldo final teórico; C = despesas comerciais.",
+            ),
+            unsafe_allow_html=True,
+        )
         a, b, c = st.columns(3)
         a.metric("A — Valor a Receber Total", fmt_br(row["valor_a_receber_total"], precision=2))
         b.metric("B — Saldo Final Teórico", fmt_br(row["saldo_final_teorico"], precision=2))
@@ -615,6 +631,14 @@ def render_aba_conciliacao_fpna():
     else:
         st.caption("Persista ao menos dois meses de conciliação para habilitar a comparação.")
 
+    st.markdown(
+        tooltip_label(
+            "Ax automático",
+            "Despesas Ax Tech, Marketing e Terceiros já separadas do extrato. "
+            "A classificação usa palavras-chave na descrição — sem upload dessas planilhas.",
+        ),
+        unsafe_allow_html=True,
+    )
     grupos_ax = render_painel_ax_auto(df_lanc, mes_exibir)
 
     resultado_b4 = render_bloco4_analise_risco(mes_exibir)
@@ -897,362 +921,71 @@ def enviar_email_executivo_html(df_mes, df_anterior, periodo_selecionado, period
 
 
 # === EXECUÇÃO DA INTERFACE PRINCIPAL ===
-st.title("📊 Painel Executivo - Farmácia Eficácia")
-
 df_geral = carregar_dados()
+df_caixa_global = carregar_dados_caixa()
+
+with st.sidebar:
+    pagina = render_sidebar_nav()
+    st.markdown("---")
+
+pagina_label = PAGINA_TITULOS.get(pagina, pagina)
 
 if df_geral.empty:
-    st.warning("⚠️ Dados FCERTA ausentes. Execute o 'main.py' para popular a matriz de competência.")
-    st.markdown("---")
-    render_aba_conciliacao_fpna()
+    st.warning("Dados FCERTA ausentes. Execute o `main.py` para popular a matriz de competência.")
+    render_context_bar(pagina_label, "—", "—")
+    if pagina in ("fpna", "caixa"):
+        if pagina == "caixa":
+            render_caixa(df_caixa_global, fmt_br)
+        else:
+            render_fpna(render_aba_conciliacao_fpna)
+    else:
+        st.info("Com a base FCERTA vazia, use **Conciliação FP&A** ou **Fluxo de Caixa** no menu.")
+        render_fpna(render_aba_conciliacao_fpna)
 else:
     with st.sidebar:
-        st.header("⚙️ Configurações")
-        
-        # Filtro de Unidade
-        lojas_unicas = sorted(df_geral['Nome da Loja'].unique().tolist())
-        loja_selecionada = st.selectbox("🏬 Filtrar por Unidade:", ["Toda a Rede"] + lojas_unicas)
-        
-        if loja_selecionada != "Toda a Rede": df_historico = df_geral[df_geral['Nome da Loja'] == loja_selecionada].copy()
-        else: df_historico = df_geral.copy()
-            
-        periodos_cronologicos = df_historico['Data Fim'].drop_duplicates().tolist()
-        opcoes_periodos = periodos_cronologicos[::-1]
-        
-        st.markdown("---")
-        periodo_selecionado = st.selectbox("Selecione o Período Base (Atual):", opcoes_periodos)
-        
-        try:
-            dt_base = pd.to_datetime(periodo_selecionado, format="%d/%m/%Y")
-            str_alvo = (dt_base - relativedelta(months=1)).strftime("%d/%m/%Y")
-            idx_sugerido = opcoes_periodos.index(str_alvo) if str_alvo in opcoes_periodos else (opcoes_periodos.index(periodo_selecionado) + 1 if len(opcoes_periodos) > 1 else 0)
-        except:
-            idx_sugerido = 1 if len(opcoes_periodos) > 1 else 0
-            
-        idx_sugerido = min(idx_sugerido, len(opcoes_periodos) - 1)
-        periodo_anterior = st.selectbox("Selecione o Período de Comparação:", opcoes_periodos, index=idx_sugerido)
-        
-        modo_auditoria = st.toggle("🔎 Ativar Modo Auditoria (Tabelas)")
-        
-        st.markdown("---")
-        st.markdown(f"### 📌 Resumo Fixo ({loja_selecionada})")
-        df_atual = df_historico[df_historico['Data Fim'] == periodo_selecionado].copy()
-        
-        st.metric("Venda Total", fmt_br(df_atual['Venda Total'].sum(), precision=2))
-        st.metric("CMV Revenda", fmt_br(df_atual['CMV Revenda'].sum(), precision=2))
-        st.metric("CMV Requisição (Líquido)", fmt_br(df_atual['CMV Requisicao Final'].sum(), precision=2))
-        st.markdown("---")
-        
-        df_ant = df_historico[df_historico['Data Fim'] == periodo_anterior].copy() if periodo_anterior else pd.DataFrame()
-        
-        if st.button("📧 Enviar Report Rápido (Tabelas)", use_container_width=True):
-            if not periodo_anterior: st.error("Período inválido.")
-            else:
-                with st.spinner("Gerando E-mail Data-Driven..."):
-                    sucesso, msg = enviar_email_executivo_html(df_atual, df_ant, periodo_selecionado, periodo_anterior, loja_selecionada)
-                    if sucesso: st.success(msg)
-                    else: st.error(msg)
+        filtros = render_sidebar_filters(
+            df_geral,
+            fmt_br,
+            enviar_email_executivo_html,
+        )
 
-    dicionario_de_graficos_tela = construir_graficos_tela(df_historico, df_atual, df_ant, periodo_selecionado, periodo_anterior, loja_selecionada)
+    loja_selecionada = filtros["loja_selecionada"]
+    periodo_selecionado = filtros["periodo_selecionado"]
+    periodo_anterior = filtros["periodo_anterior"]
+    dt_base = filtros["dt_base"]
+    df_historico = filtros["df_historico"]
+    df_atual = filtros["df_atual"]
+    df_ant = filtros["df_ant"]
+    modo_auditoria = filtros["modo_auditoria"]
 
-    aba_matriz, aba_auditoria, aba_evolutivo, aba_caixa, aba_fpna, aba_forecast = st.tabs([
-        "📋 Matriz Consolidada",
-        "🚨 Auditoria e Alertas",
-        "📈 Inteligência de Negócios (BI)",
-        "💰 Fluxo de Caixa (Conta Azul)",
-        "🏦 Conciliação Caixa (FP&A)",
-        "🔮 Forecasting e DRE Projetada"
-    ])
+    render_context_bar(
+        pagina_label,
+        loja_selecionada,
+        periodo_selecionado,
+        periodo_anterior,
+    )
 
-    with aba_matriz:
-        df_tela = df_atual.copy()
-        def formatar_celula(coluna, valor):
-            if pd.isna(valor): return "-"
-            if coluna == '% Desconto': return f"{valor * 100:,.0f}%"
-            elif coluna == 'Markup Total': return f"{valor:,.2f}".replace('.', ',')
-            elif coluna == 'Qtde Dias Uteis': return f"{valor:,.1f}".replace('.', ',')
-            elif coluna in ['Filial de Origem', 'Semana do ano']: return str(int(valor))
-            elif isinstance(valor, float) or isinstance(valor, int):
-                if round(float(valor), 2) == 0: return "R$ -"
-                return fmt_br(valor, precision=2)
-            return valor
-            
-        df_mostrar = df_tela.drop(columns=['Data Fim DT', 'CMV Total', 'Mês/Ano'], errors='ignore')
-        for c in df_mostrar.columns:
-            if c not in ['Data inicial', 'Data Fim', 'Nome da Loja', 'CHECK1', 'CHECK2']:
-                df_mostrar[c] = df_mostrar.apply(lambda row: formatar_celula(c, row[c]), axis=1)
-        st.dataframe(df_mostrar, use_container_width=True, hide_index=True, height=int((len(df_mostrar) + 1.5) * 36))
+    figs = construir_graficos_tela(
+        df_historico, df_atual, df_ant, periodo_selecionado, periodo_anterior, loja_selecionada
+    )
 
-    with aba_auditoria:
-        df_ana = df_atual[df_atual['Deducao CMV ANA'] > 0]
-        col1, col2 = st.columns(2)
-        with col1:
-            st.error("❌ ALERTA CRÍTICO: CMV Maior que a Venda")
-            if not df_atual[df_atual['CHECK1'] == 'ERRO'].empty: st.dataframe(df_atual[df_atual['CHECK1'] == 'ERRO'][['Nome da Loja', 'Venda Revenda', 'CMV Revenda']], hide_index=True)
-            if not df_atual[df_atual['CHECK2'] == 'ERRO'].empty: st.dataframe(df_atual[df_atual['CHECK2'] == 'ERRO'][['Nome da Loja', 'Venda Requisição', 'CMV Requisição']], hide_index=True)
-            if df_atual[df_atual['CHECK1'] == 'ERRO'].empty and df_atual[df_atual['CHECK2'] == 'ERRO'].empty: st.success("Nenhum erro estrutural.")
-        with col2:
-            st.warning("⚠️ Deduções Aplicadas (CMV ANA)")
-            if not df_ana.empty: st.dataframe(df_ana[['Nome da Loja', 'Deducao CMV ANA']], hide_index=True)
-            else: st.success("Nenhuma anomalia aplicada.")
-
-    with aba_evolutivo:
-        if not dicionario_de_graficos_tela:
-            st.info("Gráficos bloqueados. Selecione um período comparativo.")
-        else:
-            st.plotly_chart(dicionario_de_graficos_tela['fig1'], use_container_width=True)
-            st.markdown("---")
-            c_2, c_3 = st.columns(2)
-            c_2.plotly_chart(dicionario_de_graficos_tela['fig2'], use_container_width=True)
-            c_3.plotly_chart(dicionario_de_graficos_tela['fig3'], use_container_width=True)
-            st.markdown("---")
-            c_4, c_5 = st.columns(2)
-            c_4.plotly_chart(dicionario_de_graficos_tela['fig4'], use_container_width=True)
-            c_5.plotly_chart(dicionario_de_graficos_tela['fig5'], use_container_width=True)
-            st.markdown("---")
-            c_6, c_7 = st.columns(2)
-            c_6.plotly_chart(dicionario_de_graficos_tela['fig6'], use_container_width=True)
-            c_7.plotly_chart(dicionario_de_graficos_tela['fig7'], use_container_width=True)
-            st.markdown("---")
-            c_8, c_9 = st.columns(2)
-            c_8.plotly_chart(dicionario_de_graficos_tela['fig8'], use_container_width=True)
-            c_9.plotly_chart(dicionario_de_graficos_tela['fig9'], use_container_width=True)
-            st.markdown("---")
-            c_10, c_11 = st.columns(2)
-            c_10.plotly_chart(dicionario_de_graficos_tela['fig10'], use_container_width=True)
-            c_11.plotly_chart(dicionario_de_graficos_tela['fig11'], use_container_width=True)
-
-    with aba_caixa:
-        df_caixa = carregar_dados_caixa()
-        if df_caixa.empty:
-            st.info("Nenhum dado de caixa encontrado. Execute o pipeline Conta Azul via main.py.")
-        else:
-            meses_caixa = sorted(df_caixa['Mês/Ano'].unique(), key=lambda m: pd.to_datetime(m, format='%m/%Y'))
-            mes_caixa = st.selectbox("Mês/Ano (Regime de Caixa):", meses_caixa, key="mes_caixa")
-            df_mes_caixa = df_caixa[df_caixa['Mês/Ano'] == mes_caixa].copy()
-
-            # Cards: totais realizados linha a linha (ex-transferências), com fallback legado
-            row_ent = df_mes_caixa[df_mes_caixa['Macro_Categoria'] == '_TOTAL_ENTRADAS']
-            row_sai = df_mes_caixa[df_mes_caixa['Macro_Categoria'] == '_TOTAL_SAIDAS']
-            df_dre = df_mes_caixa[
-                ~df_mes_caixa['Macro_Categoria'].isin(['_TOTAL_ENTRADAS', '_TOTAL_SAIDAS', 'TRANSFERENCIAS'])
-            ].copy()
-            if not row_ent.empty:
-                receitas = float(row_ent['Valor (R$)'].iloc[0])
-            else:
-                receitas = float(df_dre.loc[df_dre['Valor (R$)'] > 0, 'Valor (R$)'].sum())
-            if not row_sai.empty:
-                despesas = abs(float(row_sai['Valor (R$)'].iloc[0]))
-            else:
-                despesas = abs(float(df_dre.loc[df_dre['Valor (R$)'] < 0, 'Valor (R$)'].sum()))
-            saldo = receitas - despesas
-
-            transf = df_mes_caixa[df_mes_caixa['Macro_Categoria'] == 'TRANSFERENCIAS']
-            net_transf = float(transf['Valor (R$)'].sum()) if not transf.empty else 0.0
-
-            c1, c2, c3 = st.columns(3)
-            c1.metric("Receita realizada", fmt_br(receitas, prefix="R$", precision=2))
-            c2.metric("Despesas realizadas", fmt_br(despesas, prefix="R$", precision=2))
-            c3.metric("Saldo do Mês (ex-transf.)", fmt_br(saldo, prefix="R$", precision=2))
-            if not transf.empty:
-                st.caption(
-                    f"Transferências internas excluídas dos totais "
-                    f"(líquido no mês: {fmt_br(net_transf, prefix='R$', precision=2)})."
-                )
-
-            fig_caixa = px.bar(
-                df_dre,
-                x='Macro_Categoria',
-                y='Valor (R$)',
-                color='Valor (R$)',
-                color_continuous_scale=['#EF553B', '#636EFA', '#00CC96'],
-                text=df_dre['Valor (R$)'].apply(lambda x: fmt_br(x, prefix="R$", precision=2)),
-                title=f"DRE de Caixa — {mes_caixa}",
-            )
-            fig_caixa.update_layout(xaxis_tickangle=-45, coloraxis_showscale=False)
-            st.plotly_chart(fig_caixa, use_container_width=True)
-
-            df_listagem = df_dre[['Macro_Categoria', 'Valor (R$)']].copy()
-            df_listagem['Valor'] = df_listagem['Valor (R$)'].apply(
-                lambda x: fmt_br(x, prefix="R$", precision=2)
-            )
-            st.dataframe(
-                df_listagem[['Macro_Categoria', 'Valor']],
-                use_container_width=True,
-                hide_index=True,
-            )
-
-    with aba_fpna:
-        render_aba_conciliacao_fpna()
-
-    # === ABA FORECASTING E DRE PROJETADA ===
-    with aba_forecast:
-        st.info("💡 Aqui o sistema separa a Estatística Pura (Meses Cheios Históricos) da Modelagem Financeira Avançada (DRE de Run-Rate com preenchimento de variáveis).")
-        
-        # 1. ESTATÍSTICA DE MESES CHEIOS
-        st.subheader("1. Análise Estatística (Histórico Oficial)")
-        omitir_ultimo = st.toggle("✂️ Omitir Último Mês da Análise (Usar se o mês atual estiver incompleto)")
-        
-        idx_max = df_historico.groupby(['Nome da Loja', 'Mês/Ano'])['Data Fim DT'].idxmax()
-        df_meses_cheios = df_historico.loc[idx_max].copy()
-        
-        df_agrupado_mes = df_meses_cheios.groupby('Mês/Ano').agg({
-            'Venda Total': 'sum', 'Margem Bruta Total': 'sum', 'Data Fim DT': 'max'
-        }).reset_index().sort_values('Data Fim DT')
-        
-        if omitir_ultimo and len(df_agrupado_mes) > 1: df_agrupado_mes = df_agrupado_mes.iloc[:-1]
-        df_agrupado_mes['Mês_Exibicao'] = df_agrupado_mes['Data Fim DT'].dt.strftime('%m/%Y')
-        
-        if len(df_agrupado_mes) < 2:
-            st.warning("É necessário histórico de pelo menos 2 meses.")
-        else:
-            fig_meses = go.Figure()
-            fig_meses.add_trace(go.Bar(x=df_agrupado_mes['Mês_Exibicao'], y=df_agrupado_mes['Venda Total'], name='Venda Total', text=df_agrupado_mes['Venda Total'].apply(lambda x: fmt_br(x)), textposition='auto', marker_color='#1f77b4'))
-            fig_meses.add_trace(go.Bar(x=df_agrupado_mes['Mês_Exibicao'], y=df_agrupado_mes['Margem Bruta Total'], name='Margem Bruta', text=df_agrupado_mes['Margem Bruta Total'].apply(lambda x: fmt_br(x)), textposition='auto', marker_color='#00CC96'))
-            fig_meses.update_layout(barmode='group', xaxis_title="Mês Oficial", yaxis_title="Reais (R$)")
-            st.plotly_chart(fig_meses, use_container_width=True)
-            
-            if len(df_agrupado_mes) >= 3:
-                y_vendas = df_agrupado_mes['Venda Total'].tolist()
-                x_num = list(range(len(y_vendas)))
-                slope, intercept, _, _, _ = linregress(x_num, y_vendas)
-                
-                x_futuro, y_futuro_reg = [], []
-                ultima_data = df_agrupado_mes['Data Fim DT'].iloc[-1]
-                for i in range(1, 3):
-                    x_futuro.append((ultima_data + relativedelta(months=i)).strftime('%m/%Y'))
-                    y_futuro_reg.append(intercept + slope * (len(y_vendas) - 1 + i))
-                
-                x_completo = df_agrupado_mes['Mês_Exibicao'].tolist() + x_futuro
-                y_tendencia = [intercept + slope * i for i in x_num] + y_futuro_reg
-                
-                fig_forecast = go.Figure()
-                fig_forecast.add_trace(go.Scatter(x=df_agrupado_mes['Mês_Exibicao'], y=y_vendas, mode='lines+markers+text', name='Realizado', line=dict(color='#1f77b4', width=3), text=[fmt_br(v) for v in y_vendas], textposition='top center'))
-                fig_forecast.add_trace(go.Scatter(x=x_completo, y=y_tendencia, mode='lines', name='Regressão Linear', line=dict(color='#FF8C00', width=2, dash='dash')))
-                fig_forecast.add_trace(go.Scatter(x=x_futuro, y=y_futuro_reg, mode='markers+text', name='Projeção', marker=dict(color='#FF8C00', size=12), text=[fmt_br(v) for v in y_futuro_reg], textposition='bottom center'))
-                st.plotly_chart(fig_forecast, use_container_width=True)
-
-        st.markdown("---")
-        
-        # 2. DRE GERENCIAL DE RUN-RATE (DRIVER BASED)
-        st.subheader("2. Simulador DRE Projetada (Run-Rate)")
-        st.caption(f"Aplicando ritmo atual ({periodo_selecionado}) e quebras do Último Trimestre.")
-        
-        # Lógica para encontrar os 3 meses do Último Trimestre
-        mes_atual_str = dt_base.strftime('%m/%Y')
-        ultimos_3_meses = [(dt_base - relativedelta(months=i)).strftime('%m/%Y') for i in range(1, 4)]
-        df_trimestre = df_meses_cheios[df_meses_cheios['Mês/Ano'].isin(ultimos_3_meses)]
-        
-        # Extração dos Dados Básicos (Atuais e do Trimestre)
-        dias_uteis_periodo = df_atual['Qtde Dias Uteis'].max()
-        faturamento_atual = (df_atual['Venda Revenda'].sum() + df_atual['Venda Requisição'].sum()) - (df_atual['DESC VER'].sum() + df_atual['DESC REQ'].sum())
-        cmv_req_atual = df_atual['CMV Requisicao Final'].sum()
-        cmv_rev_atual = df_atual['CMV Revenda'].sum()
-        
-        fat_trimestre = (df_trimestre['Venda Revenda'].sum() + df_trimestre['Venda Requisição'].sum()) - (df_trimestre['DESC VER'].sum() + df_trimestre['DESC REQ'].sum())
-        cmv_req_trimestre = df_trimestre['CMV Requisicao Final'].sum()
-        cmv_rev_trimestre = df_trimestre['CMV Revenda'].sum()
-        
-        # Painel de Inputs Manuais (Porque os dados ainda não existem na base)
-        with st.expander("⚙️ Preencher Variáveis Faltantes (Trimestre e DRE)", expanded=True):
-            col1, col2, col3 = st.columns(3)
-            with col1:
-                st.markdown("**Variáveis do Trimestre**")
-                csp_mani_tri = st.number_input("CSP Manipulação Último Tri (R$):", value=0.0)
-                cmv_ind_tri = st.number_input("CMV Industrializado Último Tri (R$):", value=0.0)
-                rec_total_tri = st.number_input("Recebimento Total Último Tri (R$):", value=0.0)
-                dias_uteis_mes = st.number_input("Dias Úteis Totais deste Mês:", value=22, min_value=1)
-            with col2:
-                st.markdown("**% Despesas Variáveis (ROB)**")
-                p_mkt_dig = st.number_input("% Marketing Digital:", value=2.0) / 100
-                p_imp = st.number_input("% Impostos (PIS/COFINS/ISS/ICMS):", value=8.5) / 100
-                p_postais = st.number_input("% Despesas Postais:", value=1.0) / 100
-                p_comissao = st.number_input("% Comissão Vendas:", value=3.0) / 100
-                p_cartao = st.number_input("% Taxa Cartão:", value=2.5) / 100
-                p_mkt_parc = st.number_input("% Mkt Parceiros:", value=1.0) / 100
-                p_dev = st.number_input("% Devoluções:", value=0.5) / 100
-            with col3:
-                st.markdown("**Despesas Fixas e Outros**")
-                fixo_pessoal = st.number_input("Pessoal + Encargos + Terceiros (R$):", value=0.0)
-                fixo_infra = st.number_input("Aluguel/Luz/Gerais/Transporte (R$):", value=0.0)
-                fixo_outros = st.number_input("Mkt Sazonal/Bens/Tarifas (R$):", value=0.0)
-                depreciacao = st.number_input("Depreciação (R$):", value=0.0)
-                p_ir_csll = st.number_input("% IR e CSLL:", value=4.0) / 100
-                rec_fin = st.number_input("Receita Financeira (R$):", value=0.0)
-                desp_fin = st.number_input("Despesas Financeiras (R$):", value=0.0)
-                p_juros_ant = st.number_input("% Juros Antecipação:", value=1.5) / 100
-
-        if st.button("🚀 Calcular Forecast (DRE)", type="primary"):
-            if dias_uteis_periodo == 0: st.error("Erro: Período Atual tem 0 Dias Úteis mapeados.")
-            else:
-                # O MOTOR DO FORECAST (RUN-RATE)
-                fc_cmv_req = (cmv_req_atual / dias_uteis_periodo) * dias_uteis_mes
-                fc_cmv_rev = (cmv_rev_atual / dias_uteis_periodo) * dias_uteis_mes
-                fc_recebimento = (faturamento_atual / dias_uteis_periodo) * dias_uteis_mes
-                
-                dif_cmv_req = (csp_mani_tri / cmv_req_trimestre) - 1 if cmv_req_trimestre > 0 else 0
-                dif_cmv_rev = (cmv_ind_tri / cmv_rev_trimestre) - 1 if cmv_rev_trimestre > 0 else 0
-                dif_recebimento = (rec_total_tri / fat_trimestre) - 1 if fat_trimestre > 0 else 0
-                
-                # Montagem da DRE (Custos e Despesas são Negativos para a soma final bater)
-                rob = (1 + dif_recebimento) * fc_recebimento
-                cmv_mat = - (1 + dif_cmv_rev) * fc_cmv_rev
-                csp_mat = - (1 + dif_cmv_req) * fc_cmv_req
-                
-                mkt_dig = - (rob * p_mkt_dig)
-                impostos = - (rob * p_imp)
-                postais = - (rob * p_postais)
-                comissao = - (rob * p_comissao)
-                cartao = - (rob * p_cartao)
-                mkt_parc = - (rob * p_mkt_parc)
-                dev = - (rob * p_dev)
-                
-                gasto_variavel = cmv_mat + csp_mat + mkt_dig + impostos + postais + comissao + cartao + mkt_parc + dev
-                margem_contrib = rob + gasto_variavel
-                
-                gasto_fixo = - (fixo_pessoal + fixo_infra + fixo_outros)
-                ebitda = margem_contrib + gasto_fixo
-                
-                ir_csll = - (rob * p_ir_csll)
-                juros_ant = - (rob * p_juros_ant)
-                
-                lucro_liquido = ebitda - depreciacao + ir_csll + rec_fin - desp_fin + juros_ant
-                markup = rob / abs(cmv_mat + csp_mat) if (cmv_mat + csp_mat) != 0 else 0
-                
-                # Montagem da Tabela Visual da DRE
-                linhas_dre = [
-                    {"Conta": "Receita Operacional Bruta (ROB)", "Valor": rob, "Dif % (Trimestre)": f"{dif_recebimento*100:.1f}%"},
-                    {"Conta": "(-) CMV Materiais", "Valor": cmv_mat, "Dif % (Trimestre)": f"{dif_cmv_rev*100:.1f}%"},
-                    {"Conta": "(-) CSP Materiais", "Valor": csp_mat, "Dif % (Trimestre)": f"{dif_cmv_req*100:.1f}%"},
-                    {"Conta": "(-) Mkt Digital", "Valor": mkt_dig, "Dif % (Trimestre)": "-"},
-                    {"Conta": "(-) Impostos s/ Venda", "Valor": impostos, "Dif % (Trimestre)": "-"},
-                    {"Conta": "(-) Despesas Postais", "Valor": postais, "Dif % (Trimestre)": "-"},
-                    {"Conta": "(-) Comissão", "Valor": comissao, "Dif % (Trimestre)": "-"},
-                    {"Conta": "(-) Taxa de Cartão", "Valor": cartao, "Dif % (Trimestre)": "-"},
-                    {"Conta": "(-) Mkt Parceiros", "Valor": mkt_parc, "Dif % (Trimestre)": "-"},
-                    {"Conta": "(-) Devoluções", "Valor": dev, "Dif % (Trimestre)": "-"},
-                    {"Conta": "(=) Gasto Variável Total", "Valor": gasto_variavel, "Dif % (Trimestre)": "-"},
-                    {"Conta": "(=) MARGEM DE CONTRIBUIÇÃO", "Valor": margem_contrib, "Dif % (Trimestre)": "-"},
-                    {"Conta": "(-) Gasto Fixo Total", "Valor": gasto_fixo, "Dif % (Trimestre)": "-"},
-                    {"Conta": "(=) EBITDA", "Valor": ebitda, "Dif % (Trimestre)": "-"},
-                    {"Conta": "(-) Depreciação", "Valor": -depreciacao, "Dif % (Trimestre)": "-"},
-                    {"Conta": "(-) IR e CSLL", "Valor": ir_csll, "Dif % (Trimestre)": "-"},
-                    {"Conta": "(+) Receita Financeira", "Valor": rec_fin, "Dif % (Trimestre)": "-"},
-                    {"Conta": "(-) Despesas Financeiras", "Valor": -desp_fin, "Dif % (Trimestre)": "-"},
-                    {"Conta": "(-) Juros Antecipação", "Valor": juros_ant, "Dif % (Trimestre)": "-"},
-                    {"Conta": "(=) LUCRO LÍQUIDO", "Valor": lucro_liquido, "Dif % (Trimestre)": "-"},
-                    {"Conta": "📊 MARKUP GERAL (Multiplicador)", "Valor": markup, "Dif % (Trimestre)": "-"}
-                ]
-                
-                df_dre = pd.DataFrame(linhas_dre)
-                
-                # Formatando a tabela
-                def estilizador_dre(val):
-                    if isinstance(val, float):
-                        if val == markup: return f"{val:.2f}x"
-                        return fmt_br(val)
-                    return val
-                
-                df_dre['Valor Projetado'] = df_dre['Valor'].apply(estilizador_dre)
-                st.markdown("### 📄 Demonstração de Resultado (Projeção)")
-                st.dataframe(df_dre[['Conta', 'Valor Projetado', 'Dif % (Trimestre)']], use_container_width=True, hide_index=True)
+    if pagina == "hub":
+        render_hub(
+            df_atual,
+            df_ant,
+            df_historico,
+            df_caixa_global,
+            periodo_selecionado,
+            periodo_anterior,
+            loja_selecionada,
+            fmt_br,
+            calcular_variacao,
+        )
+    elif pagina == "operacional":
+        render_operacional(df_atual, df_ant, figs, modo_auditoria, fmt_br)
+    elif pagina == "caixa":
+        render_caixa(df_caixa_global, fmt_br)
+    elif pagina == "fpna":
+        render_fpna(render_aba_conciliacao_fpna)
+    elif pagina == "forecast":
+        render_forecast(df_historico, df_atual, periodo_selecionado, dt_base, fmt_br)

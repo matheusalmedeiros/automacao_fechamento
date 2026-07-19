@@ -1,58 +1,77 @@
 """
 Módulo de Banco de Dados (Load).
-Responsabilidade: Camada 'Load' do ETL. Persiste os DataFrames transformados 
+Responsabilidade: Camada 'Load' do ETL. Persiste os DataFrames transformados
 no banco SQLite, garantindo integridade e prevenindo duplicação de períodos.
 """
 import sqlite3
 import pandas as pd
 from pathlib import Path
-from typing import Optional
 
 from src.config import PATHS
+from src.schema import garantir_schema, obter_caminho_db
 from src.utils import configurar_logger
 
 logger = configurar_logger("database")
 
+COLUNAS_RESULTADOS = [
+    "Data inicial", "Data Fim", "Qtde Dias Uteis", "Filial de Origem", "Nome da Loja",
+    "Venda Revenda", "Venda Requisição", "DESC VER", "DESC REQ",
+    "CMV Revenda", "CMV Requisição", "Deducao CMV ANA", "CMV Requisicao Final",
+    "Venda Total", "Desconto Total", "Venda/DU", "% Desconto",
+    "Margem Bruta Total", "Markup Total", "CHECK1", "CHECK2", "Semana do ano",
+]
+
+
+def _obter_db() -> Path:
+    caminho = obter_caminho_db(PATHS["PROCESSED"])
+    garantir_schema(caminho)
+    return caminho
+
+
 def salvar_no_banco_sql(df: pd.DataFrame) -> bool:
     """
     Salva os dados processados de competência (FCERTA) na tabela 'resultados_consolidados'.
-    Substitui registros do mesmo período para evitar duplicações.
-    
-    Args:
-        df (pd.DataFrame): DataFrame com dados financeiros e KPIs do ERP.
-        
-    Returns:
-        bool: True se a carga for bem-sucedida, False caso contrário.
+    Substitui registros do mesmo período de forma atômica.
     """
     if df is None or df.empty:
         logger.warning("DataFrame FCERTA vazio. Operação de carga abortada.")
         return False
-        
+
     logger.info("Persistindo matriz FCERTA consolidada no banco de dados SQLite.")
-    
-    # Cast para Path garantindo compatibilidade com o config.py
-    caminho_db = Path(PATHS["PROCESSED"]) / "base_fechamentos.db"
-    caminho_db.parent.mkdir(parents=True, exist_ok=True)
-    
+    caminho_db = _obter_db()
+
+    colunas_faltantes = set(COLUNAS_RESULTADOS) - set(df.columns)
+    if colunas_faltantes:
+        logger.error(f"Colunas ausentes no DataFrame FCERTA: {colunas_faltantes}")
+        return False
+
+    df_carga = df[COLUNAS_RESULTADOS].copy()
+    periodos_atuais = df_carga["Data Fim"].unique().tolist()
+
     try:
-        # Context manager 'with' cuida do fechamento automático da conexão
         with sqlite3.connect(caminho_db) as conn:
             cursor = conn.cursor()
-            
-            # Garante que a tabela existe criando um schema vazio caso seja a primeira vez
-            df.head(0).to_sql('resultados_consolidados', conn, if_exists='append', index=False)
-            
-            # Governança: Remove dados antigos dos mesmos períodos antes de inserir
-            periodos_atuais = df['Data Fim'].unique().tolist()
-            for periodo in periodos_atuais:
-                cursor.execute('DELETE FROM resultados_consolidados WHERE "Data Fim" = ?', (periodo,))
-            
-            # Insere a nova carga analítica
-            df.to_sql('resultados_consolidados', conn, if_exists='append', index=False)
-            
-            logger.info(f"Carga FCERTA salva com sucesso. Histórico atualizado para: {periodos_atuais}")
+            cursor.execute("BEGIN IMMEDIATE")
+            try:
+                for periodo in periodos_atuais:
+                    cursor.execute(
+                        'DELETE FROM resultados_consolidados WHERE "Data Fim" = ?',
+                        (periodo,),
+                    )
+                df_carga.to_sql(
+                    "resultados_consolidados",
+                    conn,
+                    if_exists="append",
+                    index=False,
+                )
+                conn.commit()
+            except Exception:
+                conn.rollback()
+                raise
+
+        logger.info(f"Carga FCERTA salva com sucesso. Histórico atualizado para: {periodos_atuais}")
         return True
-        
+
     except Exception as e:
         logger.exception(f"Falha crítica de I/O no SQLite (FCERTA): {e}")
         return False
@@ -60,45 +79,156 @@ def salvar_no_banco_sql(df: pd.DataFrame) -> bool:
 
 def salvar_caixa_conta_azul(df: pd.DataFrame) -> bool:
     """
-    NOVA FUNÇÃO: Salva os dados consolidados do Conta Azul na tabela 'fluxo_caixa_consolidado'.
+    Salva os dados consolidados do Conta Azul na tabela 'fluxo_caixa_consolidado'.
     Garante a substituição atômica por Mês/Ano.
-    
-    Args:
-        df (pd.DataFrame): DataFrame agregado com os valores de caixa.
-        
-    Returns:
-        bool: True se a carga for bem-sucedida, False caso contrário.
     """
     if df is None or df.empty:
+        logger.warning("DataFrame Conta Azul vazio. Operação de carga abortada.")
         return False
-        
+
     logger.info("Persistindo agregação do Conta Azul no banco de dados SQLite.")
-    caminho_db = Path(PATHS["PROCESSED"]) / "base_fechamentos.db"
-    
+    caminho_db = _obter_db()
+    meses_atuais = df["Mês/Ano"].unique().tolist()
+
     try:
         with sqlite3.connect(caminho_db) as conn:
             cursor = conn.cursor()
-            
-            # Cria a tabela de caixa caso não exista
-            cursor.execute('''
-                CREATE TABLE IF NOT EXISTS fluxo_caixa_consolidado (
-                    "Mês/Ano" TEXT,
-                    "Macro_Categoria" TEXT,
-                    "Valor (R$)" REAL
+            cursor.execute("BEGIN IMMEDIATE")
+            try:
+                for mes in meses_atuais:
+                    cursor.execute(
+                        'DELETE FROM fluxo_caixa_consolidado WHERE "Mês/Ano" = ?',
+                        (mes,),
+                    )
+                df.to_sql(
+                    "fluxo_caixa_consolidado",
+                    conn,
+                    if_exists="append",
+                    index=False,
                 )
-            ''')
-            
-            meses_atuais = df['Mês/Ano'].unique().tolist()
-            
-            # Governança: Limpa os meses que estão sendo importados para não haver duplicação
-            for mes in meses_atuais:
-                cursor.execute('DELETE FROM fluxo_caixa_consolidado WHERE "Mês/Ano" = ?', (mes,))
-            
-            df.to_sql('fluxo_caixa_consolidado', conn, if_exists='append', index=False)
-            
-            logger.info(f"Carga do Conta Azul salva com sucesso para os meses: {meses_atuais}")
+                conn.commit()
+            except Exception:
+                conn.rollback()
+                raise
+
+        logger.info(f"Carga do Conta Azul salva com sucesso para os meses: {meses_atuais}")
         return True
-        
+
     except Exception as e:
         logger.exception(f"Falha crítica de I/O no SQLite (Conta Azul): {e}")
         return False
+
+
+COLUNAS_LANCAMENTOS = [
+    "mes_ano", "data_pagamento", "codigo_conta", "conta_analitica",
+    "centro_custo", "valor", "origem", "flags", "row_hash", "descricao",
+]
+
+COLUNAS_AUDITORIAS = ["mes_ano", "regra", "status", "detalhe", "valor_ref"]
+
+COLUNAS_CONCILIACAO = [
+    "mes_ano", "saldo_inicial_receber", "valor_nf_mes", "valor_a_receber_total",
+    "recebimentos_104xx", "saldo_final_teorico", "saldo_final_real", "despesas_comerciais",
+]
+
+
+def _upsert_por_mes_ano(tabela: str, df: pd.DataFrame, colunas: list[str]) -> bool:
+    if df is None or df.empty:
+        logger.warning(f"DataFrame vazio para {tabela}. Carga abortada.")
+        return False
+
+    faltantes = set(colunas) - set(df.columns)
+    if faltantes:
+        logger.error(f"Colunas ausentes em {tabela}: {faltantes}")
+        return False
+
+    caminho_db = _obter_db()
+    df_carga = df[colunas].copy()
+    meses = df_carga["mes_ano"].unique().tolist()
+
+    try:
+        with sqlite3.connect(caminho_db) as conn:
+            cursor = conn.cursor()
+            cursor.execute("BEGIN IMMEDIATE")
+            try:
+                for mes in meses:
+                    cursor.execute(f"DELETE FROM {tabela} WHERE mes_ano = ?", (mes,))
+                df_carga.to_sql(tabela, conn, if_exists="append", index=False)
+                conn.commit()
+            except Exception:
+                conn.rollback()
+                raise
+        logger.info(f"Carga {tabela} salva para: {meses}")
+        return True
+    except Exception as e:
+        logger.exception(f"Falha de I/O em {tabela}: {e}")
+        return False
+
+
+def salvar_lancamentos_caixa(df: pd.DataFrame) -> bool:
+    """Persiste lançamentos analíticos de caixa (extrato + ajustes) por mes_ano."""
+    return _upsert_por_mes_ano("caixa_lancamentos", df, COLUNAS_LANCAMENTOS)
+
+
+def salvar_auditorias_caixa(df: pd.DataFrame) -> bool:
+    """Persiste resultados das regras de auditoria FP&A por mes_ano."""
+    return _upsert_por_mes_ano("caixa_auditorias", df, COLUNAS_AUDITORIAS)
+
+
+def salvar_conciliacao_faturamento(df: pd.DataFrame) -> bool:
+    """Persiste o resultado dos Passos A–C (faturamento vs recebimento)."""
+    return _upsert_por_mes_ano("caixa_conciliacao_faturamento", df, COLUNAS_CONCILIACAO)
+
+
+def carregar_lancamentos_caixa(mes_ano: str | None = None) -> pd.DataFrame:
+    caminho_db = _obter_db()
+    with sqlite3.connect(caminho_db) as conn:
+        if mes_ano:
+            return pd.read_sql(
+                "SELECT * FROM caixa_lancamentos WHERE mes_ano = ?",
+                conn,
+                params=(mes_ano,),
+            )
+        return pd.read_sql("SELECT * FROM caixa_lancamentos", conn)
+
+
+def carregar_auditorias_caixa(mes_ano: str | None = None) -> pd.DataFrame:
+    caminho_db = _obter_db()
+    with sqlite3.connect(caminho_db) as conn:
+        if mes_ano:
+            return pd.read_sql(
+                "SELECT * FROM caixa_auditorias WHERE mes_ano = ?",
+                conn,
+                params=(mes_ano,),
+            )
+        return pd.read_sql("SELECT * FROM caixa_auditorias", conn)
+
+
+def carregar_conciliacao_faturamento(mes_ano: str | None = None) -> pd.DataFrame:
+    caminho_db = _obter_db()
+    with sqlite3.connect(caminho_db) as conn:
+        if mes_ano:
+            return pd.read_sql(
+                "SELECT * FROM caixa_conciliacao_faturamento WHERE mes_ano = ?",
+                conn,
+                params=(mes_ano,),
+            )
+        return pd.read_sql("SELECT * FROM caixa_conciliacao_faturamento", conn)
+
+
+def listar_meses_caixa() -> list[str]:
+    """Lista meses (MM/AAAA) com lançamentos de caixa, mais recentes primeiro."""
+    caminho_db = _obter_db()
+    with sqlite3.connect(caminho_db) as conn:
+        df = pd.read_sql(
+            "SELECT DISTINCT mes_ano FROM caixa_lancamentos WHERE mes_ano IS NOT NULL",
+            conn,
+        )
+    if df.empty:
+        return []
+    meses = df["mes_ano"].dropna().astype(str).unique().tolist()
+    return sorted(
+        meses,
+        key=lambda m: pd.to_datetime(m, format="%m/%Y", errors="coerce"),
+        reverse=True,
+    )

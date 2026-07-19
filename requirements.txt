@@ -5,17 +5,24 @@
 
 # 1. Motor de Dados e Manipulação
 pandas>=2.0.0
-openpyxl>=3.1.2      # Motor para gerar exportações em Excel
+openpyxl>=3.1.2
+xlrd>=2.0.1           # Leitura de arquivos .xls legados (Conta Azul)
 
 # 2. Interface Web e Business Intelligence
 streamlit>=1.30.0
-plotly>=5.18.0       # Renderização dos 11 gráficos iterativos
+plotly>=5.18.0
 
 # 3. Matemática Estatística e Calendário Comercial
-scipy>=1.11.0        # Utilizado para o Forecasting (Projeção Linear)
-holidays>=0.40       # Base de feriados nacionais e estaduais
-python-dateutil>=2.8 # Cálculo avançado de Feriados Móveis (Páscoa) e Períodos
+scipy>=1.11.0
+holidays>=0.40
+python-dateutil>=2.8
 
 # 4. Segurança e Automação de Sistema
-python-dotenv>=1.0.0 # Ocultação de senhas de E-mail (Leitura do .env)
-watchdog>=4.0.0      # O "Cão de Guarda" para monitorar a pasta raw/
+python-dotenv>=1.0.0
+watchdog>=4.0.0
+
+# 5. Testes
+pytest>=8.0.0
+
+# 6. Opcional — integração Outlook COM (src/notificador.py legado)
+# pywin32>=306

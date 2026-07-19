@@ -8,14 +8,18 @@
 data/processed/*.db
 
 # Dados Financeiros Brutos e Planilhas
-data/raw/
+data/raw/*
+!data/raw/.gitkeep
+data/processed/*
+!data/processed/.gitkeep
 *.txt
 *.xlsx
 *.xls
 *.csv
 
 # Logs de Execução
-logs/
+logs/*
+!logs/.gitkeep
 *.log
 
 # Caches do Python e Ambientes

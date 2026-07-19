@@ -1,6 +1,9 @@
 """
-Módulo Notificador (Exportação e Comunicação).
-Responsável por montar o HTML e integrar com o Outlook via win32com.client.
+Módulo Notificador (Exportação e Comunicação) — LEGADO.
+
+DEPRECADO: Use o envio de e-mail via SMTP em dashboard.py (enviar_email_executivo_html).
+Este módulo permanece para integração Outlook COM em ambientes Windows legados.
+Requer pywin32 (instalação opcional).
 """
 
 import os

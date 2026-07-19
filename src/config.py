@@ -8,6 +8,10 @@ import os
 from pathlib import Path
 from typing import Dict, List
 
+from dotenv import load_dotenv
+
+load_dotenv()
+
 # --- CONFIGURAÇÕES DE DIRETÓRIOS ---
 BASE_DIR: Path = Path(__file__).resolve().parent.parent
 PATHS: Dict[str, str] = {
@@ -18,17 +22,47 @@ PATHS: Dict[str, str] = {
 
 # --- REGRAS DE NEGÓCIO DO FCERTA ---
 FILIAIS_VALIDAS: List[int] = [2, 11, 12, 13, 25, 30, 35, 37, 38, 55, 86]
-DE_PARA_FILIAIS: Dict[int, int] = {14: 11} # Filial Televendas soma-se à filial 11
+DE_PARA_FILIAIS: Dict[int, int] = {14: 11}  # Filial Televendas soma-se à filial 11
+
+NOMES_FILIAIS: Dict[int, str] = {
+    2: "Brasil",
+    11: "Tele Vendas",
+    12: "Filial 12",
+    13: "Site",
+    25: "Bernardo Monteiro",
+    30: "Santa Inês",
+    35: "Filial 35",
+    37: "Life Center",
+    38: "Drogaria",
+    55: "Contagem",
+    86: "Curitiba",
+}
+
+# Filiais ativas na matriz de fechamento (exclui filiais administrativas/inativas)
+FILIAIS_PROCESSAMENTO: List[int] = [f for f in FILIAIS_VALIDAS if f in NOMES_FILIAIS and f not in (12, 35)]
+
+# Taxa de impostos sobre venda (configurável via .env)
+TAXA_IMPOSTO_VENDA: float = float(os.getenv("TAXA_IMPOSTO_VENDA", "0.1753"))
+
+# Transferências internas Conta Azul (excluídas dos totais de receita/despesa realizada)
+CHAVES_TRANSFERENCIA: List[str] = [
+    "Transferência de Entrada",
+    "Transferencia de Entrada",
+    "Transferência de Saída",
+    "Transferencia de Saida",
+    "Transferência entre Contas",
+    "Transferencia entre Contas",
+]
 
 # --- DE-PARA DE CATEGORIAS CONTA AZUL PARA DRE GERENCIAL (Mapeamento Padrão Ouro) ---
 MAPA_CONTA_AZUL: Dict[str, List[str]] = {
     # 1. RECEITAS
     "RECEITA_OPERACIONAL_BRUTA": ["10404", "10405"],
-    
+
     # 2. GASTOS VARIÁVEIS MATERIAIS
     "CMV_MATERIAIS": ["10601"],
     "CSP_MATERIAIS": ["10901", "10902"],
-    
+
     # 3. DESPESAS VARIÁVEIS
     "MARKETING_DIGITAL": ["41607", "41608", "41612", "41613", "41614", "41618", "41619"],
     "IMPOSTOS_SOBRE_VENDA": ["20402", "20407", "20409", "20410", "20412", "20413", "20608", "41047", "41806", "41811"],
@@ -37,21 +71,26 @@ MAPA_CONTA_AZUL: Dict[str, List[str]] = {
     "TAXA_CARTAO_CREDITO": ["41713", "41516"],
     "MARKETING_PARCEIROS": ["41605", "41621"],
     "DEVOLUCOES": ["41517"],
-    
+
     # 4. GASTOS FIXOS
     "DESPESAS_PESSOAL": ["20001", "20101", "41201", "41219", "41237", "90064"],
     "ENCARGOS_PESSOAL": ["20003", "20004", "20005", "41216", "41218", "41220", "41221", "41222", "41224"],
     "SERVICOS_TERCEIROS": ["41044", "41232", "41234", "41404", "41405", "41406", "41420", "41424", "41440"],
     "ALUGUEL_AGUA_LUZ_TELEFONE": ["41401", "41402", "41403", "41502", "41503", "41504", "41505", "41506"],
-    "PROVISAO_SALARIO_FGTS_INSS": ["20102", "20103"], # Espaço reservado para lançamentos contábeis
+    "PROVISAO_SALARIO_FGTS_INSS": ["20102", "20103"],
     "DESPESAS_TRANSPORTE": ["41408", "41409", "41411", "41412", "41428", "41429", "41617", "41622"],
     "DESPESAS_GERAIS": ["41415", "41425", "41426", "41432", "41435", "41436", "41442", "41501", "41507", "41509", "41512", "41513", "41498", "41499", "90065"],
     "COMPRA_BENS_PEQUENO_VALOR": ["41497", "12901", "13001", "13401"],
     "MARKETING_SAZONAL": ["41604"],
     "TARIFAS_BANCARIAS": ["41416"],
-    
+
     # 5. EBITDA E RESULTADO LÍQUIDO
     "RECEITA_APLICACAO_FINANCEIRA": ["40401", "40403"],
     "DESPESAS_FINANCEIRAS": ["41701", "41703", "21002", "21003", "21501"],
-    "JUROS_ANTECIPACAO": ["41709"]
+    "JUROS_ANTECIPACAO": ["41709"],
 }
+
+# Ordem de exibição das macro-categorias no dashboard de caixa
+ORDEM_MACRO_CATEGORIAS: List[str] = (
+    list(MAPA_CONTA_AZUL.keys()) + ["OUTROS_NAO_MAPEADOS", "NAO_CLASSIFICADO", "TRANSFERENCIAS"]
+)

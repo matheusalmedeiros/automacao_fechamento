@@ -6,14 +6,50 @@ trata os tipos de dados, executa Expressões Regulares e entrega DataFrames padr
 
 import os
 import re
-import logging
 import pandas as pd
 from pathlib import Path
 from typing import Dict, Optional, List
 
-from src.config import PATHS, MAPA_CONTA_AZUL
+from src.config import PATHS, MAPA_CONTA_AZUL, CHAVES_TRANSFERENCIA
+from src.plano_contas import extrair_codigo_conta
+from src.utils import configurar_logger
 
-logger = logging.getLogger(__name__)
+logger = configurar_logger("extrator")
+
+# Índices 0-based das colunas Excel do Conta Azul (L=11, Y=24, AA=26)
+COL_VALOR_IDX = 11
+COL_CATEGORIA_IDX = 24
+COL_CENTRO_CUSTO_IDX = 26
+
+NOMES_DATA_PAGAMENTO = (
+    "Data pagamento",
+    "Data Pagamento",
+    "Data Pagamento/Recebimento",
+    "Data de pagamento",
+    "Data movimento",
+    "Data Movimento",
+)
+
+ALIAS_DESCRICAO = (
+    "fornecedor",
+    "favorecido",
+    "cliente/fornecedor",
+    "descrição",
+    "descricao",
+    "histórico",
+    "historico",
+)
+
+
+def _parse_data_br(serie: pd.Series) -> pd.Series:
+    """Converte datas no padrão brasileiro (DD/MM/AAAA), evitando ambiguidade MM/DD."""
+    return pd.to_datetime(serie, errors="coerce", dayfirst=True)
+
+
+def _eh_transferencia(categoria_str: str) -> bool:
+    texto = categoria_str.casefold()
+    return any(chave.casefold() in texto for chave in CHAVES_TRANSFERENCIA)
+
 
 def limpar_valor_numerico(valor_str: str) -> float:
     """
@@ -57,8 +93,11 @@ def processar_lote_conta_azul(diretorio_raw: str) -> Optional[pd.DataFrame]:
         lista_dfs = []
 
         def mapear_categoria(categoria_bruta: str) -> str:
-            if pd.isna(categoria_bruta): return "NAO_CLASSIFICADO"
+            if pd.isna(categoria_bruta):
+                return "NAO_CLASSIFICADO"
             categoria_str = str(categoria_bruta).strip()
+            if _eh_transferencia(categoria_str):
+                return "TRANSFERENCIAS"
             for macro_categoria, lista_chaves in MAPA_CONTA_AZUL.items():
                 if any(chave in categoria_str for chave in lista_chaves):
                     return macro_categoria
@@ -81,9 +120,9 @@ def processar_lote_conta_azul(diretorio_raw: str) -> Optional[pd.DataFrame]:
             
             # Garante o Regime de Caixa apontando prioritariamente para 'Data movimento'
             if 'Data movimento' in df.columns:
-                df['Data_Caixa_Real'] = pd.to_datetime(df['Data movimento'], errors='coerce')
+                df['Data_Caixa_Real'] = _parse_data_br(df['Data movimento'])
             elif 'Data de competência' in df.columns:
-                df['Data_Caixa_Real'] = pd.to_datetime(df['Data de competência'], errors='coerce')
+                df['Data_Caixa_Real'] = _parse_data_br(df['Data de competência'])
                 
             lista_dfs.append(df)
 
@@ -99,6 +138,166 @@ def processar_lote_conta_azul(diretorio_raw: str) -> Optional[pd.DataFrame]:
     except Exception as e:
         logger.exception(f"Falha crítica ao extrair lote do Conta Azul: {str(e)}")
         return None
+
+
+def _detectar_coluna_data(df: pd.DataFrame) -> Optional[str]:
+    for nome in NOMES_DATA_PAGAMENTO:
+        if nome in df.columns:
+            return nome
+    for col in df.columns:
+        col_str = str(col).lower()
+        if "pagamento" in col_str or "recebimento" in col_str:
+            return col
+        if "movimento" in col_str and "data" in col_str:
+            return col
+    return None
+
+
+def _detectar_coluna_descricao(df: pd.DataFrame) -> Optional[str]:
+    """Prioriza Fornecedor/Favorecido/Descrição por alias exato e depois contains."""
+    mapa = {str(c).strip().lower(): c for c in df.columns}
+    for alias in ALIAS_DESCRICAO:
+        if alias in mapa:
+            return mapa[alias]
+    for header, original in mapa.items():
+        for alias in ALIAS_DESCRICAO:
+            if alias in header:
+                return original
+    return None
+
+
+def extrair_extrato_caixa_fpna(caminho) -> Optional[pd.DataFrame]:
+    """
+    Extrai extrato Conta Azul no formato FP&A (colunas L/Y/AA + data de pagamento).
+    Retorna DataFrame canônico: data_pagamento, codigo_conta, categoria_bruta,
+    centro_custo, valor, origem, mes_ano.
+    """
+    try:
+        caminho = Path(caminho)
+        if not caminho.exists():
+            logger.error(f"Arquivo Conta Azul não encontrado: {caminho}")
+            return None
+
+        logger.info(f"Extraindo extrato FP&A: {caminho.name}")
+        df_raw = pd.read_excel(caminho, header=0)
+
+        if df_raw.shape[1] <= max(COL_VALOR_IDX, COL_CATEGORIA_IDX, COL_CENTRO_CUSTO_IDX):
+            # Fallback por nome de coluna quando o layout não tem índice AA
+            mapa = {}
+            for col in df_raw.columns:
+                c = str(col).strip().lower()
+                if "valor" in c and "valor" not in mapa:
+                    mapa["valor"] = col
+                elif ("categoria" in c) and "categoria" not in mapa:
+                    mapa["categoria"] = col
+                elif ("centro" in c or "filial" in c or "custo" in c) and "centro" not in mapa:
+                    mapa["centro"] = col
+            if "valor" not in mapa or "categoria" not in mapa:
+                logger.error(
+                    f"Layout insuficiente em {caminho.name}: "
+                    f"{df_raw.shape[1]} colunas (esperado índice AA=26 ou nomes Valor/Categoria)."
+                )
+                return None
+            serie_valor = df_raw[mapa["valor"]]
+            serie_cat = df_raw[mapa["categoria"]]
+            serie_cc = df_raw[mapa["centro"]] if "centro" in mapa else pd.Series([""] * len(df_raw))
+        else:
+            serie_valor = df_raw.iloc[:, COL_VALOR_IDX]
+            serie_cat = df_raw.iloc[:, COL_CATEGORIA_IDX]
+            serie_cc = df_raw.iloc[:, COL_CENTRO_CUSTO_IDX]
+
+        col_data = _detectar_coluna_data(df_raw)
+        if col_data is None:
+            logger.error(f"Coluna de Data de Pagamento/Recebimento não encontrada em {caminho.name}.")
+            return None
+
+        col_desc = _detectar_coluna_descricao(df_raw)
+        if col_desc is not None:
+            serie_desc = df_raw[col_desc].astype(str).replace("nan", "").fillna("")
+        else:
+            serie_desc = serie_cat.astype(str)
+
+        df = pd.DataFrame({
+            "data_pagamento": _parse_data_br(df_raw[col_data]),
+            "categoria_bruta": serie_cat.astype(str),
+            "centro_custo": serie_cc.astype(str).replace("nan", "").fillna(""),
+            "valor": pd.to_numeric(serie_valor, errors="coerce").fillna(0.0),
+            "descricao": serie_desc,
+        })
+        df["codigo_conta"] = df["categoria_bruta"].apply(extrair_codigo_conta)
+        vazios = df["descricao"].str.strip().isin(["", "nan", "None"])
+        df.loc[vazios, "descricao"] = df.loc[vazios, "categoria_bruta"]
+        df["origem"] = "CONTA_AZUL"
+        df["mes_ano"] = df["data_pagamento"].dt.strftime("%m/%Y")
+        df = df.dropna(subset=["mes_ano"])
+        df = df[df["codigo_conta"] != ""].reset_index(drop=True)
+
+        logger.info(f"Extrato FP&A: {len(df)} lançamentos extraídos de {caminho.name}.")
+        return df
+
+    except Exception as e:
+        logger.exception(f"Falha ao extrair extrato FP&A: {e}")
+        return None
+
+
+def localizar_extratos_conta_azul(diretorio_raw: Optional[str] = None) -> List[Path]:
+    """Lista arquivos .xls/.xlsx em data/raw (exceto nomes tipicamente de ajuste Ax)."""
+    caminho = Path(diretorio_raw or PATHS["RAW"])
+    if not caminho.exists():
+        return []
+    arquivos = list(caminho.glob("*.xls")) + list(caminho.glob("*.xlsx"))
+    return sorted(
+        [a for a in arquivos if not a.name.upper().startswith("AX_")],
+        key=lambda p: p.stat().st_mtime,
+        reverse=True,
+    )
+
+
+def consolidar_lote_extratos_fpna(lista_dfs: List[pd.DataFrame]) -> pd.DataFrame:
+    """Concatena DataFrames de extratos FP&A já extraídos (útil para testes e lote)."""
+    frames = [df for df in lista_dfs if df is not None and not df.empty]
+    if not frames:
+        return pd.DataFrame()
+    return pd.concat(frames, ignore_index=True)
+
+
+def filtrar_lote_por_mes(df_lote: pd.DataFrame, mes_ano: str) -> pd.DataFrame:
+    """Filtra o lote consolidado pelo mês de apuração (MM/AAAA)."""
+    if df_lote is None or df_lote.empty or "mes_ano" not in df_lote.columns:
+        return pd.DataFrame()
+    return df_lote[df_lote["mes_ano"] == mes_ano].copy()
+
+
+def extrair_lote_extratos_caixa_fpna(diretorio_raw: Optional[str] = None) -> Optional[pd.DataFrame]:
+    """
+    Extrai e concatena todos os extratos Conta Azul em data/raw (layout FP&A).
+    Cada linha mantém mes_ano derivado da data de pagamento (dayfirst).
+    """
+    arquivos = localizar_extratos_conta_azul(diretorio_raw)
+    if not arquivos:
+        logger.warning("Nenhum extrato Conta Azul encontrado para lote FP&A.")
+        return None
+
+    frames: List[pd.DataFrame] = []
+    for path in arquivos:
+        df = extrair_extrato_caixa_fpna(path)
+        if df is None or df.empty:
+            logger.warning(f"Extrato vazio ou inválido no lote: {path.name}")
+            continue
+        df = df.copy()
+        df["arquivo_origem"] = path.name
+        frames.append(df)
+
+    if not frames:
+        return None
+
+    lote = consolidar_lote_extratos_fpna(frames)
+    meses = sorted(lote["mes_ano"].dropna().unique().tolist())
+    logger.info(
+        f"Lote FP&A: {len(arquivos)} arquivo(s), {len(lote)} lançamentos, meses={meses}"
+    )
+    return lote
+
 
 def processar_extrato_erp() -> Dict[str, pd.DataFrame]:
     """

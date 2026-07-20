@@ -36,7 +36,7 @@ from src.database import (
 from src.plano_contas import LIMITE_ALTO_RISCO
 from ui.theme import inject_styles
 from ui.sidebar import PAGINA_TITULOS, render_sidebar_nav
-from ui.filters_panel import render_context_bar, render_sidebar_filters
+from ui.filters_panel import render_context_bar, render_sidebar_resumo, render_topbar_filters
 from ui.pages.hub import render_hub
 from ui.pages.operacional import render_operacional
 from ui.pages.caixa import render_caixa
@@ -133,7 +133,7 @@ def _estilizar_matriz_risco(matriz: pd.DataFrame, omissoes: pd.DataFrame, flutua
 
 
 def render_bloco4_analise_risco(mes_exibir: str):
-    """Bloco 4: omissões, flutuações AND, alto risco e matriz pivot."""
+    """Bloco 4: omissões, flutuações (critérios combinados), alto risco e matriz."""
     st.markdown("---")
     st.markdown("### Bloco 4 — Variação, Risco e Recorrências")
     st.caption(
@@ -174,7 +174,7 @@ def render_bloco4_analise_risco(mes_exibir: str):
 
     c1, c2, c3 = st.columns(3)
     c1.metric("Omissões recorrentes", len(resultado.omissoes))
-    c2.metric("Flutuações (AND)", len(resultado.flutuacoes))
+    c2.metric("Flutuações (critérios combinados)", len(resultado.flutuacoes))
     c3.metric(f"Alto risco (≥ {fmt_br(LIMITE_ALTO_RISCO, precision=0)})", len(resultado.alto_risco))
 
     if not resultado.omissoes.empty:
@@ -187,7 +187,7 @@ def render_bloco4_analise_risco(mes_exibir: str):
         st.warning("Flutuações críticas (|Δ%| > 30% e |ΔR$| > R$ 2.000)")
         st.dataframe(resultado.flutuacoes, use_container_width=True, hide_index=True)
     else:
-        st.success("Nenhuma flutuação acima dos limiares AND.")
+        st.success("Nenhuma flutuação acima dos limiares combinados.")
 
     if not resultado.alto_risco.empty:
         st.error(f"Radar de alto risco — transações ≥ {fmt_br(LIMITE_ALTO_RISCO, precision=0)}")
@@ -195,7 +195,7 @@ def render_bloco4_analise_risco(mes_exibir: str):
     else:
         st.success("Nenhuma transação individual acima do limiar de alto risco.")
 
-    st.markdown("##### Matriz temporal (Pivot — saídas por fornecedor/mês)")
+    st.markdown("##### Matriz temporal (saídas por fornecedor/mês)")
     if resultado.matriz.empty:
         st.info("Matriz vazia para o filtro selecionado.")
     else:
@@ -401,10 +401,45 @@ def render_aba_conciliacao_fpna():
             st.caption(f"Visualizando / reprocessando: **{mes_ano}**")
 
     with col_params:
+        st.markdown(
+            '<div class="ef-help-capsule">'
+            "<b>Como preencher:</b> informe os valores em reais com duas casas decimais. "
+            "Não é preciso apagar o zero — clique no campo e digite o novo valor. "
+            "<b>Saldo inicial</b> = a receber no começo do mês; "
+            "<b>NF do mês</b> = faturamento PF+PT; "
+            "<b>Saldo final</b> = a receber real no fim (ou use a planilha de saldos abaixo). "
+            "Esses campos alimentam os Passos A–C da conciliação."
+            "</div>",
+            unsafe_allow_html=True,
+        )
+        for _k in ("fpna_saldo_ini", "fpna_nf", "fpna_saldo_fim"):
+            if _k not in st.session_state:
+                st.session_state[_k] = 0.0
         c1, c2, c3 = st.columns(3)
-        saldo_inicial = c1.number_input("Saldo Inicial a Receber (R$)", value=0.0, step=100.0, key="fpna_saldo_ini")
-        valor_nf = c2.number_input("Valor NF Mês PF+PT (R$)", value=0.0, step=100.0, key="fpna_nf")
-        saldo_final_manual = c3.number_input("Saldo Final Real (R$)", value=0.0, step=100.0, key="fpna_saldo_fim")
+        saldo_inicial = c1.number_input(
+            "Saldo inicial a receber (R$)",
+            min_value=0.0,
+            step=100.0,
+            format="%.2f",
+            key="fpna_saldo_ini",
+            help="Valor a receber no início do mês de apuração.",
+        )
+        valor_nf = c2.number_input(
+            "Valor da NF do mês PF+PT (R$)",
+            min_value=0.0,
+            step=100.0,
+            format="%.2f",
+            key="fpna_nf",
+            help="Faturamento do mês (pessoa física + pessoa jurídica/tributada).",
+        )
+        saldo_final_manual = c3.number_input(
+            "Saldo final real a receber (R$)",
+            min_value=0.0,
+            step=100.0,
+            format="%.2f",
+            key="fpna_saldo_fim",
+            help="Saldo a receber ao fim do mês. Se enviar a planilha de saldos, ela prevalece.",
+        )
 
     st.markdown("#### Uploads auxiliares (opcionais)")
     uploads = {}
@@ -692,7 +727,7 @@ def render_aba_conciliacao_fpna():
                 "mensagem": "Sem dados para exportar neste período.",
             }]).to_excel(writer, index=False, sheet_name="Resumo")
     st.download_button(
-        "Download pacote de auditoria (Excel)",
+        "Baixar pacote de auditoria (Excel)",
         data=buffer.getvalue(),
         file_name=f"conciliacao_caixa_{mes_exibir.replace('/', '-')}.xlsx",
         mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -720,105 +755,220 @@ def proteger_eixo_x(fig, df_coluna):
     return fig
 
 # --- MOTOR DE GRÁFICOS WEB ---
+def construir_serie_vdu(df_historico):
+    """Série Venda/DU por Data Fim (para fig1 + filtro de janela na UI)."""
+    if df_historico is None or df_historico.empty:
+        return pd.DataFrame(columns=["Data Fim", "Venda Total", "Qtde Dias Uteis", "Data Fim DT", "Venda/DU"])
+    df_grp_vdu = (
+        df_historico.groupby("Data Fim")
+        .agg({"Venda Total": "sum", "Qtde Dias Uteis": "max", "Data Fim DT": "first"})
+        .reset_index()
+        .sort_values("Data Fim DT")
+    )
+    df_grp_vdu["Venda/DU"] = df_grp_vdu["Venda Total"] / df_grp_vdu["Qtde Dias Uteis"].replace(0, pd.NA)
+    return df_grp_vdu
+
+
 def construir_graficos_tela(df_historico, df_atual, df_anterior, periodo_selecionado, periodo_anterior, loja_selecionada):
     figs = {}
-    if not periodo_anterior or df_anterior.empty: return figs
-    
-    df_comp = pd.merge(df_atual, df_anterior, on='Nome da Loja', how='outer', suffixes=('_AT', '_ANT')).fillna(0)
-    
-    if loja_selecionada == "Toda a Rede": df_comp_charts = df_comp[df_comp['Nome da Loja'] != 'Drogaria'].copy()
-    else: df_comp_charts = df_comp.copy()
-    
-    vdu_ant = df_comp['Venda Total_ANT'].sum() / df_anterior['Qtde Dias Uteis'].max() if df_anterior['Qtde Dias Uteis'].max() > 0 else 0
-    vdu_at = df_comp['Venda Total_AT'].sum() / df_atual['Qtde Dias Uteis'].max() if df_atual['Qtde Dias Uteis'].max() > 0 else 0
+    if not periodo_anterior or df_anterior.empty:
+        return figs
+
+    df_comp = pd.merge(df_atual, df_anterior, on="Nome da Loja", how="outer", suffixes=("_AT", "_ANT")).fillna(0)
+
+    if loja_selecionada == "Toda a Rede":
+        df_comp_charts = df_comp[df_comp["Nome da Loja"] != "Drogaria"].copy()
+    else:
+        df_comp_charts = df_comp.copy()
+
+    vdu_ant = (
+        df_comp["Venda Total_ANT"].sum() / df_anterior["Qtde Dias Uteis"].max()
+        if df_anterior["Qtde Dias Uteis"].max() > 0
+        else 0
+    )
+    vdu_at = (
+        df_comp["Venda Total_AT"].sum() / df_atual["Qtde Dias Uteis"].max()
+        if df_atual["Qtde Dias Uteis"].max() > 0
+        else 0
+    )
     var_vdu = calcular_variacao(vdu_at, vdu_ant)
-    
-    venda_ant, desc_ant = df_comp['Venda Total_ANT'].sum(), df_comp['Desconto Total_ANT'].sum()
+
+    venda_ant, desc_ant = df_comp["Venda Total_ANT"].sum(), df_comp["Desconto Total_ANT"].sum()
     p_ant = (desc_ant / (venda_ant + desc_ant)) * 100 if (venda_ant + desc_ant) > 0 else 0
-    venda_at, desc_at = df_comp['Venda Total_AT'].sum(), df_comp['Desconto Total_AT'].sum()
+    venda_at, desc_at = df_comp["Venda Total_AT"].sum(), df_comp["Desconto Total_AT"].sum()
     p_at = (desc_at / (venda_at + desc_at)) * 100 if (venda_at + desc_at) > 0 else 0
     var_desc = calcular_variacao(p_at, p_ant)
-    
-    margem_ant, margem_at = df_comp['Margem Bruta Total_ANT'].sum(), df_comp['Margem Bruta Total_AT'].sum()
+
+    margem_ant, margem_at = df_comp["Margem Bruta Total_ANT"].sum(), df_comp["Margem Bruta Total_AT"].sum()
     var_margem = calcular_variacao(margem_at, margem_ant)
-    
-    cmv_ant, cmv_at = df_comp['CMV Total_ANT'].sum(), df_comp['CMV Total_AT'].sum()
+
+    cmv_ant, cmv_at = df_comp["CMV Total_ANT"].sum(), df_comp["CMV Total_AT"].sum()
     mk_ant = venda_ant / cmv_ant if cmv_ant > 0 else 0
     mk_at = venda_at / cmv_at if cmv_at > 0 else 0
     var_mk = calcular_variacao(mk_at, mk_ant)
 
-    df_grp_vdu = df_historico.groupby('Data Fim').agg({'Venda Total':'sum', 'Qtde Dias Uteis':'max', 'Data Fim DT':'first'}).reset_index().sort_values('Data Fim DT')
-    df_grp_vdu['Venda/DU'] = df_grp_vdu['Venda Total'] / df_grp_vdu['Qtde Dias Uteis']
-    fig1 = px.line(df_grp_vdu, x='Data Fim', y='Venda/DU', markers=True, text=df_grp_vdu['Venda/DU'].apply(lambda x: fmt_br(x)), title=f"1. Venda/Dia Útil da Seleção (Variação Atual: {var_vdu})")
-    fig1.update_traces(textposition='top center', line_color='#1f77b4', cliponaxis=False)
-    fig1.update_layout(xaxis_title="", yaxis_title="", margin=dict(t=50, b=20, r=40))
-    figs['fig1'] = fig1
+    # fig1 é montado na UI com filtro de janela; mantemos placeholder + série em construir_serie_vdu
+    df_grp_vdu = construir_serie_vdu(df_historico)
+    fig1 = px.line(
+        df_grp_vdu,
+        x="Data Fim",
+        y="Venda/DU",
+        markers=True,
+        text=df_grp_vdu["Venda/DU"].apply(lambda x: fmt_br(x)),
+        title=f"1. Venda/DU · Δ {var_vdu}",
+    )
+    fig1.update_traces(textposition="top center", line_color="#1f77b4", cliponaxis=False)
+    fig1.update_layout(xaxis_title="", yaxis_title="")
+    figs["fig1"] = fig1
+    figs["_df_vdu"] = df_grp_vdu
+    figs["_var_vdu"] = var_vdu
 
-    df_c2 = pd.DataFrame({'Métrica': ['Venda Total', 'Venda Total', 'Desconto Total', 'Desconto Total'], 'Período': [periodo_anterior, periodo_selecionado, periodo_anterior, periodo_selecionado], 'Valor': [df_comp['Venda Total_ANT'].sum(), df_comp['Venda Total_AT'].sum(), df_comp['Desconto Total_ANT'].sum(), df_comp['Desconto Total_AT'].sum()]})
-    fig2 = px.bar(df_c2, x='Métrica', y='Valor', color='Período', barmode='group', text=df_c2['Valor'].apply(lambda x: fmt_br(x)), title="2. Vendas e Descontos Acumulados")
-    fig2.update_traces(textposition='outside', cliponaxis=False); fig2.update_layout(xaxis_title="", yaxis_title="", margin=dict(t=50, r=40))
-    figs['fig2'] = fig2
+    df_c2 = pd.DataFrame(
+        {
+            "Métrica": ["Venda Total", "Venda Total", "Desconto Total", "Desconto Total"],
+            "Período": [periodo_anterior, periodo_selecionado, periodo_anterior, periodo_selecionado],
+            "Valor": [
+                df_comp["Venda Total_ANT"].sum(),
+                df_comp["Venda Total_AT"].sum(),
+                df_comp["Desconto Total_ANT"].sum(),
+                df_comp["Desconto Total_AT"].sum(),
+            ],
+        }
+    )
+    fig2 = px.bar(
+        df_c2, x="Métrica", y="Valor", color="Período", barmode="group",
+        text=df_c2["Valor"].apply(lambda x: fmt_br(x)), title="2. Vendas e descontos",
+    )
+    fig2.update_traces(textposition="outside", cliponaxis=False)
+    fig2.update_layout(xaxis_title="", yaxis_title="")
+    figs["fig2"] = fig2
 
-    df_c3 = pd.DataFrame({'Período': [periodo_anterior, periodo_selecionado], '%': [p_ant, p_at]})
-    fig3 = px.bar(df_c3, x='Período', y='%', color='Período', text=df_c3['%'].apply(lambda x: fmt_br(x, "", 1) + "%"), title=f"3. % Desconto Concedido - Variação de {var_desc}")
-    fig3.update_traces(textposition='outside', cliponaxis=False); fig3.update_layout(showlegend=False, xaxis_title="", yaxis_title="", margin=dict(t=50, r=40))
-    figs['fig3'] = fig3
+    df_c3 = pd.DataFrame({"Período": [periodo_anterior, periodo_selecionado], "%": [p_ant, p_at]})
+    fig3 = px.bar(
+        df_c3, x="Período", y="%", color="Período",
+        text=df_c3["%"].apply(lambda x: fmt_br(x, "", 1) + "%"),
+        title=f"3. % Desconto · Δ {var_desc}",
+    )
+    fig3.update_traces(textposition="outside", cliponaxis=False)
+    fig3.update_layout(showlegend=False, xaxis_title="", yaxis_title="")
+    figs["fig3"] = fig3
 
-    df_comp_charts['% Desc_ANT'] = (df_comp_charts['Desconto Total_ANT'] / (df_comp_charts['Venda Total_ANT'] + df_comp_charts['Desconto Total_ANT'])) * 100
-    df_comp_charts['% Desc_AT'] = (df_comp_charts['Desconto Total_AT'] / (df_comp_charts['Venda Total_AT'] + df_comp_charts['Desconto Total_AT'])) * 100
-    df_c4 = pd.melt(df_comp_charts, id_vars=['Nome da Loja'], value_vars=['% Desc_ANT', '% Desc_AT'], var_name='Período', value_name='%').fillna(0)
-    df_c4['Período'] = df_c4['Período'].map({'% Desc_ANT': periodo_anterior, '% Desc_AT': periodo_selecionado})
-    fig4 = px.bar(df_c4, x='Nome da Loja', y='%', color='Período', barmode='group', text=df_c4['%'].apply(lambda x: fmt_br(x, "", 0) + "%"), title="4. % Desconto por Loja")
-    fig4.update_traces(textposition='outside', cliponaxis=False); fig4.update_layout(xaxis_title="", yaxis_title="", margin=dict(t=50, r=40))
-    figs['fig4'] = fig4
+    df_comp_charts["% Desc_ANT"] = (
+        df_comp_charts["Desconto Total_ANT"]
+        / (df_comp_charts["Venda Total_ANT"] + df_comp_charts["Desconto Total_ANT"])
+    ) * 100
+    df_comp_charts["% Desc_AT"] = (
+        df_comp_charts["Desconto Total_AT"]
+        / (df_comp_charts["Venda Total_AT"] + df_comp_charts["Desconto Total_AT"])
+    ) * 100
+    df_c4 = pd.melt(
+        df_comp_charts, id_vars=["Nome da Loja"], value_vars=["% Desc_ANT", "% Desc_AT"],
+        var_name="Período", value_name="%",
+    ).fillna(0)
+    df_c4["Período"] = df_c4["Período"].map({"% Desc_ANT": periodo_anterior, "% Desc_AT": periodo_selecionado})
+    fig4 = px.bar(
+        df_c4, x="Nome da Loja", y="%", color="Período", barmode="group",
+        text=df_c4["%"].apply(lambda x: fmt_br(x, "", 0) + "%"), title="4. % Desconto por loja",
+    )
+    fig4.update_traces(textposition="outside", cliponaxis=False)
+    fig4.update_layout(xaxis_title="", yaxis_title="")
+    figs["fig4"] = fig4
 
-    df_comp_charts['Dif_Venda'] = df_comp_charts['Venda Total_AT'] - df_comp_charts['Venda Total_ANT']
-    df_c5 = df_comp_charts.sort_values('Dif_Venda')
-    df_c5['Status'] = df_c5['Dif_Venda'].apply(lambda x: 'Queda' if x < 0 else 'Crescimento')
-    fig5 = px.bar(df_c5, y='Nome da Loja', x='Dif_Venda', orientation='h', color='Status', color_discrete_map={'Queda':'#EF553B', 'Crescimento':'#00CC96'}, text=df_c5['Dif_Venda'].apply(lambda x: fmt_br(x)), title="5. Ranking Diferença de Vendas")
-    fig5.update_traces(textposition='outside', cliponaxis=False); fig5 = proteger_eixo_x(fig5, df_c5['Dif_Venda'])
-    fig5.update_layout(xaxis_title="", yaxis_title="", margin=dict(l=20, r=120, t=50, b=20))
-    figs['fig5'] = fig5
+    df_comp_charts["Dif_Venda"] = df_comp_charts["Venda Total_AT"] - df_comp_charts["Venda Total_ANT"]
+    df_c5 = df_comp_charts.sort_values("Dif_Venda")
+    df_c5["Status"] = df_c5["Dif_Venda"].apply(lambda x: "Queda" if x < 0 else "Crescimento")
+    fig5 = px.bar(
+        df_c5, y="Nome da Loja", x="Dif_Venda", orientation="h", color="Status",
+        color_discrete_map={"Queda": "#EF553B", "Crescimento": "#00CC96"},
+        text=df_c5["Dif_Venda"].apply(lambda x: fmt_br(x)), title="5. Ranking Δ vendas",
+    )
+    fig5.update_traces(textposition="outside", cliponaxis=False)
+    fig5 = proteger_eixo_x(fig5, df_c5["Dif_Venda"])
+    fig5.update_layout(xaxis_title="", yaxis_title="", margin=dict(l=20, r=120, t=56, b=88))
+    figs["fig5"] = fig5
 
-    df_c6 = pd.DataFrame({'Período': [periodo_anterior, periodo_selecionado], 'Margem': [margem_ant, margem_at]})
-    fig6 = px.bar(df_c6, x='Período', y='Margem', color='Período', text=df_c6['Margem'].apply(lambda x: fmt_br(x)), title=f"6. Margem Total da Seleção - Variação de {var_margem}")
-    fig6.update_traces(textposition='outside', cliponaxis=False); fig6.update_layout(showlegend=False, xaxis_title="", yaxis_title="", margin=dict(t=50, r=40))
-    figs['fig6'] = fig6
+    df_c6 = pd.DataFrame({"Período": [periodo_anterior, periodo_selecionado], "Margem": [margem_ant, margem_at]})
+    fig6 = px.bar(
+        df_c6, x="Período", y="Margem", color="Período",
+        text=df_c6["Margem"].apply(lambda x: fmt_br(x)),
+        title=f"6. Margem total · Δ {var_margem}",
+    )
+    fig6.update_traces(textposition="outside", cliponaxis=False)
+    fig6.update_layout(showlegend=False, xaxis_title="", yaxis_title="")
+    figs["fig6"] = fig6
 
-    df_c7 = pd.melt(df_comp_charts, id_vars=['Nome da Loja'], value_vars=['Margem Bruta Total_ANT', 'Margem Bruta Total_AT'], var_name='Período', value_name='Margem').fillna(0)
-    df_c7['Período'] = df_c7['Período'].map({'Margem Bruta Total_ANT': periodo_anterior, 'Margem Bruta Total_AT': periodo_selecionado})
-    fig7 = px.bar(df_c7, x='Nome da Loja', y='Margem', color='Período', barmode='group', text=df_c7['Margem'].apply(lambda x: fmt_br(x)), title="7. Margem por Loja (Comparativo)")
-    fig7.update_traces(textposition='outside', cliponaxis=False); fig7.update_layout(xaxis_title="", yaxis_title="", margin=dict(t=50, r=40))
-    figs['fig7'] = fig7
+    df_c7 = pd.melt(
+        df_comp_charts, id_vars=["Nome da Loja"],
+        value_vars=["Margem Bruta Total_ANT", "Margem Bruta Total_AT"],
+        var_name="Período", value_name="Margem",
+    ).fillna(0)
+    df_c7["Período"] = df_c7["Período"].map(
+        {"Margem Bruta Total_ANT": periodo_anterior, "Margem Bruta Total_AT": periodo_selecionado}
+    )
+    fig7 = px.bar(
+        df_c7, x="Nome da Loja", y="Margem", color="Período", barmode="group",
+        text=df_c7["Margem"].apply(lambda x: fmt_br(x)), title="7. Margem por loja",
+    )
+    fig7.update_traces(textposition="outside", cliponaxis=False)
+    fig7.update_layout(xaxis_title="", yaxis_title="")
+    figs["fig7"] = fig7
 
-    df_comp_charts['Dif_Margem'] = df_comp_charts['Margem Bruta Total_AT'] - df_comp_charts['Margem Bruta Total_ANT']
-    df_c8 = df_comp_charts.sort_values('Dif_Margem')
-    total_dif = df_c8['Dif_Margem'].sum()
-    df_c8 = pd.concat([df_c8, pd.DataFrame([{'Nome da Loja': 'TOTAL SELEÇÃO', 'Dif_Margem': total_dif}])], ignore_index=True)
-    df_c8['Status'] = df_c8['Dif_Margem'].apply(lambda x: 'Queda' if x < 0 else 'Crescimento')
-    fig8 = px.bar(df_c8, y='Nome da Loja', x='Dif_Margem', orientation='h', color='Status', color_discrete_map={'Queda':'#EF553B', 'Crescimento':'#00CC96'}, text=df_c8['Dif_Margem'].apply(lambda x: fmt_br(x)), title="8. Ranking Diferenças de Margem")
-    fig8.update_traces(textposition='outside', cliponaxis=False); fig8 = proteger_eixo_x(fig8, df_c8['Dif_Margem'])
-    fig8.update_layout(xaxis_title="", yaxis_title="", margin=dict(l=20, r=120, t=50, b=20))
-    figs['fig8'] = fig8
+    df_comp_charts["Dif_Margem"] = df_comp_charts["Margem Bruta Total_AT"] - df_comp_charts["Margem Bruta Total_ANT"]
+    df_c8 = df_comp_charts.sort_values("Dif_Margem")
+    total_dif = df_c8["Dif_Margem"].sum()
+    df_c8 = pd.concat(
+        [df_c8, pd.DataFrame([{"Nome da Loja": "TOTAL SELEÇÃO", "Dif_Margem": total_dif}])],
+        ignore_index=True,
+    )
+    df_c8["Status"] = df_c8["Dif_Margem"].apply(lambda x: "Queda" if x < 0 else "Crescimento")
+    fig8 = px.bar(
+        df_c8, y="Nome da Loja", x="Dif_Margem", orientation="h", color="Status",
+        color_discrete_map={"Queda": "#EF553B", "Crescimento": "#00CC96"},
+        text=df_c8["Dif_Margem"].apply(lambda x: fmt_br(x)), title="8. Ranking Δ margem",
+    )
+    fig8.update_traces(textposition="outside", cliponaxis=False)
+    fig8 = proteger_eixo_x(fig8, df_c8["Dif_Margem"])
+    fig8.update_layout(xaxis_title="", yaxis_title="", margin=dict(l=20, r=120, t=56, b=88))
+    figs["fig8"] = fig8
 
-    df_c9 = pd.DataFrame({'Período': [periodo_anterior, periodo_selecionado], 'Markup': [mk_ant, mk_at]})
-    fig9 = px.line(df_c9, x='Período', y='Markup', markers=True, text=df_c9['Markup'].apply(lambda x: fmt_br(x, "", 2)), title=f"9. Markup Total da Seleção - Variação de {var_mk}")
-    fig9.update_traces(textposition='top center', line_color='#AB63FA', cliponaxis=False); fig9.update_layout(xaxis_title="", yaxis_title="", margin=dict(t=50, r=40))
-    figs['fig9'] = fig9
+    df_c9 = pd.DataFrame({"Período": [periodo_anterior, periodo_selecionado], "Markup": [mk_ant, mk_at]})
+    fig9 = px.line(
+        df_c9, x="Período", y="Markup", markers=True,
+        text=df_c9["Markup"].apply(lambda x: fmt_br(x, "", 2)),
+        title=f"9. Markup total · Δ {var_mk}",
+    )
+    fig9.update_traces(textposition="top center", line_color="#AB63FA", cliponaxis=False)
+    fig9.update_layout(xaxis_title="", yaxis_title="")
+    figs["fig9"] = fig9
 
-    df_c10 = pd.melt(df_comp_charts, id_vars=['Nome da Loja'], value_vars=['Markup Total_ANT', 'Markup Total_AT'], var_name='Período', value_name='Markup').fillna(0)
-    df_c10['Período'] = df_c10['Período'].map({'Markup Total_ANT': periodo_anterior, 'Markup Total_AT': periodo_selecionado})
-    fig10 = px.bar(df_c10, x='Nome da Loja', y='Markup', color='Período', barmode='group', text=df_c10['Markup'].apply(lambda x: fmt_br(x, "", 1)), title="10. Markup por Loja")
-    fig10.update_traces(textposition='outside', cliponaxis=False); fig10.update_layout(xaxis_title="", yaxis_title="", margin=dict(t=50, r=40))
-    figs['fig10'] = fig10
+    df_c10 = pd.melt(
+        df_comp_charts, id_vars=["Nome da Loja"],
+        value_vars=["Markup Total_ANT", "Markup Total_AT"],
+        var_name="Período", value_name="Markup",
+    ).fillna(0)
+    df_c10["Período"] = df_c10["Período"].map(
+        {"Markup Total_ANT": periodo_anterior, "Markup Total_AT": periodo_selecionado}
+    )
+    fig10 = px.bar(
+        df_c10, x="Nome da Loja", y="Markup", color="Período", barmode="group",
+        text=df_c10["Markup"].apply(lambda x: fmt_br(x, "", 1)), title="10. Markup por loja",
+    )
+    fig10.update_traces(textposition="outside", cliponaxis=False)
+    fig10.update_layout(xaxis_title="", yaxis_title="")
+    figs["fig10"] = fig10
 
-    df_comp_charts['Dif_MK'] = df_comp_charts['Markup Total_AT'] - df_comp_charts['Markup Total_ANT']
-    df_c11 = df_comp_charts.sort_values('Dif_MK')
-    df_c11['Status'] = df_c11['Dif_MK'].apply(lambda x: 'Queda' if x < 0 else 'Crescimento')
-    fig11 = px.bar(df_c11, y='Nome da Loja', x='Dif_MK', orientation='h', color='Status', color_discrete_map={'Queda':'#EF553B', 'Crescimento':'#00CC96'}, text=df_c11['Dif_MK'].apply(lambda x: fmt_br(x, "", 2)), title="11. Ranking Diferença de Markup")
-    fig11.update_traces(textposition='outside', cliponaxis=False); fig11 = proteger_eixo_x(fig11, df_c11['Dif_MK'])
-    fig11.update_layout(xaxis_title="", yaxis_title="", margin=dict(l=20, r=120, t=50, b=20))
-    figs['fig11'] = fig11
+    df_comp_charts["Dif_MK"] = df_comp_charts["Markup Total_AT"] - df_comp_charts["Markup Total_ANT"]
+    df_c11 = df_comp_charts.sort_values("Dif_MK")
+    df_c11["Status"] = df_c11["Dif_MK"].apply(lambda x: "Queda" if x < 0 else "Crescimento")
+    fig11 = px.bar(
+        df_c11, y="Nome da Loja", x="Dif_MK", orientation="h", color="Status",
+        color_discrete_map={"Queda": "#EF553B", "Crescimento": "#00CC96"},
+        text=df_c11["Dif_MK"].apply(lambda x: fmt_br(x, "", 2)), title="11. Ranking Δ markup",
+    )
+    fig11.update_traces(textposition="outside", cliponaxis=False)
+    fig11 = proteger_eixo_x(fig11, df_c11["Dif_MK"])
+    fig11.update_layout(xaxis_title="", yaxis_title="", margin=dict(l=20, r=120, t=56, b=88))
+    figs["fig11"] = fig11
 
     return figs
 
@@ -942,12 +1092,10 @@ if df_geral.empty:
         st.info("Com a base FCERTA vazia, use **Conciliação FP&A** ou **Fluxo de Caixa** no menu.")
         render_fpna(render_aba_conciliacao_fpna)
 else:
+    filtros = render_topbar_filters(df_geral, pagina_label=pagina_label)
+
     with st.sidebar:
-        filtros = render_sidebar_filters(
-            df_geral,
-            fmt_br,
-            enviar_email_executivo_html,
-        )
+        render_sidebar_resumo(filtros, fmt_br, enviar_email_executivo_html)
 
     loja_selecionada = filtros["loja_selecionada"]
     periodo_selecionado = filtros["periodo_selecionado"]
@@ -957,13 +1105,6 @@ else:
     df_atual = filtros["df_atual"]
     df_ant = filtros["df_ant"]
     modo_auditoria = filtros["modo_auditoria"]
-
-    render_context_bar(
-        pagina_label,
-        loja_selecionada,
-        periodo_selecionado,
-        periodo_anterior,
-    )
 
     figs = construir_graficos_tela(
         df_historico, df_atual, df_ant, periodo_selecionado, periodo_anterior, loja_selecionada
@@ -982,9 +1123,18 @@ else:
             calcular_variacao,
         )
     elif pagina == "operacional":
-        render_operacional(df_atual, df_ant, figs, modo_auditoria, fmt_br)
+        render_operacional(
+            df_atual,
+            df_ant,
+            figs,
+            modo_auditoria,
+            fmt_br,
+            periodo_selecionado=periodo_selecionado,
+            periodo_anterior=periodo_anterior,
+            calcular_variacao_fn=calcular_variacao,
+        )
     elif pagina == "caixa":
-        render_caixa(df_caixa_global, fmt_br)
+        render_caixa(df_caixa_global, fmt_br, calcular_variacao_fn=calcular_variacao)
     elif pagina == "fpna":
         render_fpna(render_aba_conciliacao_fpna)
     elif pagina == "forecast":

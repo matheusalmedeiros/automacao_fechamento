@@ -23,6 +23,10 @@ def _ensure_layout_state() -> None:
         layout = load_layout()
         st.session_state["hub_pinned_kpis"] = layout["pinned_kpis"]
         st.session_state["hub_pinned_widgets"] = layout["pinned_widgets"]
+    # Restaurar padrão: hidrata multiselects ANTES de instanciar os widgets
+    if st.session_state.pop("_hub_reset_ms", False):
+        st.session_state["hub_ms_kpis"] = list(st.session_state["hub_pinned_kpis"])
+        st.session_state["hub_ms_widgets"] = list(st.session_state["hub_pinned_widgets"])
     if "hub_ms_kpis" not in st.session_state:
         st.session_state["hub_ms_kpis"] = list(st.session_state["hub_pinned_kpis"])
     if "hub_ms_widgets" not in st.session_state:
@@ -70,8 +74,8 @@ def _render_customizer() -> None:
                 d = default_layout()
                 st.session_state["hub_pinned_kpis"] = d["pinned_kpis"]
                 st.session_state["hub_pinned_widgets"] = d["pinned_widgets"]
-                st.session_state["hub_ms_kpis"] = list(d["pinned_kpis"])
-                st.session_state["hub_ms_widgets"] = list(d["pinned_widgets"])
+                # Não atribui hub_ms_* aqui (widget já instanciado). Flag + rerun hidrata no próximo frame.
+                st.session_state["_hub_reset_ms"] = True
                 save_layout(d["pinned_kpis"], d["pinned_widgets"])
                 st.rerun()
 

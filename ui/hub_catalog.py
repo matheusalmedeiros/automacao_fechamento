@@ -225,10 +225,23 @@ def _render_calendario_du(ctx: HubCtx) -> None:
     venda = _sum(df, "Venda Total")
     vdu = venda / du if du > 0 else 0.0
 
+    tip_du = (
+        "Soma dos pesos comerciais do intervalo filtrado. "
+        "Seg–sex 1,0; sáb 0,2; domingo/feriado 0,0."
+    )
+    tip_vdu = (
+        "Ritmo de venda no período. "
+        "Venda Total ÷ DU ponderados."
+    )
+    du_txt = str(round(du, 1)).replace(".", ",")
+    vdu_txt = ctx.fmt_br(vdu, precision=2)
     st.markdown(
-        f"**Período:** {d0.strftime('%d/%m/%Y')} → {d1.strftime('%d/%m/%Y')} · "
-        f"**DU ponderados:** {str(round(du, 1)).replace('.', ',')} · "
-        f"**Venda/DU:** {ctx.fmt_br(vdu, precision=2)}"
+        f"<div style='margin:0.35rem 0 0.75rem 0;font-size:0.92rem;color:#1F2937;'>"
+        f"<b>Período:</b> {d0.strftime('%d/%m/%Y')} → {d1.strftime('%d/%m/%Y')} · "
+        f"{tooltip_label('DU ponderados', tip_du)}: <b>{du_txt}</b> · "
+        f"{tooltip_label('Venda/DU', tip_vdu)}: <b>{vdu_txt}</b>"
+        f"</div>",
+        unsafe_allow_html=True,
     )
 
     year, month = d1.year, d1.month
@@ -284,13 +297,23 @@ def _render_calendario_du(ctx: HubCtx) -> None:
     )
 
 
-def _render_trend(ctx: HubCtx, col: str, titulo: str, kind: str = "line") -> None:
+def _render_trend(ctx: HubCtx, col: str, titulo: str, kind: str = "line", show_omit_toggle: bool = False) -> None:
     st.markdown(f"#### {titulo}")
+    if show_omit_toggle:
+        st.toggle(
+            "Omitir último mês da tendência",
+            key="hub_omit_ultimo_mes",
+            help="Use se o mês mais recente estiver incompleto e distorcer a curva.",
+        )
+        st.caption("Quando ativo, remove o último ponto das tendências de Venda e Margem.")
+
     df_agg = _hist_mensal(ctx)
     if df_agg.empty or len(df_agg) < 1:
         st.info("Sem histórico para tendência.")
         return
     df_agg = df_agg.tail(8).copy()
+    if st.session_state.get("hub_omit_ultimo_mes") and len(df_agg) > 1:
+        df_agg = df_agg.iloc[:-1]
     df_agg["Mês"] = df_agg["Data Fim DT"].dt.strftime("%m/%Y")
     if kind == "bar":
         fig = px.bar(df_agg, x="Mês", y=col, color_discrete_sequence=[ACCENT])
@@ -442,13 +465,13 @@ CATALOG: List[CardDef] = [
         "trend_venda", "Widgets", "Tendência de Venda", "widget",
         "Evolução recente da venda mensal da seleção. Últimos meses cheios agregados por Mês/Ano.",
         None,
-        lambda c: _render_trend(c, "Venda Total", "Tendência — Venda", "line"),
+        lambda c: _render_trend(c, "Venda Total", "Tendência — Venda", "line", show_omit_toggle=True),
     ),
     CardDef(
         "trend_margem", "Widgets", "Tendência de Margem", "widget",
         "Evolução recente da margem bruta mensal. Últimos meses cheios agregados por Mês/Ano.",
         None,
-        lambda c: _render_trend(c, "Margem Bruta Total", "Tendência — Margem", "bar"),
+        lambda c: _render_trend(c, "Margem Bruta Total", "Tendência — Margem", "bar", show_omit_toggle=False),
     ),
     CardDef(
         "ranking_delta_venda", "Widgets", "Ranking Δ Venda", "widget",

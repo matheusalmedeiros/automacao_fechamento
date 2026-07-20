@@ -1,10 +1,6 @@
 """Tema visual SaaS (Stravix-inspired) para o dashboard Farmácia Eficácia."""
 from __future__ import annotations
 
-import json
-import time
-from pathlib import Path
-
 import streamlit as st
 
 BG = "#F8FAFB"
@@ -24,32 +20,6 @@ PLOTLY_COLORS = [ACCENT, "#40916C", "#52B788", "#74C69D", "#95D5B2", "#6B7280", 
 
 
 def inject_styles() -> None:
-    # #region agent log
-    try:
-        _log = Path(__file__).resolve().parents[1] / "debug-b55702.log"
-        with _log.open("a", encoding="utf-8") as f:
-            f.write(
-                json.dumps(
-                    {
-                        "sessionId": "b55702",
-                        "runId": "pre-fix",
-                        "hypothesisId": "D",
-                        "location": "ui/theme.py:inject_styles",
-                        "message": "inject_styles called",
-                        "data": {
-                            "st_version": st.__version__,
-                            "has_primary_white_rule": True,
-                            "forest": FOREST,
-                        },
-                        "timestamp": int(time.time() * 1000),
-                    },
-                    ensure_ascii=False,
-                )
-                + "\n"
-            )
-    except Exception:
-        pass
-    # #endregion
     st.markdown(
         f"""
 <style>
@@ -263,6 +233,52 @@ def inject_styles() -> None:
   .ef-context-meta {{
     color: var(--ef-muted);
     font-size: 0.85rem;
+  }}
+
+  .ef-topbar {{
+    background: linear-gradient(180deg, {MINT_SOFT} 0%, {CARD} 55%);
+    border: 1px solid var(--ef-border);
+    border-radius: 16px;
+    padding: 0.65rem 1rem 0.35rem 1rem;
+    margin: 0 0 1rem 0;
+    box-shadow: 0 1px 0 rgba(26, 51, 46, 0.04);
+  }}
+  .ef-topbar [data-testid="stWidgetLabel"] p {{
+    font-size: 0.78rem !important;
+    color: var(--ef-forest) !important;
+    font-weight: 600 !important;
+  }}
+  .ef-topbar .ef-filter-chip {{
+    margin: 0.15rem 0 0.45rem 0;
+    background: {MINT};
+    border-color: transparent;
+  }}
+
+  .ef-sticky-keys {{
+    background: {CARD};
+    border: 1px solid var(--ef-border);
+    border-radius: 12px;
+    padding: 0.65rem 0.85rem;
+    margin-bottom: 0.75rem;
+  }}
+  .ef-sticky-keys-title {{
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--ef-forest);
+    margin-bottom: 0.35rem;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+  }}
+
+  .ef-help-capsule {{
+    background: {MINT_SOFT};
+    border: 1px solid {MINT};
+    border-radius: 12px;
+    padding: 0.7rem 0.9rem;
+    margin: 0 0 0.85rem 0;
+    color: var(--ef-text);
+    font-size: 0.88rem;
+    line-height: 1.45;
   }}
 
   [data-testid="stSidebar"] details {{
@@ -540,16 +556,135 @@ def inject_styles() -> None:
     )
 
 
+def _fig_is_horizontal(fig) -> bool:
+    try:
+        for tr in fig.data:
+            if getattr(tr, "orientation", None) == "h":
+                return True
+    except Exception:
+        pass
+    return False
+
+
+def _trace_has_text(tr) -> bool:
+    text = getattr(tr, "text", None)
+    if text is None:
+        return False
+    try:
+        if hasattr(text, "__len__") and not isinstance(text, (str, bytes)):
+            return len(text) > 0
+    except Exception:
+        pass
+    return bool(text)
+
+
+def _aplicar_hover_plotly(fig) -> None:
+    """Hover unificado + tooltips limpos (prioriza text/fmt_br; evita SI tipo 1.44M)."""
+    horizontal = _fig_is_horizontal(fig)
+    hovermode = "y unified" if horizontal else "x unified"
+
+    fig.update_layout(
+        hovermode=hovermode,
+        hoverdistance=100,
+        spikedistance=100,
+        hoverlabel=dict(
+            bgcolor=CARD,
+            bordercolor=BORDER,
+            font=dict(
+                color=TEXT,
+                family="Segoe UI, Helvetica Neue, Arial, sans-serif",
+                size=12,
+            ),
+            align="left",
+        ),
+    )
+
+    spike = dict(
+        showspikes=True,
+        spikemode="across",
+        spikesnap="cursor",
+        spikethickness=1,
+        spikecolor="#94A3B8",
+        spikedash="dot",
+    )
+    if horizontal:
+        fig.update_yaxes(**spike)
+        fig.update_xaxes(showspikes=False)
+    else:
+        fig.update_xaxes(**spike)
+        fig.update_yaxes(showspikes=False)
+
+    for tr in fig.data:
+        tr_type = getattr(tr, "type", "") or ""
+        is_h = getattr(tr, "orientation", None) == "h"
+        has_text = _trace_has_text(tr)
+        name = getattr(tr, "name", None) or ""
+
+        if is_h:
+            if has_text:
+                tmpl = (
+                    f"<b>%{{y}}</b><br>{name}: %{{text}}<extra></extra>"
+                    if name
+                    else "<b>%{y}</b><br>%{text}<extra></extra>"
+                )
+            else:
+                tmpl = (
+                    f"<b>%{{y}}</b><br>{name}: %{{x:,.2f}}<extra></extra>"
+                    if name
+                    else "<b>%{y}</b><br>%{x:,.2f}<extra></extra>"
+                )
+        else:
+            if has_text:
+                # No modo x unified o cabeçalho já traz o X; só série + valor formatado.
+                tmpl = f"{name}: %{{text}}<extra></extra>" if name else "%{text}<extra></extra>"
+            else:
+                tmpl = (
+                    f"{name}: %{{y:,.2f}}<extra></extra>"
+                    if name
+                    else "%{y:,.2f}<extra></extra>"
+                )
+
+        try:
+            tr.update(hovertemplate=tmpl)
+        except Exception:
+            pass
+
+        if tr_type in ("scatter", "scattergl"):
+            try:
+                mk = getattr(tr, "marker", None)
+                size = getattr(mk, "size", None) if mk is not None else None
+                if size is None or (isinstance(size, (int, float)) and size < 8):
+                    tr.update(marker=dict(size=8))
+            except Exception:
+                pass
+
+
 def aplicar_tema_plotly(fig) -> None:
+    """Tema Plotly: legenda abaixo, hover unificado e tooltips limpos."""
     if fig is None:
         return
-    fig.update_layout(
+    _layout_kw = dict(
         paper_bgcolor=CARD,
         plot_bgcolor=CARD,
-        font=dict(color=TEXT, family="Segoe UI, Helvetica Neue, Arial, sans-serif"),
-        legend=dict(bgcolor="rgba(255,255,255,0)", orientation="h", yanchor="bottom", y=1.02),
-        margin=dict(t=56, b=40, l=40, r=24),
+        font=dict(color=TEXT, family="Segoe UI, Helvetica Neue, Arial, sans-serif", size=12),
+        legend=dict(
+            bgcolor="rgba(255,255,255,0)",
+            orientation="h",
+            yanchor="top",
+            y=-0.18,
+            x=0,
+            xanchor="left",
+        ),
+        margin=dict(t=56, b=88, l=40, r=24),
         colorway=PLOTLY_COLORS,
     )
-    fig.update_xaxes(gridcolor="#EEF2F5", zerolinecolor=BORDER)
-    fig.update_yaxes(gridcolor="#EEF2F5", zerolinecolor=BORDER)
+    # Só posiciona título se já houver texto — senão Plotly/JS mostra "undefined".
+    _title_obj = getattr(getattr(fig, "layout", None), "title", None)
+    _title_txt = getattr(_title_obj, "text", None) if _title_obj is not None else None
+    if _title_txt:
+        _layout_kw["title"] = dict(text=_title_txt, y=0.98, yanchor="top")
+    fig.update_layout(**_layout_kw)
+    fig.update_xaxes(gridcolor="#E5E7EB", zerolinecolor=BORDER, showgrid=True)
+    fig.update_yaxes(gridcolor="#E5E7EB", zerolinecolor=BORDER, showgrid=True)
+    fig.update_traces(marker_line_width=0, selector=dict(type="scatter"))
+    _aplicar_hover_plotly(fig)

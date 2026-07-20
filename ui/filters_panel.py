@@ -1,14 +1,28 @@
-"""Painel retrátil de filtros/resumo da sidebar + chips de contexto."""
+"""Topbar de filtros globais + resumo lateral (sempre expandido)."""
 from __future__ import annotations
 
 import html
-from typing import Any, Callable, Dict
+from typing import Any, Callable, Dict, List
 
 import pandas as pd
 import streamlit as st
 from dateutil.relativedelta import relativedelta
 
 from ui.components import side_kpi
+
+# Chaves dos widgets (podem ser apagadas se a topbar não renderizar num frame)
+KEY_LOJA = "ef_filtro_loja"
+KEY_PER = "ef_filtro_periodo"
+KEY_ANT = "ef_filtro_periodo_ant"
+KEY_AUD = "ef_modo_auditoria"
+
+# Espelhos persistentes (não ligados a widget — sobrevivem se a topbar falhar um frame)
+PERSIST_LOJA = "ef_persist_loja"
+PERSIST_PER = "ef_persist_periodo"
+PERSIST_ANT = "ef_persist_periodo_ant"
+
+# Ref. em memória para on_change da loja (não serializar DF no session_state).
+_DF_GERAL_REF: pd.DataFrame | None = None
 
 
 def render_filter_chip(
@@ -49,118 +63,248 @@ def render_context_bar(
     )
 
 
+def _norm(val: Any) -> str:
+    return str(val).strip() if val is not None else ""
+
+
+def _periodos_loja(df_geral: pd.DataFrame, loja: str) -> List[str]:
+    loja_n = _norm(loja)
+    if loja_n and loja_n != "Toda a Rede":
+        df_h = df_geral[df_geral["Nome da Loja"].astype(str).str.strip() == loja_n]
+    else:
+        df_h = df_geral
+    periodos = df_h["Data Fim"].drop_duplicates().tolist()
+    seen: List[str] = []
+    for p in periodos[::-1]:
+        s = _norm(p)
+        if s and s not in seen:
+            seen.append(s)
+    return seen
+
+
+def _sugerir_periodo_ant(opcoes: List[str], periodo: str) -> str:
+    if not opcoes:
+        return ""
+    try:
+        dt_base = pd.to_datetime(periodo, format="%d/%m/%Y")
+        str_alvo = (dt_base - relativedelta(months=1)).strftime("%d/%m/%Y")
+        if str_alvo in opcoes:
+            return str_alvo
+        if periodo in opcoes:
+            idx = opcoes.index(periodo)
+            return opcoes[min(idx + 1, len(opcoes) - 1)]
+    except Exception:
+        pass
+    return opcoes[1] if len(opcoes) > 1 else opcoes[0]
+
+
+def _write_mirrors(loja: str, per: str, ant: str) -> None:
+    st.session_state[PERSIST_LOJA] = _norm(loja)
+    st.session_state[PERSIST_PER] = _norm(per)
+    st.session_state[PERSIST_ANT] = _norm(ant)
+
+
+def _hydrate_widget_from_persist(widget_key: str, persist_key: str, fallback: str, opcoes: List[str]) -> None:
+    """Só inicializa a chave do widget se ela não existir (não sobrescreve a cada rerun)."""
+    if widget_key in st.session_state:
+        val = _norm(st.session_state[widget_key])
+        if opcoes and val not in opcoes:
+            # Valor órfão: tenta espelho, senão fallback
+            esp = _norm(st.session_state.get(persist_key, ""))
+            st.session_state[widget_key] = esp if esp in opcoes else fallback
+        return
+
+    esp = _norm(st.session_state.get(persist_key, ""))
+    if esp and (not opcoes or esp in opcoes):
+        st.session_state[widget_key] = esp
+    else:
+        st.session_state[widget_key] = fallback
+
+
+def _on_loja_change() -> None:
+    """Só ao mudar unidade: ajusta períodos se o valor atual sumiu da lista."""
+    global _DF_GERAL_REF
+    df = _DF_GERAL_REF
+    if df is None or getattr(df, "empty", True):
+        return
+    loja = _norm(st.session_state.get(KEY_LOJA, "Toda a Rede"))
+    opcoes = _periodos_loja(df, loja)
+    if not opcoes:
+        _write_mirrors(loja, _norm(st.session_state.get(KEY_PER, "")), _norm(st.session_state.get(KEY_ANT, "")))
+        return
+
+    per = _norm(st.session_state.get(KEY_PER))
+    if per not in opcoes:
+        st.session_state[KEY_PER] = opcoes[0]
+        per = opcoes[0]
+
+    ant = _norm(st.session_state.get(KEY_ANT))
+    if ant not in opcoes:
+        st.session_state[KEY_ANT] = _sugerir_periodo_ant(opcoes, per)
+        ant = _norm(st.session_state[KEY_ANT])
+
+    _write_mirrors(loja, per, ant)
+
+
+def _on_periodo_change() -> None:
+    _write_mirrors(
+        _norm(st.session_state.get(KEY_LOJA, "Toda a Rede")),
+        _norm(st.session_state.get(KEY_PER, "")),
+        _norm(st.session_state.get(KEY_ANT, "")),
+    )
+
+
+def render_topbar_filters(
+    df_geral: pd.DataFrame,
+    pagina_label: str = "",
+) -> Dict[str, Any]:
+    """
+    Barra superior fixa no main: loja | período | comparação | auditoria | chip.
+    Valores espelhados em ef_persist_* para sobreviver a frames sem topbar.
+    """
+    global _DF_GERAL_REF
+    _DF_GERAL_REF = df_geral
+
+    lojas_unicas = sorted(_norm(x) for x in df_geral["Nome da Loja"].unique().tolist())
+    opcoes_loja = ["Toda a Rede"] + lojas_unicas
+    default_loja = "Toda a Rede" if "Toda a Rede" in opcoes_loja else (opcoes_loja[0] if opcoes_loja else "")
+
+    _hydrate_widget_from_persist(KEY_LOJA, PERSIST_LOJA, default_loja, opcoes_loja)
+
+    st.markdown('<div class="ef-topbar">', unsafe_allow_html=True)
+    c_loja, c_per, c_ant, c_aud, c_chip = st.columns([1.6, 1.4, 1.4, 1.1, 1.8])
+
+    with c_loja:
+        loja_selecionada = st.selectbox(
+            "Unidade",
+            opcoes_loja,
+            key=KEY_LOJA,
+            on_change=_on_loja_change,
+        )
+
+    opcoes_periodos = _periodos_loja(df_geral, loja_selecionada)
+    default_per = opcoes_periodos[0] if opcoes_periodos else ""
+    default_ant = _sugerir_periodo_ant(opcoes_periodos, default_per) if opcoes_periodos else ""
+
+    _hydrate_widget_from_persist(KEY_PER, PERSIST_PER, default_per, opcoes_periodos)
+    _hydrate_widget_from_persist(KEY_ANT, PERSIST_ANT, default_ant, opcoes_periodos)
+
+    with c_per:
+        periodo_selecionado = st.selectbox(
+            "Período base",
+            opcoes_periodos,
+            key=KEY_PER,
+            on_change=_on_periodo_change,
+        )
+
+    with c_ant:
+        periodo_anterior = st.selectbox(
+            "Período comparação",
+            opcoes_periodos,
+            key=KEY_ANT,
+            on_change=_on_periodo_change,
+        )
+
+    with c_aud:
+        st.markdown("<div style='height:1.55rem'></div>", unsafe_allow_html=True)
+        modo_auditoria = st.toggle("Modo auditoria", key=KEY_AUD)
+
+    with c_chip:
+        st.markdown("<div style='height:0.35rem'></div>", unsafe_allow_html=True)
+        render_filter_chip(
+            _norm(loja_selecionada),
+            _norm(periodo_selecionado),
+            _norm(periodo_anterior),
+            pagina_label=pagina_label,
+        )
+
+    st.markdown("</div>", unsafe_allow_html=True)
+
+    # Sempre espelha após render (sobrevive se o próximo frame abortar antes da topbar)
+    _write_mirrors(loja_selecionada, periodo_selecionado, periodo_anterior)
+
+    if loja_selecionada != "Toda a Rede":
+        df_historico = df_geral[
+            df_geral["Nome da Loja"].astype(str).str.strip() == _norm(loja_selecionada)
+        ].copy()
+    else:
+        df_historico = df_geral.copy()
+
+    try:
+        dt_base = pd.to_datetime(periodo_selecionado, format="%d/%m/%Y")
+    except Exception:
+        dt_base = pd.to_datetime(periodo_selecionado, dayfirst=True, errors="coerce")
+
+    per_s = _norm(periodo_selecionado)
+    ant_s = _norm(periodo_anterior)
+    df_atual = df_historico[df_historico["Data Fim"].map(_norm) == per_s].copy()
+    df_ant = (
+        df_historico[df_historico["Data Fim"].map(_norm) == ant_s].copy()
+        if ant_s
+        else pd.DataFrame()
+    )
+
+    return {
+        "loja_selecionada": _norm(loja_selecionada),
+        "periodo_selecionado": per_s,
+        "periodo_anterior": ant_s,
+        "dt_base": dt_base,
+        "df_historico": df_historico,
+        "df_atual": df_atual,
+        "df_ant": df_ant,
+        "modo_auditoria": bool(modo_auditoria),
+    }
+
+
+def render_sidebar_resumo(
+    filtros: Dict[str, Any],
+    fmt_br: Callable,
+    enviar_email_fn: Callable,
+) -> None:
+    """Resumo lateral sempre visível (sem expander)."""
+    df_atual = filtros["df_atual"]
+    df_ant = filtros["df_ant"]
+    loja = filtros["loja_selecionada"]
+    periodo = filtros["periodo_selecionado"]
+    periodo_ant = filtros["periodo_anterior"]
+
+    st.markdown('<div class="ef-nav-label">Resumo</div>', unsafe_allow_html=True)
+    st.markdown(
+        f'<div style="font-size:0.8rem;color:#6B7280;margin-bottom:0.45rem;">'
+        f"{html.escape(str(loja))}<br/>{html.escape(str(periodo))}</div>",
+        unsafe_allow_html=True,
+    )
+    if df_atual is None or df_atual.empty:
+        st.caption("Sem dados no período base.")
+        return
+
+    side_kpi("Venda Total", fmt_br(df_atual["Venda Total"].sum(), precision=2))
+    side_kpi("CMV Revenda", fmt_br(df_atual["CMV Revenda"].sum(), precision=2))
+    side_kpi(
+        "CMV Requisição (Líquido)",
+        fmt_br(df_atual["CMV Requisicao Final"].sum(), precision=2),
+    )
+
+    if st.button("Enviar Report Rápido", use_container_width=True, type="primary", key="ef_email_report"):
+        if not periodo_ant:
+            st.error("Período de comparação inválido.")
+        else:
+            with st.spinner("Gerando e-mail..."):
+                sucesso, msg = enviar_email_fn(
+                    df_atual, df_ant, periodo, periodo_ant, loja
+                )
+                if sucesso:
+                    st.success(msg)
+                else:
+                    st.error(msg)
+
+
 def render_sidebar_filters(
     df_geral: pd.DataFrame,
     fmt_br: Callable,
     enviar_email_fn: Callable,
 ) -> Dict[str, Any]:
-    """
-    Renderiza chip + expanders Filtros/Resumo na sidebar.
-    Retorna dict com loja, períodos, dfs e modo_auditoria.
-    """
-    lojas_unicas = sorted(df_geral["Nome da Loja"].unique().tolist())
-
-    # Chip acima dos expanders (valores da sessão / última seleção)
-    chip_loja = st.session_state.get("ef_filtro_loja", "Toda a Rede")
-    chip_per = st.session_state.get("ef_filtro_periodo", "")
-    chip_ant = st.session_state.get("ef_filtro_periodo_ant", "")
-    if chip_per:
-        render_filter_chip(str(chip_loja), str(chip_per), str(chip_ant) if chip_ant else "")
-    else:
-        st.markdown(
-            '<div class="ef-filter-chip"><span class="ef-filter-chip-meta">Abra Filtros para selecionar período</span></div>',
-            unsafe_allow_html=True,
-        )
-
-    with st.expander("Filtros", expanded=False):
-        loja_selecionada = st.selectbox(
-            "Filtrar por Unidade:",
-            ["Toda a Rede"] + lojas_unicas,
-            key="ef_filtro_loja",
-        )
-
-        if loja_selecionada != "Toda a Rede":
-            df_historico = df_geral[df_geral["Nome da Loja"] == loja_selecionada].copy()
-        else:
-            df_historico = df_geral.copy()
-
-        periodos_cronologicos = df_historico["Data Fim"].drop_duplicates().tolist()
-        opcoes_periodos = periodos_cronologicos[::-1]
-
-        periodo_selecionado = st.selectbox(
-            "Período Base (Atual):",
-            opcoes_periodos,
-            key="ef_filtro_periodo",
-        )
-
-        try:
-            dt_base = pd.to_datetime(periodo_selecionado, format="%d/%m/%Y")
-            str_alvo = (dt_base - relativedelta(months=1)).strftime("%d/%m/%Y")
-            idx_sugerido = (
-                opcoes_periodos.index(str_alvo)
-                if str_alvo in opcoes_periodos
-                else (opcoes_periodos.index(periodo_selecionado) + 1 if len(opcoes_periodos) > 1 else 0)
-            )
-        except Exception:
-            dt_base = pd.to_datetime(periodo_selecionado, dayfirst=True, errors="coerce")
-            idx_sugerido = 1 if len(opcoes_periodos) > 1 else 0
-
-        idx_sugerido = min(idx_sugerido, len(opcoes_periodos) - 1)
-
-        if "ef_filtro_periodo_ant" not in st.session_state:
-            st.session_state["ef_filtro_periodo_ant"] = opcoes_periodos[idx_sugerido]
-
-        if st.session_state["ef_filtro_periodo_ant"] not in opcoes_periodos:
-            st.session_state["ef_filtro_periodo_ant"] = opcoes_periodos[idx_sugerido]
-
-        periodo_anterior = st.selectbox(
-            "Período de Comparação:",
-            opcoes_periodos,
-            key="ef_filtro_periodo_ant",
-        )
-
-        modo_auditoria = st.toggle("Modo Auditoria (Tabelas)", key="ef_modo_auditoria")
-
-    df_atual = df_historico[df_historico["Data Fim"] == periodo_selecionado].copy()
-    df_ant = (
-        df_historico[df_historico["Data Fim"] == periodo_anterior].copy()
-        if periodo_anterior
-        else pd.DataFrame()
-    )
-
-    with st.expander("Resumo", expanded=False):
-        st.markdown(
-            f'<div style="font-size:0.8rem;color:#6B7280;margin-bottom:0.45rem;">'
-            f"{html.escape(loja_selecionada)}</div>",
-            unsafe_allow_html=True,
-        )
-        side_kpi("Venda Total", fmt_br(df_atual["Venda Total"].sum(), precision=2))
-        side_kpi("CMV Revenda", fmt_br(df_atual["CMV Revenda"].sum(), precision=2))
-        side_kpi(
-            "CMV Requisição (Líquido)",
-            fmt_br(df_atual["CMV Requisicao Final"].sum(), precision=2),
-        )
-
-        if st.button("Enviar Report Rápido", use_container_width=True, type="primary", key="ef_email_report"):
-            if not periodo_anterior:
-                st.error("Período inválido.")
-            else:
-                with st.spinner("Gerando e-mail..."):
-                    sucesso, msg = enviar_email_fn(
-                        df_atual, df_ant, periodo_selecionado, periodo_anterior, loja_selecionada
-                    )
-                    if sucesso:
-                        st.success(msg)
-                    else:
-                        st.error(msg)
-
-    return {
-        "loja_selecionada": loja_selecionada,
-        "periodo_selecionado": periodo_selecionado,
-        "periodo_anterior": periodo_anterior,
-        "dt_base": dt_base,
-        "df_historico": df_historico,
-        "df_atual": df_atual,
-        "df_ant": df_ant,
-        "modo_auditoria": modo_auditoria,
-    }
+    """Compat: delega para topbar (não usar na sidebar). Preferir render_topbar_filters."""
+    filtros = render_topbar_filters(df_geral)
+    render_sidebar_resumo(filtros, fmt_br, enviar_email_fn)
+    return filtros

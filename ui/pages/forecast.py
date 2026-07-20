@@ -10,6 +10,7 @@ from dateutil.relativedelta import relativedelta
 from scipy.stats import linregress
 
 from ui.components import section_header
+from ui.export_excel import download_excel_button
 from ui.theme import ACCENT, aplicar_tema_plotly
 
 TIP_ROB = (
@@ -276,5 +277,11 @@ def render_forecast(
                 df_dre[["Conta", "Valor Projetado", "Dif % (Trimestre)"]],
                 use_container_width=True,
                 hide_index=True,
+            )
+            download_excel_button(
+                "Baixar DRE projetada (Excel)",
+                {"DRE_Projetada": df_dre[["Conta", "Valor", "Dif % (Trimestre)"]]},
+                file_name=f"forecast_dre_{str(periodo_selecionado).replace('/', '-')}.xlsx",
+                key="forecast_dl_dre",
             )
     st.markdown("</div>", unsafe_allow_html=True)

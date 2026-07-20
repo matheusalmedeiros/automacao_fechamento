@@ -47,6 +47,7 @@ def render_sidebar_nav() -> str:
 
     st.markdown('<div class="ef-nav-label">Menu</div>', unsafe_allow_html=True)
 
+    clicked_key = None
     for key, label, icon in PAGINAS:
         is_active = key == ativo
         clicked = st.button(
@@ -57,6 +58,9 @@ def render_sidebar_nav() -> str:
         )
         if clicked and not is_active:
             st.session_state["ef_nav_page"] = key
-            st.rerun()
+            clicked_key = key
 
+    # Rerun para atualizar o pill ativo no mesmo clique. Filtros sobrevivem via ef_persist_*.
+    if clicked_key is not None:
+        st.rerun()
     return st.session_state["ef_nav_page"]

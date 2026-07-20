@@ -5,7 +5,7 @@ from typing import Callable
 
 import streamlit as st
 
-from ui.components import section_header
+from ui.components import ef_card, section_header
 
 
 def render_fpna(render_aba_fn: Callable) -> None:
@@ -15,6 +15,5 @@ def render_fpna(render_aba_fn: Callable) -> None:
         tip="Painel de fechamento de caixa. Passos A–C medem a receber, saldo teórico e despesas comerciais; Ax Tech/Mkt/3os saem da descrição do lançamento.",
         kicker="Regime de caixa",
     )
-    st.markdown('<div class="ef-card">', unsafe_allow_html=True)
-    render_aba_fn()
-    st.markdown("</div>", unsafe_allow_html=True)
+    with ef_card():
+        render_aba_fn()

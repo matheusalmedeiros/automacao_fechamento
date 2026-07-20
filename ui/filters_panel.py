@@ -37,6 +37,7 @@ def render_filter_chip(
     chip = " · ".join(html.escape(p) for p in parts if p)
     page = f'<span class="ef-filter-chip-page">{html.escape(pagina_label)}</span>' if pagina_label else ""
     st.markdown(
+        f'<div class="ef-topbar-mark"></div>'
         f'<div class="ef-filter-chip">{page}<span class="ef-filter-chip-meta">{chip}</span></div>',
         unsafe_allow_html=True,
     )
@@ -171,7 +172,6 @@ def render_topbar_filters(
 
     _hydrate_widget_from_persist(KEY_LOJA, PERSIST_LOJA, default_loja, opcoes_loja)
 
-    st.markdown('<div class="ef-topbar">', unsafe_allow_html=True)
     c_loja, c_per, c_ant, c_aud, c_chip = st.columns([1.6, 1.4, 1.4, 1.1, 1.8])
 
     with c_loja:
@@ -206,19 +206,15 @@ def render_topbar_filters(
         )
 
     with c_aud:
-        st.markdown("<div style='height:1.55rem'></div>", unsafe_allow_html=True)
         modo_auditoria = st.toggle("Modo auditoria", key=KEY_AUD)
 
     with c_chip:
-        st.markdown("<div style='height:0.35rem'></div>", unsafe_allow_html=True)
         render_filter_chip(
             _norm(loja_selecionada),
             _norm(periodo_selecionado),
             _norm(periodo_anterior),
             pagina_label=pagina_label,
         )
-
-    st.markdown("</div>", unsafe_allow_html=True)
 
     # Sempre espelha após render (sobrevive se o próximo frame abortar antes da topbar)
     _write_mirrors(loja_selecionada, periodo_selecionado, periodo_anterior)

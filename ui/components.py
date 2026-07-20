@@ -2,17 +2,29 @@
 from __future__ import annotations
 
 import html
-from typing import Optional
+from contextlib import contextmanager
+from typing import Iterator, Optional
 
 import streamlit as st
 
 
+@contextmanager
+def ef_card() -> Iterator[None]:
+    """Card visual real (container Streamlit) — evita faixas vazias do markdown open/close."""
+    with st.container(border=True):
+        st.markdown('<div class="ef-card-mark"></div>', unsafe_allow_html=True)
+        yield
+
+
 def card_start() -> None:
-    st.markdown('<div class="ef-card">', unsafe_allow_html=True)
+    """Compat: preferir `with ef_card():`. Abre card via container + marker."""
+    # Não usar sozinho sem card_end em bloco with — ver ef_card().
+    st.markdown('<div class="ef-card-mark"></div>', unsafe_allow_html=True)
 
 
 def card_end() -> None:
-    st.markdown("</div>", unsafe_allow_html=True)
+    """No-op (legado). O chrome vem do container / CSS :has(.ef-card-mark)."""
+    return None
 
 
 def section_header(

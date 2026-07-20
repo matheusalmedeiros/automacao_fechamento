@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import streamlit as st
+import streamlit.components.v1 as components
 
 PAGINAS = [
     ("hub", "Hub Executivo", "▣"),
@@ -14,6 +15,53 @@ PAGINAS = [
 DEFAULT_PAGE = "hub"
 
 PAGINA_TITULOS = {k: label for k, label, _ in PAGINAS}
+
+# Um disparo + 2 reforços curtos (sem interval) — não prende o usuário no topo.
+_SCROLL_TOP_JS = """
+<script>
+(() => {
+  const w = window.parent;
+  const d = w.document;
+  const go = () => {
+    try { w.scrollTo(0, 0); } catch (e) {}
+    for (const sel of [
+      '[data-testid="stAppViewContainer"]',
+      '[data-testid="stMain"]',
+      'section.main',
+      '.main',
+    ]) {
+      const el = d.querySelector(sel);
+      if (el) { try { el.scrollTop = 0; } catch (e) {} }
+    }
+    try {
+      d.documentElement.scrollTop = 0;
+      d.body.scrollTop = 0;
+    } catch (e) {}
+  };
+  go();
+  setTimeout(go, 80);
+  setTimeout(go, 200);
+})();
+</script>
+"""
+
+
+def maybe_scroll_to_top(pagina: str | None = None) -> None:
+    """Sobe ao topo só na troca de aba — leve, sem polling longo."""
+    current = pagina if pagina is not None else st.session_state.get("ef_nav_page")
+    prev = st.session_state.get("ef_nav_prev_page")
+    flagged = bool(st.session_state.pop("ef_scroll_top", False))
+    changed = current is not None and prev is not None and current != prev
+
+    if current is not None:
+        st.session_state["ef_nav_prev_page"] = current
+
+    if not (flagged or changed):
+        return
+
+    nonce = int(st.session_state.get("ef_scroll_nonce", 0)) + 1
+    st.session_state["ef_scroll_nonce"] = nonce
+    components.html(f"{_SCROLL_TOP_JS}<!-- s{nonce} -->", height=0, width=0)
 
 
 def _ensure_nav_state() -> str:
@@ -58,6 +106,7 @@ def render_sidebar_nav() -> str:
         )
         if clicked and not is_active:
             st.session_state["ef_nav_page"] = key
+            st.session_state["ef_scroll_top"] = True
             clicked_key = key
 
     # Rerun para atualizar o pill ativo no mesmo clique. Filtros sobrevivem via ef_persist_*.

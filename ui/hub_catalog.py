@@ -17,8 +17,8 @@ from src.utils import (
     peso_comercial_dia,
 )
 from ui.caixa_metrics import totais_mes
-from ui.components import kpi_card, tooltip_label
-from ui.theme import ACCENT, mapa_cores_status, aplicar_tema_plotly
+from ui.components import ef_card, kpi_card, tooltip_label
+from ui.theme import ACCENT, DANGER, mapa_cores_status, aplicar_tema_plotly
 
 
 @dataclass
@@ -520,6 +520,5 @@ def render_kpi_card(card: CardDef, ctx: HubCtx) -> None:
 def render_widget(card: CardDef, ctx: HubCtx) -> None:
     if not card.render:
         return
-    st.markdown('<div class="ef-card">', unsafe_allow_html=True)
-    card.render(ctx)
-    st.markdown("</div>", unsafe_allow_html=True)
+    with ef_card():
+        card.render(ctx)

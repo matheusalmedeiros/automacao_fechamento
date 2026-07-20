@@ -41,7 +41,7 @@ from ui.theme import (
     mapa_cores_status,
     estilo_linha_stenix,
 )
-from ui.sidebar import PAGINA_TITULOS, render_sidebar_nav
+from ui.sidebar import PAGINA_TITULOS, maybe_scroll_to_top, render_sidebar_nav
 from ui.filters_panel import render_context_bar, render_sidebar_resumo, render_topbar_filters
 from ui.pages.hub import render_hub
 from ui.pages.operacional import render_operacional
@@ -1215,6 +1215,9 @@ with st.sidebar:
     pagina = render_sidebar_nav()
     st.markdown("---")
 
+# Sobe ao topo logo após a troca de aba (antes do conteúdo pesado)
+maybe_scroll_to_top(pagina)
+
 pagina_label = PAGINA_TITULOS.get(pagina, pagina)
 
 if df_geral.empty:
@@ -1276,3 +1279,4 @@ else:
         render_fpna(render_aba_conciliacao_fpna)
     elif pagina == "forecast":
         render_forecast(df_historico, df_atual, periodo_selecionado, dt_base, fmt_br)
+

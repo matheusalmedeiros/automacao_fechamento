@@ -8,7 +8,7 @@ import plotly.express as px
 import streamlit as st
 from dateutil.relativedelta import relativedelta
 
-from ui.components import kpi_card, pill, section_header
+from ui.components import ef_card, kpi_card, pill, section_header
 from ui.export_excel import download_excel_button
 from ui.theme import DANGER, SUCCESS, aplicar_tema_plotly, estilo_linha_stenix
 
@@ -145,22 +145,26 @@ def _painel_sticky_keys(df_atual: pd.DataFrame, fmt_br: Callable) -> None:
     cols = [c for c in COLS_STICKY if c in df_atual.columns]
     if not cols:
         return
-    st.markdown('<div class="ef-sticky-keys">', unsafe_allow_html=True)
-    st.markdown(
-        '<div class="ef-sticky-keys-title">Colunas-chave (sempre visíveis)</div>',
-        unsafe_allow_html=True,
-    )
-    st.caption(
-        "Painel fixo com as métricas principais do período atual. "
-        "A matriz completa abaixo rola com todas as colunas — o Streamlit não congela colunas nativamente."
-    )
-    sticky = df_atual[cols].copy()
-    for c in sticky.columns:
-        if c == "Nome da Loja":
-            continue
-        sticky[c] = sticky.apply(lambda row, col=c: _formatar_celula(col, row[col], fmt_br), axis=1)
-    st.dataframe(sticky, use_container_width=True, hide_index=True, height=min(280, int((len(sticky) + 1.5) * 36)))
-    st.markdown("</div>", unsafe_allow_html=True)
+    with ef_card():
+        st.markdown(
+            '<div class="ef-sticky-keys-title">Colunas-chave (sempre visíveis)</div>',
+            unsafe_allow_html=True,
+        )
+        st.caption(
+            "Painel fixo com as métricas principais do período atual. "
+            "A matriz completa abaixo rola com todas as colunas — o Streamlit não congela colunas nativamente."
+        )
+        sticky = df_atual[cols].copy()
+        for c in sticky.columns:
+            if c == "Nome da Loja":
+                continue
+            sticky[c] = sticky.apply(lambda row, col=c: _formatar_celula(col, row[col], fmt_br), axis=1)
+        st.dataframe(
+            sticky,
+            use_container_width=True,
+            hide_index=True,
+            height=min(280, int((len(sticky) + 1.5) * 36)),
+        )
 
 
 def _filtrar_janela_vdu(df: pd.DataFrame, janela: str) -> pd.DataFrame:
@@ -221,51 +225,50 @@ def _render_fig1(figs: Dict, fmt_br: Callable) -> pd.DataFrame:
 
 
 def _render_tutorial_pop() -> None:
-    st.markdown('<div class="ef-card">', unsafe_allow_html=True)
-    st.markdown("#### Tutorial POP — Formula Certa")
-    st.caption("Procedimento operacional padrão para extrair dados das planilhas do Formula Certa (aba BD).")
+    with ef_card():
+        st.markdown("#### Tutorial POP — Formula Certa")
+        st.caption("Procedimento operacional padrão para extrair dados das planilhas do Formula Certa (aba BD).")
 
-    st.markdown("##### Dias úteis (aba BD)")
-    st.markdown(
-        """
-- **Segunda a sexta:** 1,0 dia útil  
-- **Sábado:** 0,2 dias úteis  
-- **Domingo e feriados:** 0 (zero) dias úteis  
-        """
-    )
+        st.markdown("##### Dias úteis (aba BD)")
+        st.markdown(
+            """
+        - **Segunda a sexta:** 1,0 dia útil  
+        - **Sábado:** 0,2 dias úteis  
+        - **Domingo e feriados:** 0 (zero) dias úteis  
+            """
+        )
 
-    st.markdown("##### Receita (aba BD)")
-    st.markdown(
-        """
-1. **FC → Fechamento → Resumo do Movimento**
-2. **Filtros:**
-   - Emitir por Filial de Origem  
-   - Filial de Origem = Todas  
-   - Período: primeiro dia do mês ao último sábado (dos dois períodos)  
-   - Considerar Vendas = Todas as efetuadas  
-   - Considerar Data Entrada  
-3. Pegar o **total líquido** da linha de varejo e da linha de requisições  
-        """
-    )
+        st.markdown("##### Receita (aba BD)")
+        st.markdown(
+            """
+        1. **FC → Fechamento → Resumo do Movimento**
+        2. **Filtros:**
+        - Emitir por Filial de Origem  
+        - Filial de Origem = Todas  
+        - Período: primeiro dia do mês ao último sábado (dos dois períodos)  
+        - Considerar Vendas = Todas as efetuadas  
+        - Considerar Data Entrada  
+        3. Pegar o **total líquido** da linha de varejo e da linha de requisições  
+            """
+        )
 
-    st.markdown("##### CMV (aba BD)")
-    st.markdown(
-        """
-1. **FC → Fechamento → CMV**
-2. **Filtros:**
-   - Emitir por Filial de Origem (todas as filiais)  
-   - Selecionar por Data de Entrada  
-   - Preço Compra  
-   - Período: acumulado desde o início do mês (segunda a domingo)  
-   - Relatório: sintético geral (lançar os valores na célula)  
-   - Relatório: analítico receitas (detectar erros de valores)  
-3. **Obs.:** exportar para o Excel e criar coluna diferença:  
-   `= preço de compra > preço real`.  
-   Se acusar verdadeiro, subtrair da célula **CMV REQUISIÇÃO** o valor do preço de compra  
-   na filial correspondente ao número do protocolo.  
-        """
-    )
-    st.markdown("</div>", unsafe_allow_html=True)
+        st.markdown("##### CMV (aba BD)")
+        st.markdown(
+            """
+        1. **FC → Fechamento → CMV**
+        2. **Filtros:**
+        - Emitir por Filial de Origem (todas as filiais)  
+        - Selecionar por Data de Entrada  
+        - Preço Compra  
+        - Período: acumulado desde o início do mês (segunda a domingo)  
+        - Relatório: sintético geral (lançar os valores na célula)  
+        - Relatório: analítico receitas (detectar erros de valores)  
+        3. **Obs.:** exportar para o Excel e criar coluna diferença:  
+        `= preço de compra > preço real`.  
+        Se acusar verdadeiro, subtrair da célula **CMV REQUISIÇÃO** o valor do preço de compra  
+        na filial correspondente ao número do protocolo.  
+            """
+        )
 
 
 def render_operacional(
@@ -293,9 +296,8 @@ def render_operacional(
         if not figs or not any(k.startswith("fig") for k in figs):
             st.info("Gráficos indisponíveis: escolha um período de comparação válido na barra superior.")
         else:
-            st.markdown('<div class="ef-card">', unsafe_allow_html=True)
-            df_fig1 = _render_fig1(figs, fmt_br)
-            st.markdown("</div>", unsafe_allow_html=True)
+            with ef_card():
+                df_fig1 = _render_fig1(figs, fmt_br)
 
             plot_keys = [f"fig{i}" for i in range(2, 12) if f"fig{i}" in figs]
             for key in plot_keys:
@@ -316,13 +318,11 @@ def render_operacional(
                     continue
                 c1, c2 = st.columns(2)
                 with c1:
-                    st.markdown('<div class="ef-card">', unsafe_allow_html=True)
-                    st.plotly_chart(figs[a], use_container_width=True)
-                    st.markdown("</div>", unsafe_allow_html=True)
+                    with ef_card():
+                        st.plotly_chart(figs[a], use_container_width=True)
                 with c2:
-                    st.markdown('<div class="ef-card">', unsafe_allow_html=True)
-                    st.plotly_chart(figs[b], use_container_width=True)
-                    st.markdown("</div>", unsafe_allow_html=True)
+                    with ef_card():
+                        st.plotly_chart(figs[b], use_container_width=True)
 
             if df_fig1 is not None and not df_fig1.empty:
                 download_excel_button(
@@ -333,41 +333,39 @@ def render_operacional(
                 )
 
     with tab_matriz:
-        st.markdown('<div class="ef-card">', unsafe_allow_html=True)
-        st.markdown("#### Comparativo (Δ%)")
-        st.caption("Variação agregada do período base vs comparação — destaque antes da matriz completa.")
-        df_cmp = _matriz_comparativo_destaque(df_atual, df_ant, fmt_br, calcular_variacao_fn)
-        if df_cmp.empty:
-            st.info("Sem métricas para comparativo.")
-        else:
-            # Cards rápidos das 3 principais
-            top = df_cmp.head(3)
-            cols = st.columns(len(top))
-            for idx, (_, row) in enumerate(top.iterrows()):
-                with cols[idx]:
-                    d = str(row["Δ%"])
-                    direction = "up" if d.startswith("+") else ("down" if d.startswith("-") else "flat")
-                    kpi_card(str(row["Métrica"]), str(row["Atual"]), delta=d, delta_dir=direction)
-            st.dataframe(_estilo_variacao(df_cmp), use_container_width=True, hide_index=True)
-        st.markdown("</div>", unsafe_allow_html=True)
+        with ef_card():
+            st.markdown("#### Comparativo (Δ%)")
+            st.caption("Variação agregada do período base vs comparação — destaque antes da matriz completa.")
+            df_cmp = _matriz_comparativo_destaque(df_atual, df_ant, fmt_br, calcular_variacao_fn)
+            if df_cmp.empty:
+                st.info("Sem métricas para comparativo.")
+            else:
+                # Cards rápidos das 3 principais
+                top = df_cmp.head(3)
+                cols = st.columns(len(top))
+                for idx, (_, row) in enumerate(top.iterrows()):
+                    with cols[idx]:
+                        d = str(row["Δ%"])
+                        direction = "up" if d.startswith("+") else ("down" if d.startswith("-") else "flat")
+                        kpi_card(str(row["Métrica"]), str(row["Atual"]), delta=d, delta_dir=direction)
+                st.dataframe(_estilo_variacao(df_cmp), use_container_width=True, hide_index=True)
 
         _painel_sticky_keys(df_atual, fmt_br)
 
-        st.markdown('<div class="ef-card">', unsafe_allow_html=True)
-        st.markdown("#### Matriz bi-período completa")
-        st.caption(
-            "Valores do período atual formatados por loja. "
-            "Colunas Δ% mostram a variação percentual frente ao período de comparação."
-        )
-        df_mostrar = _matriz_com_variacao(df_atual, df_ant, fmt_br)
-        styled = _estilo_variacao(df_mostrar)
-        st.dataframe(
-            styled,
-            use_container_width=True,
-            hide_index=True,
-            height=int((len(df_mostrar) + 1.5) * 36),
-        )
-        st.markdown("</div>", unsafe_allow_html=True)
+        with ef_card():
+            st.markdown("#### Matriz bi-período completa")
+            st.caption(
+                "Valores do período atual formatados por loja. "
+                "Colunas Δ% mostram a variação percentual frente ao período de comparação."
+            )
+            df_mostrar = _matriz_com_variacao(df_atual, df_ant, fmt_br)
+            styled = _estilo_variacao(df_mostrar)
+            st.dataframe(
+                styled,
+                use_container_width=True,
+                hide_index=True,
+                height=int((len(df_mostrar) + 1.5) * 36),
+            )
 
         # Excel 3 sheets — brutos (não formatados)
         cols_at = [c for c in df_atual.columns if c != "Data Fim DT"]
@@ -385,42 +383,41 @@ def render_operacional(
         )
 
     with tab_aud:
-        st.markdown('<div class="ef-card">', unsafe_allow_html=True)
-        df_ana = df_atual[df_atual["Deducao CMV ANA"] > 0] if "Deducao CMV ANA" in df_atual.columns else pd.DataFrame()
-        col1, col2 = st.columns(2)
-        with col1:
-            n_err1 = len(df_atual[df_atual["CHECK1"] == "ERRO"]) if "CHECK1" in df_atual.columns else 0
-            n_err2 = len(df_atual[df_atual["CHECK2"] == "ERRO"]) if "CHECK2" in df_atual.columns else 0
-            st.markdown(
-                f"#### Alertas CMV "
-                f"{pill(f'CHECK1: {n_err1}')} {pill(f'CHECK2: {n_err2}')}",
-                unsafe_allow_html=True,
-            )
-            df_e1 = (
-                df_atual[df_atual["CHECK1"] == "ERRO"][["Nome da Loja", "Venda Revenda", "CMV Revenda"]]
-                if n_err1
-                else pd.DataFrame()
-            )
-            df_e2 = (
-                df_atual[df_atual["CHECK2"] == "ERRO"][["Nome da Loja", "Venda Requisição", "CMV Requisição"]]
-                if n_err2
-                else pd.DataFrame()
-            )
-            if n_err1:
-                st.dataframe(df_e1, hide_index=True, use_container_width=True)
-            if n_err2:
-                st.dataframe(df_e2, hide_index=True, use_container_width=True)
-            if n_err1 == 0 and n_err2 == 0:
-                st.success("Nenhum erro estrutural.")
-        with col2:
-            st.markdown("#### Deduções CMV ANA")
-            if not df_ana.empty:
-                st.dataframe(df_ana[["Nome da Loja", "Deducao CMV ANA"]], hide_index=True, use_container_width=True)
-            else:
-                st.success("Nenhuma anomalia aplicada.")
-        if modo_auditoria:
-            st.caption("Modo auditoria ativo na barra superior — priorize a matriz e esta aba para conferência linha a linha.")
-        st.markdown("</div>", unsafe_allow_html=True)
+        with ef_card():
+            df_ana = df_atual[df_atual["Deducao CMV ANA"] > 0] if "Deducao CMV ANA" in df_atual.columns else pd.DataFrame()
+            col1, col2 = st.columns(2)
+            with col1:
+                n_err1 = len(df_atual[df_atual["CHECK1"] == "ERRO"]) if "CHECK1" in df_atual.columns else 0
+                n_err2 = len(df_atual[df_atual["CHECK2"] == "ERRO"]) if "CHECK2" in df_atual.columns else 0
+                st.markdown(
+                    f"#### Alertas CMV "
+                    f"{pill(f'CHECK1: {n_err1}')} {pill(f'CHECK2: {n_err2}')}",
+                    unsafe_allow_html=True,
+                )
+                df_e1 = (
+                    df_atual[df_atual["CHECK1"] == "ERRO"][["Nome da Loja", "Venda Revenda", "CMV Revenda"]]
+                    if n_err1
+                    else pd.DataFrame()
+                )
+                df_e2 = (
+                    df_atual[df_atual["CHECK2"] == "ERRO"][["Nome da Loja", "Venda Requisição", "CMV Requisição"]]
+                    if n_err2
+                    else pd.DataFrame()
+                )
+                if n_err1:
+                    st.dataframe(df_e1, hide_index=True, use_container_width=True)
+                if n_err2:
+                    st.dataframe(df_e2, hide_index=True, use_container_width=True)
+                if n_err1 == 0 and n_err2 == 0:
+                    st.success("Nenhum erro estrutural.")
+            with col2:
+                st.markdown("#### Deduções CMV ANA")
+                if not df_ana.empty:
+                    st.dataframe(df_ana[["Nome da Loja", "Deducao CMV ANA"]], hide_index=True, use_container_width=True)
+                else:
+                    st.success("Nenhuma anomalia aplicada.")
+            if modo_auditoria:
+                st.caption("Modo auditoria ativo na barra superior — priorize a matriz e esta aba para conferência linha a linha.")
 
         sheets_aud = {
             "CHECK1": df_e1 if n_err1 else pd.DataFrame({"mensagem": ["Sem erros CHECK1"]}),

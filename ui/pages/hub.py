@@ -129,14 +129,12 @@ def render_hub(
 
     if pinned_kpis:
         for row in _chunk(pinned_kpis, 4):
-            cols = st.columns(len(row))
+            cols = st.columns(len(row), gap="small")
             for col, kid in zip(cols, row):
                 with col:
                     render_kpi_card(CATALOG_BY_ID[kid], ctx)
     else:
         st.info("Nenhum KPI fixado. Abra **Personalizar Hub** para escolher cards.")
-
-    st.markdown("")
 
     if pinned_widgets:
         # calendário + um chart lado a lado quando ambos presentes no início

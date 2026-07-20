@@ -34,7 +34,13 @@ from src.database import (
     listar_meses_caixa,
 )
 from src.plano_contas import LIMITE_ALTO_RISCO
-from ui.theme import inject_styles
+from ui.theme import (
+    inject_styles,
+    aplicar_tema_plotly,
+    mapa_cores_periodo,
+    mapa_cores_status,
+    estilo_linha_stenix,
+)
 from ui.sidebar import PAGINA_TITULOS, render_sidebar_nav
 from ui.filters_panel import render_context_bar, render_sidebar_resumo, render_topbar_filters
 from ui.pages.hub import render_hub
@@ -817,11 +823,15 @@ def construir_graficos_tela(df_historico, df_atual, df_anterior, periodo_selecio
         text=df_grp_vdu["Venda/DU"].apply(lambda x: fmt_br(x)),
         title=f"1. Venda/DU · Δ {var_vdu}",
     )
-    fig1.update_traces(textposition="top center", line_color="#1f77b4", cliponaxis=False)
+    fig1.update_traces(textposition="top center", cliponaxis=False)
+    estilo_linha_stenix(fig1)
     fig1.update_layout(xaxis_title="", yaxis_title="")
     figs["fig1"] = fig1
     figs["_df_vdu"] = df_grp_vdu
     figs["_var_vdu"] = var_vdu
+
+    cores_periodo = mapa_cores_periodo(periodo_anterior, periodo_selecionado)
+    cores_status = mapa_cores_status()
 
     df_c2 = pd.DataFrame(
         {
@@ -837,6 +847,7 @@ def construir_graficos_tela(df_historico, df_atual, df_anterior, periodo_selecio
     )
     fig2 = px.bar(
         df_c2, x="Métrica", y="Valor", color="Período", barmode="group",
+        color_discrete_map=cores_periodo,
         text=df_c2["Valor"].apply(lambda x: fmt_br(x)), title="2. Vendas e descontos",
     )
     fig2.update_traces(textposition="outside", cliponaxis=False)
@@ -846,6 +857,7 @@ def construir_graficos_tela(df_historico, df_atual, df_anterior, periodo_selecio
     df_c3 = pd.DataFrame({"Período": [periodo_anterior, periodo_selecionado], "%": [p_ant, p_at]})
     fig3 = px.bar(
         df_c3, x="Período", y="%", color="Período",
+        color_discrete_map=cores_periodo,
         text=df_c3["%"].apply(lambda x: fmt_br(x, "", 1) + "%"),
         title=f"3. % Desconto · Δ {var_desc}",
     )
@@ -868,6 +880,7 @@ def construir_graficos_tela(df_historico, df_atual, df_anterior, periodo_selecio
     df_c4["Período"] = df_c4["Período"].map({"% Desc_ANT": periodo_anterior, "% Desc_AT": periodo_selecionado})
     fig4 = px.bar(
         df_c4, x="Nome da Loja", y="%", color="Período", barmode="group",
+        color_discrete_map=cores_periodo,
         text=df_c4["%"].apply(lambda x: fmt_br(x, "", 0) + "%"), title="4. % Desconto por loja",
     )
     fig4.update_traces(textposition="outside", cliponaxis=False)
@@ -879,7 +892,7 @@ def construir_graficos_tela(df_historico, df_atual, df_anterior, periodo_selecio
     df_c5["Status"] = df_c5["Dif_Venda"].apply(lambda x: "Queda" if x < 0 else "Crescimento")
     fig5 = px.bar(
         df_c5, y="Nome da Loja", x="Dif_Venda", orientation="h", color="Status",
-        color_discrete_map={"Queda": "#EF553B", "Crescimento": "#00CC96"},
+        color_discrete_map=cores_status,
         text=df_c5["Dif_Venda"].apply(lambda x: fmt_br(x)), title="5. Ranking Δ vendas",
     )
     fig5.update_traces(textposition="outside", cliponaxis=False)
@@ -890,6 +903,7 @@ def construir_graficos_tela(df_historico, df_atual, df_anterior, periodo_selecio
     df_c6 = pd.DataFrame({"Período": [periodo_anterior, periodo_selecionado], "Margem": [margem_ant, margem_at]})
     fig6 = px.bar(
         df_c6, x="Período", y="Margem", color="Período",
+        color_discrete_map=cores_periodo,
         text=df_c6["Margem"].apply(lambda x: fmt_br(x)),
         title=f"6. Margem total · Δ {var_margem}",
     )
@@ -907,6 +921,7 @@ def construir_graficos_tela(df_historico, df_atual, df_anterior, periodo_selecio
     )
     fig7 = px.bar(
         df_c7, x="Nome da Loja", y="Margem", color="Período", barmode="group",
+        color_discrete_map=cores_periodo,
         text=df_c7["Margem"].apply(lambda x: fmt_br(x)), title="7. Margem por loja",
     )
     fig7.update_traces(textposition="outside", cliponaxis=False)
@@ -923,7 +938,7 @@ def construir_graficos_tela(df_historico, df_atual, df_anterior, periodo_selecio
     df_c8["Status"] = df_c8["Dif_Margem"].apply(lambda x: "Queda" if x < 0 else "Crescimento")
     fig8 = px.bar(
         df_c8, y="Nome da Loja", x="Dif_Margem", orientation="h", color="Status",
-        color_discrete_map={"Queda": "#EF553B", "Crescimento": "#00CC96"},
+        color_discrete_map=cores_status,
         text=df_c8["Dif_Margem"].apply(lambda x: fmt_br(x)), title="8. Ranking Δ margem",
     )
     fig8.update_traces(textposition="outside", cliponaxis=False)
@@ -937,7 +952,8 @@ def construir_graficos_tela(df_historico, df_atual, df_anterior, periodo_selecio
         text=df_c9["Markup"].apply(lambda x: fmt_br(x, "", 2)),
         title=f"9. Markup total · Δ {var_mk}",
     )
-    fig9.update_traces(textposition="top center", line_color="#AB63FA", cliponaxis=False)
+    fig9.update_traces(textposition="top center", cliponaxis=False)
+    estilo_linha_stenix(fig9)
     fig9.update_layout(xaxis_title="", yaxis_title="")
     figs["fig9"] = fig9
 
@@ -951,6 +967,7 @@ def construir_graficos_tela(df_historico, df_atual, df_anterior, periodo_selecio
     )
     fig10 = px.bar(
         df_c10, x="Nome da Loja", y="Markup", color="Período", barmode="group",
+        color_discrete_map=cores_periodo,
         text=df_c10["Markup"].apply(lambda x: fmt_br(x, "", 1)), title="10. Markup por loja",
     )
     fig10.update_traces(textposition="outside", cliponaxis=False)
@@ -962,7 +979,7 @@ def construir_graficos_tela(df_historico, df_atual, df_anterior, periodo_selecio
     df_c11["Status"] = df_c11["Dif_MK"].apply(lambda x: "Queda" if x < 0 else "Crescimento")
     fig11 = px.bar(
         df_c11, y="Nome da Loja", x="Dif_MK", orientation="h", color="Status",
-        color_discrete_map={"Queda": "#EF553B", "Crescimento": "#00CC96"},
+        color_discrete_map=cores_status,
         text=df_c11["Dif_MK"].apply(lambda x: fmt_br(x, "", 2)), title="11. Ranking Δ markup",
     )
     fig11.update_traces(textposition="outside", cliponaxis=False)
@@ -974,73 +991,181 @@ def construir_graficos_tela(df_historico, df_atual, df_anterior, periodo_selecio
 
 
 # --- O MOTOR DE E-MAIL (HTML PURO) ---
-def enviar_email_executivo_html(df_mes, df_anterior, periodo_selecionado, periodo_anterior, loja_selecionada):
+def _fig_para_png(fig, width=1000, height=520) -> bytes:
+    """Exporta figura Plotly para PNG (Kaleido)."""
+    aplicar_tema_plotly(fig)
+    return fig.to_image(format="png", width=width, height=height, scale=2, engine="kaleido")
+
+
+def _montar_graficos_bi_email(df_historico, df_mes, df_anterior, periodo_selecionado, periodo_anterior, loja_selecionada):
+    """
+    Gera PNGs dos figs 1–11 + trecho HTML com cid.
+    Retorna (html_bloco, lista[(cid, png_bytes)], n_ok).
+    """
+    if df_historico is None or getattr(df_historico, "empty", True):
+        return (
+            "<p style='color:#666;'><i>Gráficos BI indisponíveis: histórico ausente.</i></p>",
+            [],
+            0,
+        )
+    if not periodo_anterior or df_anterior is None or getattr(df_anterior, "empty", True):
+        return (
+            "<p style='color:#666;'><i>Gráficos BI exigem um período de comparação válido na barra superior.</i></p>",
+            [],
+            0,
+        )
+
+    figs = construir_graficos_tela(
+        df_historico, df_mes, df_anterior, periodo_selecionado, periodo_anterior, loja_selecionada
+    )
+    if not figs:
+        return (
+            "<p style='color:#666;'><i>Não foi possível montar os gráficos BI para esta seleção.</i></p>",
+            [],
+            0,
+        )
+
+    blocos = ['<h3 style="color: #2c3e50; margin-top: 36px;">Gráficos BI</h3>']
+    imagens = []
+    n_ok = 0
+    for i in range(1, 12):
+        key = f"fig{i}"
+        fig = figs.get(key)
+        if fig is None:
+            blocos.append(f"<p style='color:#666;'><i>Gráfico {i} indisponível.</i></p>")
+            continue
+        cid = f"chart_fig{i}"
+        try:
+            png = _fig_para_png(fig)
+            imagens.append((cid, png))
+            titulo = getattr(getattr(fig.layout, "title", None), "text", None) or f"Gráfico {i}"
+            blocos.append(
+                f"<p style='margin:18px 0 6px 0;font-weight:600;color:#2c3e50;'>{titulo}</p>"
+                f"<img src='cid:{cid}' alt='Gráfico {i}' "
+                f"style='width:100%;max-width:900px;height:auto;margin:0 0 16px 0;border:1px solid #e5e7eb;border-radius:8px;' />"
+            )
+            n_ok += 1
+        except Exception:
+            blocos.append(f"<p style='color:#666;'><i>Gráfico {i} indisponível (falha ao exportar).</i></p>")
+
+    return "\n".join(blocos), imagens, n_ok
+
+
+def enviar_email_executivo_html(
+    df_mes,
+    df_anterior,
+    periodo_selecionado,
+    periodo_anterior,
+    loja_selecionada,
+    df_historico=None,
+):
     remetente = os.getenv("EMAIL_REMETENTE")
     senha = os.getenv("EMAIL_SENHA")
     destino = os.getenv("EMAIL_DESTINO_FIXO")
-    
-    if not remetente or not senha or not destino: return False, "Credenciais ausentes no .env!"
-        
+
+    if not remetente or not senha or not destino:
+        return False, "Credenciais ausentes no .env!"
+
     try:
-        dt_inicial = df_mes['Data inicial'].iloc[0] if not df_mes.empty else "N/A"
-        dt_final = df_mes['Data Fim'].iloc[0] if not df_mes.empty else periodo_selecionado
-        
-        df_erros = df_mes[(df_mes['CHECK1'] == 'ERRO') | (df_mes['CHECK2'] == 'ERRO')]
+        dt_inicial = df_mes["Data inicial"].iloc[0] if not df_mes.empty else "N/A"
+        dt_final = df_mes["Data Fim"].iloc[0] if not df_mes.empty else periodo_selecionado
+
+        df_erros = df_mes[(df_mes["CHECK1"] == "ERRO") | (df_mes["CHECK2"] == "ERRO")]
         if not df_erros.empty:
-            filiais = ", ".join(df_erros['Nome da Loja'].unique())
-            alerta_erros_html = f"<div style='background-color: #ffe6e6; padding: 15px; border-left: 6px solid #ff4d4d; margin-bottom: 20px;'><h3 style='color: #cc0000; margin-top: 0;'>❌ ALERTA CRÍTICO: ERRO DE CMV</h3><p style='color: #cc0000; margin-bottom: 0;'><b>Custo da Mercadoria superou a Venda</b> nas filiais: <b>{filiais}</b>.</p></div>"
+            filiais = ", ".join(df_erros["Nome da Loja"].unique())
+            alerta_erros_html = (
+                "<div style='background-color: #ffe6e6; padding: 15px; border-left: 6px solid #ff4d4d; margin-bottom: 20px;'>"
+                "<h3 style='color: #cc0000; margin-top: 0;'>❌ ALERTA CRÍTICO: ERRO DE CMV</h3>"
+                f"<p style='color: #cc0000; margin-bottom: 0;'><b>Custo da Mercadoria superou a Venda</b> nas filiais: <b>{filiais}</b>.</p>"
+                "</div>"
+            )
         else:
-            alerta_erros_html = "<div style='background-color: #e6ffe6; padding: 10px; border-left: 5px solid #00cc66; margin-bottom: 20px;'><p style='color: #009933; margin: 0;'><b>✅ Auditoria Limpa:</b> Nenhum erro detectado.</p></div>"
+            alerta_erros_html = (
+                "<div style='background-color: #e6ffe6; padding: 10px; border-left: 5px solid #00cc66; margin-bottom: 20px;'>"
+                "<p style='color: #009933; margin: 0;'><b>✅ Auditoria Limpa:</b> Nenhum erro detectado.</p>"
+                "</div>"
+            )
 
         buffer = io.BytesIO()
-        with pd.ExcelWriter(buffer, engine='openpyxl') as writer:
-            df_mes.drop(columns=['Data Fim DT', 'CMV Total', 'Mês/Ano'], errors='ignore').to_excel(writer, index=False, sheet_name='Consolidado')
+        with pd.ExcelWriter(buffer, engine="openpyxl") as writer:
+            df_mes.drop(columns=["Data Fim DT", "CMV Total", "Mês/Ano"], errors="ignore").to_excel(
+                writer, index=False, sheet_name="Consolidado"
+            )
         anexo_excel = buffer.getvalue()
-        
-        df_comp = pd.merge(df_mes, df_anterior, on='Nome da Loja', how='outer', suffixes=('_AT', '_ANT')).fillna(0)
-        if loja_selecionada == "Toda a Rede": df_comp_charts = df_comp[df_comp['Nome da Loja'] != 'Drogaria'].copy()
-        else: df_comp_charts = df_comp.copy()
-        
-        venda = fmt_br(df_mes['Venda Total'].sum(), precision=2)
-        cmv_rev = fmt_br(df_mes['CMV Revenda'].sum(), precision=2)
-        cmv_req = fmt_br(df_mes['CMV Requisicao Final'].sum(), precision=2)
-        margem = fmt_br(df_mes['Margem Bruta Total'].sum(), precision=2)
-        
-        vdu_ant = df_comp['Venda Total_ANT'].sum() / df_anterior['Qtde Dias Uteis'].max() if not df_anterior.empty and df_anterior['Qtde Dias Uteis'].max() > 0 else 0
-        vdu_at = df_comp['Venda Total_AT'].sum() / df_mes['Qtde Dias Uteis'].max() if df_mes['Qtde Dias Uteis'].max() > 0 else 0
+
+        df_comp = pd.merge(df_mes, df_anterior, on="Nome da Loja", how="outer", suffixes=("_AT", "_ANT")).fillna(0)
+        if loja_selecionada == "Toda a Rede":
+            df_comp_charts = df_comp[df_comp["Nome da Loja"] != "Drogaria"].copy()
+        else:
+            df_comp_charts = df_comp.copy()
+
+        venda = fmt_br(df_mes["Venda Total"].sum(), precision=2)
+        cmv_rev = fmt_br(df_mes["CMV Revenda"].sum(), precision=2)
+        cmv_req = fmt_br(df_mes["CMV Requisicao Final"].sum(), precision=2)
+        margem = fmt_br(df_mes["Margem Bruta Total"].sum(), precision=2)
+
+        vdu_ant = (
+            df_comp["Venda Total_ANT"].sum() / df_anterior["Qtde Dias Uteis"].max()
+            if not df_anterior.empty and df_anterior["Qtde Dias Uteis"].max() > 0
+            else 0
+        )
+        vdu_at = (
+            df_comp["Venda Total_AT"].sum() / df_mes["Qtde Dias Uteis"].max()
+            if df_mes["Qtde Dias Uteis"].max() > 0
+            else 0
+        )
         var_vdu = calcular_variacao(vdu_at, vdu_ant)
-        
-        margem_ant, margem_at = df_comp['Margem Bruta Total_ANT'].sum(), df_comp['Margem Bruta Total_AT'].sum()
+
+        margem_ant, margem_at = df_comp["Margem Bruta Total_ANT"].sum(), df_comp["Margem Bruta Total_AT"].sum()
         var_margem = calcular_variacao(margem_at, margem_ant)
-        
+
         tabelas_html = ""
         if loja_selecionada == "Toda a Rede" or len(df_comp_charts) > 1:
-            df_comp_charts['Dif_Venda'] = df_comp_charts['Venda Total_AT'] - df_comp_charts['Venda Total_ANT']
-            df_comp_charts['Dif_Margem'] = df_comp_charts['Margem Bruta Total_AT'] - df_comp_charts['Margem Bruta Total_ANT']
-            
+            df_comp_charts["Dif_Venda"] = df_comp_charts["Venda Total_AT"] - df_comp_charts["Venda Total_ANT"]
+            df_comp_charts["Dif_Margem"] = (
+                df_comp_charts["Margem Bruta Total_AT"] - df_comp_charts["Margem Bruta Total_ANT"]
+            )
+
             def gerar_tabela(df, col, titulo):
-                html = f"<h4 style='color: #2c3e50; border-bottom: 1px solid #ccc; padding-bottom: 5px; margin-top: 30px;'>{titulo}</h4><table style='width: 100%; border-collapse: collapse; margin-bottom: 20px;'>"
-                for _, row in df[['Nome da Loja', col]].sort_values(col, ascending=False).iterrows():
+                html = (
+                    f"<h4 style='color: #2c3e50; border-bottom: 1px solid #ccc; padding-bottom: 5px; margin-top: 30px;'>"
+                    f"{titulo}</h4>"
+                    "<table style='width: 100%; border-collapse: collapse; margin-bottom: 20px;'>"
+                )
+                for _, row in df[["Nome da Loja", col]].sort_values(col, ascending=False).iterrows():
                     val = row[col]
                     cor = "#009933" if val >= 0 else "#cc0000"
-                    html += f"<tr><td style='padding: 8px; border-bottom: 1px solid #eee;'>{row['Nome da Loja']}</td><td style='padding: 8px; text-align: right; color: {cor}; font-weight: bold;'>{'+' if val>=0 else ''}{fmt_br(val)}</td></tr>"
+                    html += (
+                        f"<tr><td style='padding: 8px; border-bottom: 1px solid #eee;'>{row['Nome da Loja']}</td>"
+                        f"<td style='padding: 8px; text-align: right; color: {cor}; font-weight: bold;'>"
+                        f"{'+' if val >= 0 else ''}{fmt_br(val)}</td></tr>"
+                    )
                 return html + "</table>"
 
-            tabelas_html += gerar_tabela(df_comp_charts, 'Dif_Venda', "📊 Ranking: Diferença de Vendas")
-            tabelas_html += gerar_tabela(df_comp_charts, 'Dif_Margem', "💰 Ranking: Diferença de Margem")
-        
+            tabelas_html += gerar_tabela(df_comp_charts, "Dif_Venda", "📊 Ranking: Diferença de Vendas")
+            tabelas_html += gerar_tabela(df_comp_charts, "Dif_Margem", "💰 Ranking: Diferença de Margem")
+
+        graficos_html, imagens_png, n_charts = _montar_graficos_bi_email(
+            df_historico,
+            df_mes,
+            df_anterior,
+            periodo_selecionado,
+            periodo_anterior,
+            loja_selecionada,
+        )
+
         msg = EmailMessage()
-        msg['Subject'] = f'📊 Fechamento Executivo [{loja_selecionada}] - {dt_inicial} a {dt_final}'
-        msg['From'] = remetente
-        msg['To'] = destino
-        
+        msg["Subject"] = f"📊 Fechamento Executivo [{loja_selecionada}] - {dt_inicial} a {dt_final}"
+        msg["From"] = remetente
+        msg["To"] = destino
+
         corpo_html = f"""
         <html>
-            <body style="font-family: Arial, sans-serif; color: #333; max-width: 800px; margin: auto; line-height: 1.6;">
+            <body style="font-family: Arial, sans-serif; color: #333; max-width: 900px; margin: auto; line-height: 1.6;">
                 <h2 style="color: #2c3e50;">Resumo Operacional: {loja_selecionada}</h2>
                 <p>Análise validada desde <b>{dt_inicial}</b> até <b>{dt_final}</b>.</p>
                 {alerta_erros_html}
-                <div style="background-color: #f8f9fa; padding: 20px; border-radius: 8px; border-left: 6px solid #1f77b4; margin-bottom: 30px;">
+                <div style="background-color: #f8f9fa; padding: 20px; border-radius: 8px; border-left: 6px solid #2D6A4F; margin-bottom: 30px;">
                     <h3 style="margin-top: 0; color: #2c3e50;">Resultados da Seleção</h3>
                     <p><b>Venda Total:</b> <span style="float: right;">{venda}</span></p>
                     <p><b>CMV Revenda:</b> <span style="float: right;">{cmv_rev}</span></p>
@@ -1052,20 +1177,32 @@ def enviar_email_executivo_html(df_mes, df_anterior, periodo_selecionado, period
                 <p><b>Venda/Dia Útil:</b> <span style="color: {'#009933' if '+' in var_vdu else '#cc0000'}; font-weight: bold;">{var_vdu}</span> vs Período Anterior.</p>
                 <p><b>Margem Global:</b> <span style="color: {'#009933' if '+' in var_margem else '#cc0000'}; font-weight: bold;">{var_margem}</span> vs Período Anterior.</p>
                 {tabelas_html}
+                {graficos_html}
                 <div style="background-color: #eef2f5; padding: 15px; border-radius: 8px; text-align: center; margin-top: 40px;">
                     <p style="margin: 0; font-size: 14px; color: #555;"><b>Acesse o painel web para ver o Novo Módulo DRE (Forecast de Run-Rate).</b></p>
                 </div>
             </body>
         </html>
         """
-        msg.add_alternative(corpo_html, subtype='html')
-        msg.add_attachment(anexo_excel, maintype='application', subtype='vnd.openxmlformats-officedocument.spreadsheetml.sheet', filename=f'Fechamento_{dt_final.replace("/", "-")}.xlsx')
-        
-        with smtplib.SMTP_SSL('smtp.gmail.com', 465) as smtp:
+        msg.add_alternative(corpo_html, subtype="html")
+        html_part = msg.get_payload()[-1]
+        for cid, png in imagens_png:
+            html_part.add_related(png, maintype="image", subtype="png", cid=cid)
+
+        msg.add_attachment(
+            anexo_excel,
+            maintype="application",
+            subtype="vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            filename=f'Fechamento_{str(dt_final).replace("/", "-")}.xlsx',
+        )
+
+        with smtplib.SMTP_SSL("smtp.gmail.com", 465) as smtp:
             smtp.login(remetente, senha)
             smtp.send_message(msg)
-            
-        return True, "Report Enviado sem imagens pesadas, 10x mais rápido!"
+
+        if n_charts:
+            return True, f"Report enviado (Excel + HTML + {n_charts} gráficos BI)!"
+        return True, "Report enviado (Excel + HTML). Gráficos BI não incluídos nesta seleção."
     except Exception as e:
         return False, f"Falha no e-mail: {str(e)}"
 

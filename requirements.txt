@@ -11,6 +11,7 @@ xlrd>=2.0.1           # Leitura de arquivos .xls legados (Conta Azul)
 # 2. Interface Web e Business Intelligence
 streamlit>=1.30.0
 plotly>=5.18.0
+kaleido>=0.2.1        # Export estático de gráficos Plotly (Report Rápido)
 
 # 3. Matemática Estatística e Calendário Comercial
 scipy>=1.11.0

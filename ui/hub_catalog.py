@@ -18,7 +18,7 @@ from src.utils import (
 )
 from ui.caixa_metrics import totais_mes
 from ui.components import kpi_card, tooltip_label
-from ui.theme import ACCENT, DANGER, aplicar_tema_plotly
+from ui.theme import ACCENT, mapa_cores_status, aplicar_tema_plotly
 
 
 @dataclass
@@ -337,7 +337,7 @@ def _render_ranking(ctx: HubCtx, col: str, titulo: str) -> None:
         x="Delta",
         orientation="h",
         color="Status",
-        color_discrete_map={"Queda": DANGER, "Crescimento": ACCENT},
+        color_discrete_map=mapa_cores_status(),
         text=m["Delta"].apply(lambda x: ctx.fmt_br(x, precision=0)),
     )
     fig.update_traces(textposition="outside", cliponaxis=False)

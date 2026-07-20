@@ -10,7 +10,7 @@ from dateutil.relativedelta import relativedelta
 
 from ui.components import kpi_card, pill, section_header
 from ui.export_excel import download_excel_button
-from ui.theme import ACCENT, DANGER, SUCCESS, aplicar_tema_plotly
+from ui.theme import DANGER, SUCCESS, aplicar_tema_plotly, estilo_linha_stenix
 
 METRICAS_VAR = [
     ("Venda Total", True),
@@ -212,7 +212,8 @@ def _render_fig1(figs: Dict, fmt_br: Callable) -> pd.DataFrame:
         text=df_plot["Venda/DU"].apply(lambda x: fmt_br(x) if pd.notna(x) else ""),
         title=f"1. Venda/DU · {janela} · Δ {var_vdu}",
     )
-    fig1.update_traces(textposition="top center", line_color=ACCENT, cliponaxis=False)
+    fig1.update_traces(textposition="top center", cliponaxis=False)
+    estilo_linha_stenix(fig1)
     fig1.update_layout(xaxis_title="", yaxis_title="")
     aplicar_tema_plotly(fig1)
     st.plotly_chart(fig1, use_container_width=True)

@@ -16,7 +16,48 @@ BORDER = "#E5E7EB"
 DANGER = "#B91C1C"
 SUCCESS = "#15803D"
 
-PLOTLY_COLORS = [ACCENT, "#40916C", "#52B788", "#74C69D", "#95D5B2", "#6B7280", "#94A3B8"]
+PLOTLY_COLORS = [
+    FOREST,       # #1A332E — série principal
+    ACCENT,       # #2D6A4F
+    "#40916C",    # jade
+    "#52B788",    # mint vibrante
+    "#74C69D",    # mint suave
+    "#95D5B2",    # mint claro
+    "#B7E4C7",    # sage
+]
+# Comparação de períodos (Stenix: mint claro vs forest)
+PERIOD_PREV = "#74C69D"
+PERIOD_CURR = FOREST
+# Rankings Δ (semântico, alinhado à paleta)
+STATUS_DOWN = DANGER
+STATUS_UP = "#52B788"
+# Linhas / área
+CHART_LINE = ACCENT
+CHART_FILL = "rgba(82, 183, 136, 0.20)"  # mint @ 20%
+
+
+def mapa_cores_periodo(periodo_anterior, periodo_selecionado) -> dict:
+    """Hex explícitos para comparação de períodos (UI + export Kaleido)."""
+    return {periodo_anterior: PERIOD_PREV, periodo_selecionado: PERIOD_CURR}
+
+
+def mapa_cores_status() -> dict:
+    """Queda / Crescimento nos rankings horizontais."""
+    return {"Queda": STATUS_DOWN, "Crescimento": STATUS_UP}
+
+
+def estilo_linha_stenix(fig, color: str | None = None) -> None:
+    """Linha + área suave no estilo Stenix (referência de dashboard)."""
+    if fig is None:
+        return
+    c = color or CHART_LINE
+    fig.update_traces(
+        line=dict(color=c, width=2.5),
+        marker=dict(size=8, color=c, line=dict(width=0)),
+        fill="tozeroy",
+        fillcolor=CHART_FILL,
+        selector=dict(type="scatter"),
+    )
 
 
 def inject_styles() -> None:
@@ -660,7 +701,7 @@ def _aplicar_hover_plotly(fig) -> None:
 
 
 def aplicar_tema_plotly(fig) -> None:
-    """Tema Plotly: legenda abaixo, hover unificado e tooltips limpos."""
+    """Tema Plotly Stenix: verdes monocrômicos, barras arredondadas, hover limpo."""
     if fig is None:
         return
     _layout_kw = dict(
@@ -684,7 +725,12 @@ def aplicar_tema_plotly(fig) -> None:
     if _title_txt:
         _layout_kw["title"] = dict(text=_title_txt, y=0.98, yanchor="top")
     fig.update_layout(**_layout_kw)
-    fig.update_xaxes(gridcolor="#E5E7EB", zerolinecolor=BORDER, showgrid=True)
-    fig.update_yaxes(gridcolor="#E5E7EB", zerolinecolor=BORDER, showgrid=True)
+    # Grid leve só no Y (visual Stenix)
+    fig.update_xaxes(gridcolor=MINT_SOFT, zerolinecolor=BORDER, showgrid=False)
+    fig.update_yaxes(gridcolor=MINT_SOFT, zerolinecolor=BORDER, showgrid=True)
     fig.update_traces(marker_line_width=0, selector=dict(type="scatter"))
+    try:
+        fig.update_traces(marker_cornerradius=8, selector=dict(type="bar"))
+    except Exception:
+        pass
     _aplicar_hover_plotly(fig)

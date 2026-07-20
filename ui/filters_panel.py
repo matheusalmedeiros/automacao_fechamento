@@ -291,7 +291,12 @@ def render_sidebar_resumo(
         else:
             with st.spinner("Gerando e-mail..."):
                 sucesso, msg = enviar_email_fn(
-                    df_atual, df_ant, periodo, periodo_ant, loja
+                    df_atual,
+                    df_ant,
+                    periodo,
+                    periodo_ant,
+                    loja,
+                    df_historico=filtros.get("df_historico"),
                 )
                 if sucesso:
                     st.success(msg)

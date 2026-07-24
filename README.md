@@ -112,6 +112,19 @@ streamlit run dashboard.py
 python monitor.py
 ```
 
+## Deploy / servidor (diretoria)
+
+Para hospedar com URL pública (HTTPS + auth), o time de infra deve seguir:
+
+**[DEPLOY.md](DEPLOY.md)** — checklist completo (Python, Streamlit, proxy, pastas, `.env`).
+
+Resumo:
+
+- Não é Power BI: é **Streamlit** + **SQLite**
+- Dashboard: `streamlit run dashboard.py` (atrás de proxy HTTPS)
+- ETL: `python main.py --no-dashboard`
+- Dependências: `requirements.txt`
+
 ## Destaques técnicos
 
 - Schema SQLite versionado (`_schema_version`) + migrations idempotentes

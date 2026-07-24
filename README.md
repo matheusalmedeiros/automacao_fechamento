@@ -120,7 +120,7 @@ Para hospedar com URL pública (HTTPS + auth), o time de infra deve seguir:
 
 Resumo:
 
-- Não é Power BI: é **Streamlit** + **SQLite**
+- **Streamlit** + **SQLite**
 - Dashboard: `streamlit run dashboard.py` (atrás de proxy HTTPS)
 - ETL: `python main.py --no-dashboard`
 - Dependências: `requirements.txt`

@@ -4,11 +4,9 @@ Pipeline ETL local + dashboard executivo (Streamlit) para fechamento financeiro:
 regime de **competência** (FCERTA), **caixa** (Conta Azul) e **conciliação FP&A**
 com auditorias, risco e recorrências.
 
-[![CI](https://github.com/SEU_USUARIO/SEU_REPO/actions/workflows/ci.yml/badge.svg)](https://github.com/SEU_USUARIO/SEU_REPO/actions/workflows/ci.yml)
+[![CI](https://github.com/matheusalmedeiros/automacao_fechamento/actions/workflows/ci.yml/badge.svg)](https://github.com/matheusalmedeiros/automacao_fechamento/actions/workflows/ci.yml)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
-
-> Substitua `SEU_USUARIO/SEU_REPO` no badge pelo caminho real do repositório no GitHub.
 
 ## Problema
 

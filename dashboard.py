@@ -11,7 +11,7 @@ from dotenv import load_dotenv
 import smtplib
 from email.message import EmailMessage
 
-from src.config import ORDEM_MACRO_CATEGORIAS, PATHS
+from src.config import APP_BRAND_NAME, ORDEM_MACRO_CATEGORIAS, PATHS
 from src.extrator import (
     extrair_lote_extratos_caixa_fpna,
     filtrar_lote_por_mes,
@@ -53,7 +53,7 @@ from ui.components import tooltip_label
 # Carrega as senhas do arquivo .env
 load_dotenv()
 
-st.set_page_config(page_title="Fechamento Eficácia", layout="wide", page_icon="💊")
+st.set_page_config(page_title=APP_BRAND_NAME, layout="wide", page_icon="💊")
 inject_styles()
 DB_PATH = Path(__file__).resolve().parent / "data" / "processed" / "base_fechamentos.db"
 

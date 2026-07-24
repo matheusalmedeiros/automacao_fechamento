@@ -1,1 +1,1 @@
-"""Camada de UI SaaS do dashboard Farmácia Eficácia."""
+"""Camada de UI SaaS do dashboard de fechamento financeiro."""

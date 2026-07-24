@@ -27,7 +27,7 @@ logger = configurar_logger("main")
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Pipeline ETL de Fechamento Financeiro - Farmácia Eficácia"
+        description="Pipeline ETL de Fechamento Financeiro"
     )
     parser.add_argument(
         "--no-dashboard",

@@ -1,7 +1,14 @@
 """
 Plano de Contas Analítico — Conciliação de Regime de Caixa (FP&A).
 Fonte única do de-para Código → Conta Analítica e constantes das regras de auditoria.
+
+Listas Ax / sementes de recorrência vêm de config/business_rules.local.json
+(se existir) ou de config/business_rules.example.json (público / CI).
 """
+from __future__ import annotations
+
+import json
+from pathlib import Path
 from typing import Dict, List
 
 PLANO_CONTAS_ANALITICO: Dict[str, str] = {
@@ -91,163 +98,37 @@ TOLERANCIA_ZERAMENTO: float = 0.01
 JANELA_RECORRENCIA_MESES: int = 3
 MIN_APARICOES_RECORRENCIA: int = 2
 
-SEMENTE_FORNECEDORES_RECORRENTES: List[str] = [
-    "Tangerino", "Conta Azul", "Microsoft", "Onedrive", "RH Pro", "Solides",
-    "CBA", "Acronis", "KingHost", "Informec", "Tapo", "Amazon", "Apple",
-    "Canva", "Diamix", "Edrone", "eNext", "Google", "Increazy", "Intelipost",
-    "MGT", "Octadesk", "RD Station", "Reclame Aqui", "Semrush", "Yotpo",
-    "Zendesk", "Fagron", "Registro.br", "Linx", "Taboola", "Cloudflare", "AWS",
-]
-PREFIXOS_RECORRENTES: List[str] = ["PJ ", "PROVISÃO", "PROVISAO"]
+_CONFIG_DIR = Path(__file__).resolve().parent.parent / "config"
+_LOCAL_RULES = _CONFIG_DIR / "business_rules.local.json"
+_EXAMPLE_RULES = _CONFIG_DIR / "business_rules.example.json"
 
-# --- Classificação Ax (auto a partir do extrato Conta Azul) ---
-# Prioridade de match: TECH → MKT → 3OS
-CHAVES_AX_TECH: List[str] = [
-    "Tangerino",
-    "Conta Azul",
-    "Microsoft Onedrive",
-    "Microsoft",
-    "Onedrive",
-    "RH Pro Solides",
-    "RH Pro",
-    "Solides",
-    "CBA Acronis",
-    "Acronis",
-    "CBA",
-    "KingHost",
-    "Informec",
-    "Tapo Link",
-    "Tapo",
-]
 
-CHAVES_AX_MKT: List[str] = [
-    "Amazon",
-    "Apple",
-    "Canva",
-    "Diamix",
-    "Edrone",
-    "eNext",
-    "Google",
-    "Increazy",
-    "Intelipost",
-    "MGT",
-    "Micheli Sichieri",
-    "Octadesk",
-    "Organisys Bling",
-    "Organisys",
-    "Bling",
-    "RD Station",
-    "Reclame Aqui",
-    "SAMUEL MARTINS DELFIM",
-    "Semrush",
-    "Yotpo",
-    "Zendesk Chat",
-    "Zendesk Suporte",
-    "Zendesk",
-    "CODECODE",
-    "PROVISÃO de Pagamento Facebook",
-    "PROVISAO de Pagamento Facebook",
-    "PJ Savio Melo",
-    "PJ Ryan Carlos",
-    "Prestação de Serviços - André",
-    "Prestacao de Servicos - Andre",
-    "Prestação de Serviços - Renato",
-    "Prestacao de Servicos - Renato",
-    "Fagron Tech",
-    "Fagron",
-    "Registro.br",
-]
+def _carregar_regras_negocio() -> dict:
+    """Preferência: local (uso diário) → example (GitHub / CI)."""
+    caminho = _LOCAL_RULES if _LOCAL_RULES.exists() else _EXAMPLE_RULES
+    if not caminho.exists():
+        return {
+            "semente_fornecedores_recorrentes": [],
+            "prefixos_recorrentes": ["PJ ", "PROVISÃO", "PROVISAO"],
+            "chaves_ax_tech": [],
+            "chaves_ax_mkt": [],
+            "chaves_ax_3os": [],
+        }
+    with caminho.open(encoding="utf-8") as f:
+        return json.load(f)
 
-CHAVES_AX_3OS: List[str] = [
-    "PJ Fabio Barcelos",
-    "PJ Wallace Engracio",
-    "Linx",
-    "PROVISÃO de Pagamento Facebook - junho",
-    "Nação Digital",
-    "Nacao Digital",
-    "Gocache",
-    "Taboola",
-    "PROVISÃO Pagamento de Dividendos",
-    "PROVISAO Pagamento de Dividendos",
-    "PJ Jessica Soares",
-    "Social Media - Marina Mel",
-    "All win Core",
-    "VIDA FITNESS",
-    "Micheli Influenciadora",
-    "Flyfar",
-    "Agencia Mit",
-    "Kommo",
-    "PROVISÃO de Pagamento Google",
-    "PROVISAO de Pagamento Google",
-    "Blue",
-    "Secret Senses",
-    "Syncwith",
-    "Facebook",
-    "100 Candi",
-    "100candi",
-    "Mulher em forma",
-    "Pandavideo",
-    "PJ Lucas Cota",
-    "PJ Matheus Medeiros",
-    "PJ Jefferson Mattos",
-    "Active Campaign",
-    "PJ Thiago Rocha",
-    "PJ Luiza Moura",
-    "PJ Flavia Emanuele",
-    "Sagicapri",
-    "Pónto a Ponto",
-    "Ponto a Ponto",
-    "DevzApp",
-    "Pedbot",
-    "Cloudflare",
-    "Botconversas",
-    "Stape",
-    "linhadebeleza",
-    "Knowhost",
-    "Eficácia.far.br",
-    "Eficacia.far.br",
-    "Sqare",
-    "SquareSpace",
-    "Amasty",
-    "Twilio",
-    "TWILO",
-    "PJ Elisangela",
-    "Alysson Hugo",
-    "Pedido Pago",
-    "Fagron Tec",
-    "Mobi Pharma",
-    "Caixa Biel",
-    "Rayssa Alves",
-    "Make",
-    "Polly Takao",
-    "Cartão Visa",
-    "Cartao Visa",
-    "Sanfer Golden Circle",
-    "DOMDIGITA",
-    "EDUZZ",
-    "Claude AI",
-    "DeeVid",
-    "flexirenew",
-    "sleepyshot",
-    "farmaciaeficacia",
-    "Renato Pereira",
-    "Bras Climatização",
-    "Bras Climatizacao",
-    "Oxigás",
-    "Oxigas",
-    "Ddtiza",
-    "Núcleo de Segurança",
-    "Nucleo de Seguranca",
-    "CDL",
-    "Anfarmag",
-    "Concil conciliadora",
-    "Concil",
-    "Domine recarga",
-    "Domine Informatica",
-    "Cesmor",
-    "Contrei",
-    "Vital",
-]
+
+_regras = _carregar_regras_negocio()
+
+SEMENTE_FORNECEDORES_RECORRENTES: List[str] = list(
+    _regras.get("semente_fornecedores_recorrentes") or []
+)
+PREFIXOS_RECORRENTES: List[str] = list(
+    _regras.get("prefixos_recorrentes") or ["PJ ", "PROVISÃO", "PROVISAO"]
+)
+CHAVES_AX_TECH: List[str] = list(_regras.get("chaves_ax_tech") or [])
+CHAVES_AX_MKT: List[str] = list(_regras.get("chaves_ax_mkt") or [])
+CHAVES_AX_3OS: List[str] = list(_regras.get("chaves_ax_3os") or [])
 
 MARCADORES_TRANSFERENCIA: List[str] = [
     "Transferência",
@@ -265,7 +146,6 @@ def classificar_grupo_ax(descricao: str) -> str | None:
     rotulo = rotulo_canonico_ax(descricao)
     if rotulo is None:
         return None
-    # Reclassifica pelo grupo da chave canônica
     texto = rotulo.lower()
     for chave in CHAVES_AX_TECH:
         if chave.lower() == texto:
@@ -281,7 +161,7 @@ def classificar_grupo_ax(descricao: str) -> str | None:
 
 def rotulo_canonico_ax(descricao: str) -> str | None:
     """
-    Retorna a chave CHAVES_AX_* que deu match (ex.: 'Conta Azul', 'Tangerino').
+    Retorna a chave CHAVES_AX_* que deu match.
     Prioridade TECH → MKT → 3OS (primeira chave que contains).
     """
     if descricao is None or (isinstance(descricao, float) and str(descricao) == "nan"):

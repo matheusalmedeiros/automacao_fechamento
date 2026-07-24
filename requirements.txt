@@ -1,29 +1,16 @@
-# ==========================================
-# PACOTE DE DEPENDÊNCIAS - FARMÁCIA EFICÁCIA
-# Arquitetura de Fechamento e BI Executivo
-# ==========================================
-
-# 1. Motor de Dados e Manipulação
-pandas>=2.0.0
-openpyxl>=3.1.2
-xlrd>=2.0.1           # Leitura de arquivos .xls legados (Conta Azul)
-
-# 2. Interface Web e Business Intelligence
-streamlit>=1.30.0
-plotly>=5.18.0
-kaleido>=0.2.1        # Export estático de gráficos Plotly (Report Rápido)
-
-# 3. Matemática Estatística e Calendário Comercial
-scipy>=1.11.0
-holidays>=0.40
+# Runtime — pipeline ETL + dashboard Streamlit
+pandas>=2.0,<3
+numpy>=1.24
+openpyxl>=3.1
+xlrd>=2.0
+streamlit>=1.32
+plotly>=5.18
+python-dotenv>=1.0
 python-dateutil>=2.8
+holidays>=0.40
+watchdog>=4.0
+scipy>=1.11
+Pillow>=10.0
 
-# 4. Segurança e Automação de Sistema
-python-dotenv>=1.0.0
-watchdog>=4.0.0
-
-# 5. Testes
-pytest>=8.0.0
-
-# 6. Opcional — integração Outlook COM (src/notificador.py legado)
-# pywin32>=306
+# Dev / CI
+pytest>=8.0

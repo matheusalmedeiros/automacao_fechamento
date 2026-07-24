@@ -44,6 +44,13 @@ FILIAIS_PROCESSAMENTO: List[int] = [f for f in FILIAIS_VALIDAS if f in NOMES_FIL
 # Taxa de impostos sobre venda (configurável via .env)
 TAXA_IMPOSTO_VENDA: float = float(os.getenv("TAXA_IMPOSTO_VENDA", "0.1753"))
 
+# Marca exibida no dashboard (defina no .env local; defaults genéricos para portfólio)
+APP_BRAND_NAME: str = os.getenv("APP_BRAND_NAME", "Fechamento Financeiro")
+APP_BRAND_SUBTITLE: str = os.getenv(
+    "APP_BRAND_SUBTITLE", "Painel executivo · FCERTA + Caixa"
+)
+APP_BRAND_INITIALS: str = os.getenv("APP_BRAND_INITIALS", "FF")
+
 # Transferências internas Conta Azul (excluídas dos totais de receita/despesa realizada)
 CHAVES_TRANSFERENCIA: List[str] = [
     "Transferência de Entrada",

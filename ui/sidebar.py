@@ -1,8 +1,12 @@
 """Navegação lateral estilo Stravix (pills + ícones)."""
 from __future__ import annotations
 
+import html
+
 import streamlit as st
 import streamlit.components.v1 as components
+
+from src.config import APP_BRAND_INITIALS, APP_BRAND_NAME, APP_BRAND_SUBTITLE
 
 PAGINAS = [
     ("hub", "Hub Executivo", "▣"),
@@ -74,13 +78,16 @@ def _ensure_nav_state() -> str:
 
 
 def render_brand() -> None:
+    mark = html.escape(APP_BRAND_INITIALS[:3] or "FF")
+    name = html.escape(APP_BRAND_NAME)
+    sub = html.escape(APP_BRAND_SUBTITLE)
     st.markdown(
-        """
+        f"""
 <div class="ef-brand">
-  <div class="ef-brand-mark">FE</div>
+  <div class="ef-brand-mark">{mark}</div>
   <div class="ef-brand-text">
-    <div class="ef-brand-name">Farmácia Eficácia</div>
-    <div class="ef-brand-sub">Painel executivo · FCERTA + Caixa</div>
+    <div class="ef-brand-name">{name}</div>
+    <div class="ef-brand-sub">{sub}</div>
   </div>
 </div>
         """,

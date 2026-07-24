@@ -1,0 +1,50 @@
+{
+  "semente_fornecedores_recorrentes": [
+    "Tangerino",
+    "Conta Azul",
+    "Microsoft",
+    "Onedrive",
+    "RH Pro",
+    "Solides",
+    "Amazon",
+    "Google",
+    "AWS",
+    "Cloudflare",
+    "Zendesk",
+    "RD Station"
+  ],
+  "prefixos_recorrentes": ["PJ ", "PROVISÃO", "PROVISAO"],
+  "chaves_ax_tech": [
+    "Tangerino",
+    "Conta Azul",
+    "Microsoft Onedrive",
+    "Microsoft",
+    "Onedrive",
+    "RH Pro Solides",
+    "RH Pro",
+    "Solides",
+    "Demo SaaS Tech"
+  ],
+  "chaves_ax_mkt": [
+    "Amazon",
+    "Apple",
+    "Canva",
+    "Google",
+    "RD Station",
+    "Semrush",
+    "Yotpo",
+    "Zendesk Chat",
+    "Zendesk Suporte",
+    "Zendesk",
+    "PJ Savio Melo",
+    "Demo Agência Mkt"
+  ],
+  "chaves_ax_3os": [
+    "PJ Fabio Barcelos",
+    "Linx",
+    "Taboola",
+    "Cloudflare",
+    "Twilio",
+    "Demo Fornecedor 3os"
+  ]
+}

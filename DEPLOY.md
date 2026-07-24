@@ -6,11 +6,9 @@ Documento para o time de infraestrutura / integrações preparar o ambiente em n
 
 Aplicação **Python** para fechamento financeiro (ETL + dashboard executivo).
 
-| Não é | É |
-|-------|---|
-| Power BI Desktop / Online | **Streamlit** (app web) |
-| Banco SQL Server externo | **SQLite** local no projeto |
-| Relatório só Excel | Pipeline que lê TXT/XLS e serve UI na URL |
+| **Streamlit** (app web) |
+| **SQLite** local no projeto |
+| Pipeline que lê TXT/XLS e serve UI na URL |
 
 **Repositório:** https://github.com/matheusalmedeiros/automacao_fechamento
 
@@ -147,17 +145,17 @@ Template: `.env.example` no repositório.
 
 ## Fluxo operacional esperado
 
-1. Matheus (SSH) coloca arquivos em `data/raw/` (ou cópia agendada).
+1. SSH coloca arquivos em `data/raw/` (ou cópia agendada).
 2. Roda `python main.py --no-dashboard` (ou `monitor.py`).
 3. Diretoria acessa a **URL HTTPS**, autentica e usa o dashboard.
 
 ## Contatos / papéis
 
-| Quem | Acesso |
-|------|--------|
-| **Matheus** | SSH/CLI, ETL, atualização de arquivos e regras |
-| **Diretoria / Sávio** | URL do dashboard (HTTPS + login) |
-| **Fábio / Infra** | Conta no servidor, Python/venv, domínio, HTTPS, auth |
+| Acesso |
+|--------|
+| SSH/CLI, ETL, atualização de arquivos e regras |
+| URL do dashboard (HTTPS + login) |
+| Conta no servidor, Python/venv, domínio, HTTPS, auth |
 
 ## Checklist rápido (infra)
 

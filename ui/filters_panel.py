@@ -252,6 +252,13 @@ def render_topbar_filters(
     }
 
 
+def _render_kpis(df: pd.DataFrame, fmt_br: Callable) -> None:
+    """Renderiza os 3 KPIs do resumo na ordem: Venda Total, CMV Requisição, CMV Revenda."""
+    side_kpi("Venda Total", fmt_br(df["Venda Total"].sum(), precision=2))
+    side_kpi("CMV Requisição", fmt_br(df["CMV Requisicao Final"].sum(), precision=2))
+    side_kpi("CMV Revenda", fmt_br(df["CMV Revenda"].sum(), precision=2))
+
+
 def render_sidebar_resumo(
     filtros: Dict[str, Any],
     fmt_br: Callable,
@@ -266,20 +273,25 @@ def render_sidebar_resumo(
 
     st.markdown('<div class="ef-nav-label">Resumo</div>', unsafe_allow_html=True)
     st.markdown(
-        f'<div style="font-size:0.8rem;color:#6B7280;margin-bottom:0.45rem;">'
+        f'<div style="font-size:0.8rem;color:var(--ef-muted);margin-bottom:0.45rem;">'
         f"{html.escape(str(loja))}<br/>{html.escape(str(periodo))}</div>",
         unsafe_allow_html=True,
     )
     if df_atual is None or df_atual.empty:
         st.caption("Sem dados no período base.")
-        return
+    else:
+        _render_kpis(df_atual, fmt_br)
 
-    side_kpi("Venda Total", fmt_br(df_atual["Venda Total"].sum(), precision=2))
-    side_kpi("CMV Revenda", fmt_br(df_atual["CMV Revenda"].sum(), precision=2))
-    side_kpi(
-        "CMV Requisição (Líquido)",
-        fmt_br(df_atual["CMV Requisicao Final"].sum(), precision=2),
+    st.markdown('<div class="ef-nav-label">Comparação</div>', unsafe_allow_html=True)
+    st.markdown(
+        f'<div style="font-size:0.8rem;color:var(--ef-muted);margin-bottom:0.45rem;">'
+        f"{html.escape(str(periodo_ant or '—'))}</div>",
+        unsafe_allow_html=True,
     )
+    if df_ant is not None and not df_ant.empty:
+        _render_kpis(df_ant, fmt_br)
+    else:
+        st.caption("Sem dados no período de comparação.")
 
     if st.button("Enviar Report Rápido", use_container_width=True, type="primary", key="ef_email_report"):
         if not periodo_ant:

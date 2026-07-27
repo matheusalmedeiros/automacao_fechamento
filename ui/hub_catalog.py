@@ -203,7 +203,7 @@ def _render_calendario_du(ctx: HubCtx) -> None:
 
     st.markdown("#### Calendário comercial")
     st.markdown(
-        f"<div style='margin-bottom:0.5rem;color:#6B7280;font-size:0.88rem;'>"
+        f"<div class='ef-cal-hint'>"
         f"{tooltip_label('Peso DU por dia', 'Mostra quanto cada dia conta no calendário comercial. Seg–sex 1,0; sábado 0,2; domingo/feriado 0,0 — passe o mouse no ponto âmbar para o nome do feriado.')}</div>",
         unsafe_allow_html=True,
     )
@@ -236,7 +236,7 @@ def _render_calendario_du(ctx: HubCtx) -> None:
     du_txt = str(round(du, 1)).replace(".", ",")
     vdu_txt = ctx.fmt_br(vdu, precision=2)
     st.markdown(
-        f"<div style='margin:0.35rem 0 0.75rem 0;font-size:0.92rem;color:#1F2937;'>"
+        f"<div class='ef-cal-meta'>"
         f"<b>Período:</b> {d0.strftime('%d/%m/%Y')} → {d1.strftime('%d/%m/%Y')} · "
         f"{tooltip_label('DU ponderados', tip_du)}: <b>{du_txt}</b> · "
         f"{tooltip_label('Venda/DU', tip_vdu)}: <b>{vdu_txt}</b>"
@@ -253,7 +253,7 @@ def _render_calendario_du(ctx: HubCtx) -> None:
     for week in weeks:
         for i, day in enumerate(week):
             if day == 0:
-                cells.append('<div class="ef-cal-cell weekend"></div>')
+                cells.append('<div class="ef-cal-cell empty"></div>')
                 continue
             cur = date(year, month, day)
             peso = peso_comercial_dia(cur, feriados)

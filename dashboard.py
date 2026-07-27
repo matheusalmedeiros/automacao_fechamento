@@ -100,6 +100,9 @@ def _status_icon(status: str) -> str:
 
 def _estilizar_matriz_risco(matriz: pd.DataFrame, omissoes: pd.DataFrame, flutuacoes: pd.DataFrame, mes_ano: str):
     """Aplica destaque visual: omissões em amarelo; flutuações no mês atual em vermelho claro."""
+    # Pastéis + texto escuro: legível no Light e no Dark (células nativas do Streamlit).
+    bg_saldo, bg_omissao, bg_flut, fg = "#e8eef5", "#fff3cd", "#f8d7da", "#1F2937"
+
     chaves_omissao = set()
     if omissoes is not None and not omissoes.empty and "fornecedor" in omissoes.columns:
         chaves_omissao = set(omissoes["fornecedor"].astype(str).str.lower())
@@ -117,9 +120,9 @@ def _estilizar_matriz_risco(matriz: pd.DataFrame, omissoes: pd.DataFrame, flutua
     def _highlight_row(row):
         nome = str(row.name).lower() if row.name is not None else ""
         if nome == "saldo":
-            return ["font-weight: bold; background-color: #e8eef5"] * len(row)
+            return [f"font-weight: bold; background-color: {bg_saldo}; color: {fg}"] * len(row)
         if nome in chaves_omissao:
-            return ["background-color: #fff3cd"] * len(row)
+            return [f"background-color: {bg_omissao}; color: {fg}"] * len(row)
         return [""] * len(row)
 
     styler = styler.apply(_highlight_row, axis=1)
@@ -129,7 +132,7 @@ def _estilizar_matriz_risco(matriz: pd.DataFrame, omissoes: pd.DataFrame, flutua
             if col.name != mes_ano:
                 return [""] * len(col)
             return [
-                "background-color: #f8d7da" if str(idx).lower() in chaves_flut else ""
+                f"background-color: {bg_flut}; color: {fg}" if str(idx).lower() in chaves_flut else ""
                 for idx in col.index
             ]
 
@@ -237,11 +240,13 @@ def _estilizar_matriz_ax(matriz: pd.DataFrame, mes_destaque: str):
     if matriz is None or matriz.empty:
         return matriz
 
+    bg_saldo, bg_mes, bg_mes_saldo, fg = "#d9ead3", "#c6efce", "#a9d08e", "#1F2937"
+
     styler = matriz.style.format(_fmt_moeda_ax_contabil)
 
     def _highlight_row(row):
         if str(row.name) == "Saldo":
-            return ["font-weight: bold; background-color: #d9ead3"] * len(row)
+            return [f"font-weight: bold; background-color: {bg_saldo}; color: {fg}"] * len(row)
         return [""] * len(row)
 
     styler = styler.apply(_highlight_row, axis=1)
@@ -251,9 +256,9 @@ def _estilizar_matriz_ax(matriz: pd.DataFrame, mes_destaque: str):
             if col.name != mes_destaque:
                 return [""] * len(col)
             return [
-                "background-color: #c6efce; font-weight: bold"
+                f"background-color: {bg_mes}; font-weight: bold; color: {fg}"
                 if str(idx) != "Saldo"
-                else "background-color: #a9d08e; font-weight: bold"
+                else f"background-color: {bg_mes_saldo}; font-weight: bold; color: {fg}"
                 for idx in col.index
             ]
 

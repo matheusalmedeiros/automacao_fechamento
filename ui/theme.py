@@ -20,6 +20,15 @@ BORDER = "#E5E7EB"
 DANGER = "#B91C1C"
 SUCCESS = ACCENT
 
+# Paleta dark (espelho do design system; usada via CSS [data-theme="dark"])
+BG_DARK = "#0B1210"
+SIDEBAR_BG_DARK = "#14201A"
+CARD_DARK = "#1A2420"
+TEXT_DARK = "#E8EEEA"
+MUTED_DARK = "#9CA3AF"
+BORDER_DARK = "#2D3B34"
+MINT_SOFT_DARK = "#1B2E24"
+
 PLOTLY_COLORS = [FOREST, ACCENT, MINT, MINT_BRIGHT, MINT_SOFT]
 # Comparação de períodos
 PERIOD_PREV = MINT
@@ -70,9 +79,33 @@ def estilo_linha_stenix(fig, color: str | None = None) -> None:
     )
 
 
+def _theme_type() -> str:
+    """Retorna 'light' | 'dark'. Prefere cookie ef_theme (JS); fallback st.context.theme."""
+    try:
+        cookies = getattr(st.context, "cookies", None)
+        if cookies is not None:
+            c = cookies.get("ef_theme") if hasattr(cookies, "get") else None
+            if str(c).lower() in {"dark", "light"}:
+                return str(c).lower()
+    except Exception:
+        pass
+    try:
+        theme = getattr(st.context, "theme", None)
+        if theme is None:
+            return "light"
+        t = getattr(theme, "type", None)
+        if t is None and isinstance(theme, dict):
+            t = theme.get("type")
+        if str(t).lower() == "dark":
+            return "dark"
+    except Exception:
+        pass
+    return "light"
+
+
 def inject_styles() -> None:
-    st.markdown(
-        f"""
+    # Light em :root; dark via html[data-ef-theme="dark"] (JS lê localStorage do Streamlit).
+    _css = f"""
 <style>
   :root {{
     --ef-bg: {BG};
@@ -86,7 +119,8 @@ def inject_styles() -> None:
     --ef-text: {TEXT};
     --ef-muted: {MUTED};
     --ef-border: {BORDER};
-    /* 8-pt grid */
+    --ef-label: {FOREST};
+    --ef-weekend: #F3F4F6;
     --ef-space-0: {SPACE_0}px;
     --ef-space-1: {SPACE_1}px;
     --ef-space-2: {SPACE_2}px;
@@ -101,17 +135,26 @@ def inject_styles() -> None:
     --ef-text-md: {TEXT_MD}px;
     --ef-text-lg: {TEXT_LG}px;
   }}
+  html[data-ef-theme="dark"] {{
+    --ef-bg: {BG_DARK};
+    --ef-sidebar: {SIDEBAR_BG_DARK};
+    --ef-card: {CARD_DARK};
+    --ef-mint-soft: {MINT_SOFT_DARK};
+    --ef-text: {TEXT_DARK};
+    --ef-muted: {MUTED_DARK};
+    --ef-border: {BORDER_DARK};
+    --ef-label: {MINT};
+    --ef-weekend: #24302A;
+    color-scheme: dark;
+  }}
 
   html, body, [class*="css"] {{
     font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
   }}
 
-  .stApp {{
-    background: var(--ef-bg) !important;
-    color: var(--ef-text);
-  }}
+  /* NÃO forçar background/color no .stApp — deixa o tema nativo (Light/Dark/System) + config.toml */
 
-  /* —— Sidebar clara (Stravix) —— */
+  /* —— Sidebar (Stravix) —— */
   [data-testid="stSidebar"] {{
     background: var(--ef-sidebar) !important;
     border-right: 1px solid var(--ef-border);
@@ -142,15 +185,15 @@ def inject_styles() -> None:
   [data-testid="stSidebar"] h1,
   [data-testid="stSidebar"] h2,
   [data-testid="stSidebar"] h3 {{
-    color: var(--ef-forest) !important;
+    color: var(--ef-label) !important;
   }}
 
-  /* Inputs claros na sidebar */
+  /* Inputs na sidebar */
   [data-testid="stSidebar"] [data-baseweb="select"] > div,
   [data-testid="stSidebar"] [data-baseweb="input"] > div,
   [data-testid="stSidebar"] input,
   [data-testid="stSidebar"] .stSelectbox div[data-baseweb="select"] > div {{
-    background: {CARD} !important;
+    background: var(--ef-card) !important;
     color: var(--ef-text) !important;
     border-color: var(--ef-border) !important;
     border-radius: var(--ef-radius-md) !important;
@@ -202,11 +245,11 @@ def inject_styles() -> None:
   [data-testid="stSidebar"] .stButton > button[data-testid="baseButton-secondary"]:hover {{
     background: var(--ef-mint-soft) !important;
     border-color: transparent !important;
-    color: var(--ef-forest) !important;
+    color: var(--ef-label) !important;
   }}
   [data-testid="stSidebar"] .stButton > button[kind="secondary"]:hover *,
   [data-testid="stSidebar"] .stButton > button[data-testid="baseButton-secondary"]:hover * {{
-    color: var(--ef-forest) !important;
+    color: var(--ef-label) !important;
   }}
   [data-testid="stSidebar"] .stButton > button[kind="primary"],
   [data-testid="stSidebar"] .stButton > button[data-testid="baseButton-primary"] {{
@@ -265,7 +308,7 @@ def inject_styles() -> None:
   .ef-brand-name {{
     font-size: var(--ef-text-md);
     font-weight: 700;
-    color: var(--ef-forest);
+    color: var(--ef-label);
   }}
   .ef-brand-sub {{
     font-size: var(--ef-text-xs);
@@ -289,7 +332,7 @@ def inject_styles() -> None:
     align-items: flex-start;
     justify-content: center;
     gap: var(--ef-space-0);
-    background: {CARD};
+    background: var(--ef-card);
     border: 1px solid var(--ef-border);
     border-radius: var(--ef-radius-md);
     padding: var(--ef-space-1) var(--ef-space-2);
@@ -301,7 +344,7 @@ def inject_styles() -> None:
   }}
   .ef-filter-chip-page {{
     font-weight: 700;
-    color: var(--ef-forest);
+    color: var(--ef-label);
     font-size: var(--ef-text-sm);
     line-height: 1.25;
   }}
@@ -318,13 +361,13 @@ def inject_styles() -> None:
     gap: var(--ef-space-1) var(--ef-space-2);
     margin: 0 0 var(--ef-space-2) 0;
     padding: var(--ef-space-1) var(--ef-space-2);
-    background: {CARD};
+    background: var(--ef-card);
     border: 1px solid var(--ef-border);
     border-radius: var(--ef-radius-md);
   }}
   .ef-context-page {{
     font-weight: 700;
-    color: var(--ef-forest);
+    color: var(--ef-label);
     font-size: var(--ef-text-sm);
   }}
   .ef-context-meta {{
@@ -335,7 +378,7 @@ def inject_styles() -> None:
   /* Topbar: centraliza chip/toggle com os selects (label + input) */
   [data-testid="stHorizontalBlock"]:has(.ef-topbar-mark) {{
     align-items: center !important;
-    background: {CARD};
+    background: var(--ef-card);
     border: 1px solid var(--ef-border);
     border-radius: var(--ef-radius-lg);
     padding: var(--ef-space-2);
@@ -348,7 +391,7 @@ def inject_styles() -> None:
   }}
   [data-testid="stHorizontalBlock"]:has(.ef-topbar-mark) [data-testid="stWidgetLabel"] p {{
     font-size: var(--ef-text-xs) !important;
-    color: var(--ef-forest) !important;
+    color: var(--ef-muted) !important;
     font-weight: 600 !important;
   }}
   [data-testid="stHorizontalBlock"]:has(.ef-topbar-mark) [data-testid="stMarkdownContainer"],
@@ -358,13 +401,22 @@ def inject_styles() -> None:
   }}
   [data-testid="stHorizontalBlock"]:has(.ef-topbar-mark) .ef-filter-chip {{
     margin: 0 !important;
-    background: {MINT_SOFT};
+    background: var(--ef-mint-soft);
     border-color: transparent;
     width: 100%;
   }}
+  /* Selects da topbar — contraste no dark */
+  [data-testid="stHorizontalBlock"]:has(.ef-topbar-mark) [data-baseweb="select"] > div {{
+    background: var(--ef-card) !important;
+    color: var(--ef-text) !important;
+    border-color: var(--ef-border) !important;
+  }}
+  [data-testid="stHorizontalBlock"]:has(.ef-topbar-mark) [data-baseweb="select"] * {{
+    color: var(--ef-text) !important;
+  }}
 
   .ef-sticky-keys {{
-    background: {CARD};
+    background: var(--ef-card);
     border: 1px solid var(--ef-border);
     border-radius: var(--ef-radius-md);
     padding: var(--ef-space-2);
@@ -373,14 +425,14 @@ def inject_styles() -> None:
   .ef-sticky-keys-title {{
     font-size: var(--ef-text-xs);
     font-weight: 700;
-    color: var(--ef-forest);
+    color: var(--ef-label);
     margin-bottom: var(--ef-space-1);
     letter-spacing: 0.02em;
     text-transform: uppercase;
   }}
 
   .ef-help-capsule {{
-    background: {MINT_SOFT};
+    background: var(--ef-mint-soft);
     border: 1px solid {MINT};
     border-radius: var(--ef-radius-md);
     padding: var(--ef-space-2);
@@ -391,19 +443,19 @@ def inject_styles() -> None:
   }}
 
   [data-testid="stSidebar"] details {{
-    background: {CARD};
+    background: var(--ef-card);
     border: 1px solid var(--ef-border);
     border-radius: var(--ef-radius-md);
     padding: var(--ef-space-0) var(--ef-space-1);
     margin-bottom: var(--ef-space-1);
   }}
   [data-testid="stSidebar"] details summary {{
-    color: var(--ef-forest) !important;
+    color: var(--ef-label) !important;
     font-weight: 600;
   }}
 
   .ef-side-kpi {{
-    background: {CARD};
+    background: var(--ef-card);
     border: 1px solid var(--ef-border);
     border-radius: var(--ef-radius-md);
     padding: var(--ef-space-2);
@@ -502,7 +554,7 @@ def inject_styles() -> None:
   .ef-section-title {{
     font-size: var(--ef-text-lg);
     font-weight: 700;
-    color: var(--ef-forest);
+    color: var(--ef-label);
     margin: 0 0 var(--ef-space-0) 0;
     letter-spacing: -0.01em;
   }}
@@ -528,7 +580,7 @@ def inject_styles() -> None:
     height: 16px;
     border-radius: var(--ef-radius-pill);
     background: var(--ef-mint);
-    color: var(--ef-forest);
+    color: var(--ef-label);
     font-size: 10px;
     font-weight: 700;
     cursor: help;
@@ -576,15 +628,23 @@ def inject_styles() -> None:
     text-align: center;
     font-size: var(--ef-text-xs);
     color: var(--ef-text);
+    min-height: 44px;
   }}
   .ef-cal-cell.weekend {{
-    background: #F3F4F6;
+    background: var(--ef-weekend);
     color: var(--ef-muted);
+  }}
+  .ef-cal-cell.empty {{
+    background: transparent;
+    border: 1px dashed var(--ef-border);
+    opacity: 0.35;
+    min-height: 44px;
   }}
   .ef-cal-cell.header {{
     background: transparent;
     font-weight: 700;
     color: var(--ef-muted);
+    min-height: auto;
   }}
   .ef-cal-cell .ef-cal-day {{
     display: block;
@@ -654,8 +714,27 @@ def inject_styles() -> None:
     font-size: var(--ef-text-xs);
     color: var(--ef-muted);
   }}
+  .ef-cal-meta {{
+    margin: 0.35rem 0 0.75rem 0;
+    font-size: 0.92rem;
+    color: var(--ef-text);
+  }}
+  .ef-cal-hint {{
+    margin-bottom: 0.5rem;
+    color: var(--ef-muted);
+    font-size: 0.88rem;
+  }}
 
-  /* Métricas Streamlit no main — sem chrome fantasma */
+  /* Dataframes / matrizes — não herdar texto claro sobre fundo pastel do Styler */
+  [data-testid="stDataFrame"] {{
+    border-radius: var(--ef-radius-md);
+    overflow: hidden;
+  }}
+  [data-testid="stDataFrame"] [role="gridcell"],
+  [data-testid="stDataFrame"] td,
+  [data-testid="stDataFrame"] th {{
+    color: inherit;
+  }}
   section.main div[data-testid="stMetric"] {{
     background: var(--ef-card);
     border: 1px solid var(--ef-border);
@@ -674,7 +753,7 @@ def inject_styles() -> None:
   .stButton > button[kind="primary"],
   .stButton > button[data-testid="baseButton-primary"] {{
     background: var(--ef-forest) !important;
-    border-color: var(--ef-forest) !important;
+    border-color: var(--ef-label) !important;
     color: #fff !important;
     border-radius: var(--ef-radius-sm) !important;
   }}
@@ -703,11 +782,11 @@ def inject_styles() -> None:
   }}
   [data-testid="stExpandSidebarButton"] button,
   button[data-testid="stExpandSidebarButton"] {{
-    background: {CARD} !important;
+    background: var(--ef-card) !important;
     border: 1px solid var(--ef-border) !important;
     border-radius: var(--ef-radius-sm) !important;
     box-shadow: 0 2px 8px rgba(45, 106, 79, 0.14) !important;
-    color: var(--ef-forest) !important;
+    color: var(--ef-label) !important;
     width: 40px !important;
     height: 40px !important;
   }}
@@ -722,8 +801,55 @@ def inject_styles() -> None:
     .ef-brand-name {{ font-size: var(--ef-text-sm); }}
   }}
 </style>
+"""
+    st.html(_css)
+    # Sync tema do menu Streamlit (localStorage) -> data-ef-theme + cookie.
+    import streamlit.components.v1 as _components
+
+    _components.html(
+        """
+<script>
+(function () {
+  function resolve() {
+    var mode = "light";
+    try {
+      var store = window.parent.localStorage;
+      var keys = Object.keys(store).filter(function (k) {
+        return k.indexOf("stActiveTheme-") === 0;
+      });
+      var raw = null;
+      for (var i = 0; i < keys.length; i++) {
+        raw = store.getItem(keys[i]);
+        if (raw) break;
+      }
+      var v = raw ? JSON.parse(raw) : null;
+      if (v === "Dark") mode = "dark";
+      else if (v === "Light") mode = "light";
+      else {
+        mode = window.parent.matchMedia("(prefers-color-scheme: dark)").matches
+          ? "dark"
+          : "light";
+      }
+    } catch (e) {
+      try {
+        mode = window.parent.matchMedia("(prefers-color-scheme: dark)").matches
+          ? "dark"
+          : "light";
+      } catch (e2) {}
+    }
+    try {
+      window.parent.document.documentElement.setAttribute("data-ef-theme", mode);
+      window.parent.document.cookie =
+        "ef_theme=" + mode + "; path=/; SameSite=Lax";
+    } catch (e3) {}
+  }
+  resolve();
+  setInterval(resolve, 400);
+})();
+</script>
         """,
-        unsafe_allow_html=True,
+        height=0,
+        width=0,
     )
 
 
@@ -834,10 +960,16 @@ def aplicar_tema_plotly(fig) -> None:
     """Tema Plotly Stenix: verdes monocrômicos, barras arredondadas, hover limpo."""
     if fig is None:
         return
+    dark = _theme_type() == "dark"
+    # Fundo transparente: acompanha o card (evita gráfico preto no Light quando type atrasa).
+    paper = "rgba(0,0,0,0)"
+    text = TEXT_DARK if dark else TEXT
+    grid = MINT_SOFT_DARK if dark else MINT_SOFT
+    border = BORDER_DARK if dark else BORDER
     _layout_kw = dict(
-        paper_bgcolor=CARD,
-        plot_bgcolor=CARD,
-        font=dict(color=TEXT, family="Segoe UI, Helvetica Neue, Arial, sans-serif", size=12),
+        paper_bgcolor=paper,
+        plot_bgcolor=paper,
+        font=dict(color=text, family="Segoe UI, Helvetica Neue, Arial, sans-serif", size=12),
         legend=dict(
             bgcolor="rgba(255,255,255,0)",
             orientation="h",
@@ -856,8 +988,8 @@ def aplicar_tema_plotly(fig) -> None:
         _layout_kw["title"] = dict(text=_title_txt, y=0.98, yanchor="top")
     fig.update_layout(**_layout_kw)
     # Grid leve só no Y (visual Stenix)
-    fig.update_xaxes(gridcolor=MINT_SOFT, zerolinecolor=BORDER, showgrid=False)
-    fig.update_yaxes(gridcolor=MINT_SOFT, zerolinecolor=BORDER, showgrid=True)
+    fig.update_xaxes(gridcolor=grid, zerolinecolor=border, showgrid=False)
+    fig.update_yaxes(gridcolor=grid, zerolinecolor=border, showgrid=True)
     fig.update_traces(marker_line_width=0, selector=dict(type="scatter"))
     try:
         fig.update_traces(marker_cornerradius=8, selector=dict(type="bar"))

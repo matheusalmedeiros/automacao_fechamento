@@ -126,6 +126,8 @@ def _estilo_variacao(df: pd.DataFrame):
     if not cols_delta:
         return df
 
+    from ui.theme import SUCCESS, DANGER
+
     def _color_cell(val):
         if not isinstance(val, str) or val in ("—", "n/a", ""):
             return ""

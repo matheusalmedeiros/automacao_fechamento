@@ -1,7 +1,7 @@
-"""Módulo C — Simulador / Forecast (Run-Rate)."""
+"""Módulo C — Simulador / Forecast (Run-Rate) com DRE completa auto-alimentada."""
 from __future__ import annotations
 
-from typing import Callable
+from typing import Any, Callable, Dict, List, Optional
 
 import pandas as pd
 import plotly.graph_objects as go
@@ -9,7 +9,22 @@ import streamlit as st
 from dateutil.relativedelta import relativedelta
 from scipy.stats import linregress
 
-from ui.components import ef_card, section_header
+from src.forecast_baseline import (
+    CAT_CMV_IND,
+    CAT_CSP_MANI,
+    CAT_DESP_FIN,
+    CAT_JUROS,
+    CAT_REC_FIN,
+    CAT_ROB,
+    DEFAULT_PCT_VARIAVEIS,
+    LINHAS_FIXAS,
+    LINHAS_VARIAVEIS,
+    baseline_trimestre_caixa,
+    dias_uteis_mes_cheio,
+    media_mensal_trimestre,
+    pct_sobre_rob,
+)
+from ui.components import ef_card, kpi_card, section_header, tooltip_label
 from ui.export_excel import download_excel_button
 from ui.theme import ACCENT, FOREST, MINT, MINT_BRIGHT, aplicar_tema_plotly
 
@@ -18,9 +33,192 @@ TIP_ROB = (
     "Run-rate do período atual escalado pelos dias úteis e ajustado pela diferença vs último trimestre."
 )
 TIP_PAINEL = (
-    "Complete variáveis que ainda não vêm do FCERTA. "
-    "Esses inputs alimentam despesas % sobre ROB, fixos e a DRE projetada abaixo."
+    "Trimestre, % variáveis e fixos vêm do Fluxo de Caixa quando disponíveis. "
+    "Ajuste o que precisar; Depreciação e % IR/CSLL continuam manuais."
 )
+
+SUBTOTAIS = {
+    "Receita Operacional Bruta",
+    "Gasto variável",
+    "Margem de contribuição",
+    "Gasto fixo",
+    "EBITDA",
+    "Lucro Líquido",
+}
+
+
+def _delta_dir(delta_str: str) -> str:
+    if delta_str.startswith("+"):
+        return "up"
+    if delta_str.startswith("-"):
+        return "down"
+    return "flat"
+
+
+def _safe_sum(df: Optional[pd.DataFrame], col: str) -> float:
+    if df is None or df.empty or col not in df.columns:
+        return 0.0
+    return float(pd.to_numeric(df[col], errors="coerce").fillna(0).sum())
+
+
+def _safe_max(df: Optional[pd.DataFrame], col: str) -> float:
+    if df is None or df.empty or col not in df.columns:
+        return 0.0
+    series = pd.to_numeric(df[col], errors="coerce").dropna()
+    return float(series.max()) if not series.empty else 0.0
+
+
+def _faturamento(df: Optional[pd.DataFrame]) -> float:
+    if df is None or df.empty:
+        return 0.0
+    return (
+        _safe_sum(df, "Venda Revenda")
+        + _safe_sum(df, "Venda Requisição")
+        - _safe_sum(df, "DESC VER")
+        - _safe_sum(df, "DESC REQ")
+    )
+
+
+def _pct_fmt(val: float) -> str:
+    return f"{val * 100:.1f}%".replace(".", ",")
+
+
+def _render_comparativo(
+    df_ant: Optional[pd.DataFrame],
+    df_atual: pd.DataFrame,
+    periodo_anterior: str,
+    periodo_selecionado: str,
+    fmt_br: Callable,
+    calcular_variacao_fn: Optional[Callable],
+) -> None:
+    """Bloco Comparativo: Dias Úteis, Faturamento, CMV Req/Rev — anterior vs atual."""
+    with ef_card():
+        st.subheader("Comparativo (período base × comparação)")
+        st.caption(
+            f"Mesmos números do Resumo da sidebar + Dias Úteis. "
+            f"**Atual:** {periodo_selecionado or '—'} · **Anterior:** {periodo_anterior or '—'}."
+        )
+
+        du_atual = _safe_max(df_atual, "Qtde Dias Uteis")
+        fat_atual = _safe_sum(df_atual, "Venda Total")
+        cmv_req_atual = _safe_sum(df_atual, "CMV Requisicao Final")
+        cmv_rev_atual = _safe_sum(df_atual, "CMV Revenda")
+
+        tem_ant = df_ant is not None and not df_ant.empty
+        du_ant = _safe_max(df_ant, "Qtde Dias Uteis") if tem_ant else None
+        fat_ant = _safe_sum(df_ant, "Venda Total") if tem_ant else None
+        cmv_req_ant = _safe_sum(df_ant, "CMV Requisicao Final") if tem_ant else None
+        cmv_rev_ant = _safe_sum(df_ant, "CMV Revenda") if tem_ant else None
+
+        def _kpi(label: str, atual: float, ant: Optional[float], tip: str, is_du: bool = False) -> None:
+            valor = f"{atual:.2f}".replace(".", ",") if is_du else fmt_br(atual, precision=2)
+            if tem_ant and ant is not None and calcular_variacao_fn:
+                delta = calcular_variacao_fn(atual, ant)
+                kpi_card(label, valor, tip=tip, delta=delta, delta_dir=_delta_dir(delta))
+            else:
+                kpi_card(label, valor, tip=tip)
+
+        c1, c2, c3, c4 = st.columns(4, gap="small")
+        with c1:
+            _kpi(
+                "Dias Úteis",
+                du_atual,
+                du_ant,
+                "Dias úteis comerciais do período (ponderados).",
+                is_du=True,
+            )
+        with c2:
+            _kpi("Faturamento / Venda Total", fat_atual, fat_ant, "Venda Total do período (Resumo).")
+        with c3:
+            _kpi("CMV Requisição", cmv_req_atual, cmv_req_ant, "CMV Requisição Final do período.")
+        with c4:
+            _kpi("CMV Revenda", cmv_rev_atual, cmv_rev_ant, "CMV Revenda do período.")
+
+        if tem_ant:
+            st.caption(
+                f"Anterior — DU: {du_ant:.2f}".replace(".", ",")
+                + f" · Fat: {fmt_br(fat_ant, precision=2)}"
+                + f" · CMV Req: {fmt_br(cmv_req_ant, precision=2)}"
+                + f" · CMV Rev: {fmt_br(cmv_rev_ant, precision=2)}"
+            )
+
+
+def _estilo_dre(df: pd.DataFrame):
+    """Negrito nas linhas de subtotal da DRE."""
+
+    def _row_style(row):
+        if row["Conta"] in SUBTOTAIS:
+            return ["font-weight: 700"] * len(row)
+        return [""] * len(row)
+
+    return df.style.apply(_row_style, axis=1)
+
+
+def _montar_linhas_dre(
+    *,
+    rob_tri: float,
+    rob_fc: float,
+    cmv_mat_tri: float,
+    cmv_mat_fc: float,
+    csp_mat_tri: float,
+    csp_mat_fc: float,
+    vars_tri: Dict[str, float],
+    vars_fc: Dict[str, float],
+    fixos_tri: Dict[str, float],
+    fixos_fc: Dict[str, float],
+    depreciacao: float,
+    ir_csll_fc: float,
+    ir_csll_tri: float,
+    rec_fin: float,
+    desp_fin: float,
+    juros_fc: float,
+    juros_tri: float,
+) -> List[Dict[str, Any]]:
+    """Monta linhas da DRE no formato da planilha (Trimestre / Forecast / Diferença / % ROB)."""
+
+    def _row(conta: str, tri: float, fc: float) -> Dict[str, Any]:
+        pct_rob = (fc / rob_fc) if abs(rob_fc) > 1e-9 else 0.0
+        return {
+            "Conta": conta,
+            "Trimestre (R$)": tri,
+            "Forecast (R$)": fc,
+            "Diferença (R$)": fc - tri,
+            "% ROB (Forecast)": pct_rob,
+        }
+
+    gasto_var_tri = cmv_mat_tri + csp_mat_tri + sum(vars_tri.values())
+    gasto_var_fc = cmv_mat_fc + csp_mat_fc + sum(vars_fc.values())
+    margem_tri = rob_tri + gasto_var_tri
+    margem_fc = rob_fc + gasto_var_fc
+    gasto_fixo_tri = sum(fixos_tri.values())
+    gasto_fixo_fc = sum(fixos_fc.values())
+    ebitda_tri = margem_tri + gasto_fixo_tri
+    ebitda_fc = margem_fc + gasto_fixo_fc
+    lucro_tri = ebitda_tri - depreciacao + ir_csll_tri + rec_fin - desp_fin + juros_tri
+    lucro_fc = ebitda_fc - depreciacao + ir_csll_fc + rec_fin - desp_fin + juros_fc
+
+    linhas: List[Dict[str, Any]] = []
+    linhas.append(_row("Receita Operacional Bruta", rob_tri, rob_fc))
+    linhas.append(_row("Gasto variável", gasto_var_tri, gasto_var_fc))
+    linhas.append(_row("CMV - Materiais", cmv_mat_tri, cmv_mat_fc))
+    linhas.append(_row("CSP - Materiais", csp_mat_tri, csp_mat_fc))
+    for cat, label in LINHAS_VARIAVEIS:
+        if cat in ("CMV_MATERIAIS", "CSP_MATERIAIS"):
+            continue
+        linhas.append(_row(label, vars_tri.get(cat, 0.0), vars_fc.get(cat, 0.0)))
+    linhas.append(_row("Margem de contribuição", margem_tri, margem_fc))
+    linhas.append(_row("Gasto fixo", gasto_fixo_tri, gasto_fixo_fc))
+    for cat, label in LINHAS_FIXAS:
+        linhas.append(_row(label, fixos_tri.get(cat, 0.0), fixos_fc.get(cat, 0.0)))
+    linhas.append(_row("EBITDA", ebitda_tri, ebitda_fc))
+    linhas.append(_row("Depreciação", -depreciacao, -depreciacao))
+    linhas.append(_row("Impostos sobre Lucro IR e CSLL", ir_csll_tri, ir_csll_fc))
+    linhas.append(_row("Receita de Aplicação Financeira", rec_fin, rec_fin))
+    linhas.append(_row("Despesas Financeiras", -desp_fin, -desp_fin))
+    linhas.append(_row("Juros de Antecipação de Recebíveis", juros_tri, juros_fc))
+    linhas.append(_row("Lucro Líquido", lucro_tri, lucro_fc))
+
+    return linhas
 
 
 def render_forecast(
@@ -29,17 +227,30 @@ def render_forecast(
     periodo_selecionado: str,
     dt_base,
     fmt_br: Callable,
+    df_ant: Optional[pd.DataFrame] = None,
+    periodo_anterior: str = "",
+    df_caixa: Optional[pd.DataFrame] = None,
+    calcular_variacao_fn: Optional[Callable] = None,
 ) -> None:
     section_header(
         "Simulador / Forecast",
-        "Histórico de meses cheios + projeção de DRE pelo ritmo atual (run-rate).",
+        "Histórico de meses cheios + DRE projetada pelo ritmo atual (run-rate), auto-alimentada pelo Fluxo de Caixa.",
         tip=TIP_PAINEL,
         kicker="Projeção",
     )
 
     st.info(
-        "Duas camadas: (1) estatística só com meses oficiais fechados; "
-        "(2) DRE projetada com ritmo do período atual e hipóteses que você preenche no painel."
+        "Três camadas: (1) comparativo do período; (2) estatística com meses oficiais fechados; "
+        "(3) DRE projetada com run-rate + baseline Conta Azul (editável)."
+    )
+
+    _render_comparativo(
+        df_ant,
+        df_atual,
+        periodo_anterior or "",
+        periodo_selecionado,
+        fmt_br,
+        calcular_variacao_fn,
     )
 
     with ef_card():
@@ -144,58 +355,125 @@ def render_forecast(
         st.subheader("2. Simulador DRE Projetada (Run-Rate)")
         st.caption(
             f"Ritmo do período {periodo_selecionado} projetado para o mês cheio, "
-            "com ajuste pelas quebras do último trimestre informado no painel."
+            "com ajuste pelas quebras do último trimestre (Caixa + FCERTA)."
         )
+
+        pk = str(periodo_selecionado).replace("/", "-")
+        baseline = baseline_trimestre_caixa(df_caixa if df_caixa is not None else pd.DataFrame(), dt_base)
+        tem_caixa = bool(baseline)
+
+        if tem_caixa:
+            st.success("Baseline Conta Azul carregado para o último trimestre (valores editáveis abaixo).")
+        else:
+            st.warning(
+                "Sem dado de Caixa para o trimestre — informe os campos manualmente "
+                "ou execute o pipeline Conta Azul via main.py."
+            )
 
         ultimos_3_meses = [(dt_base - relativedelta(months=i)).strftime("%m/%Y") for i in range(1, 4)]
         df_trimestre = df_meses_cheios[df_meses_cheios["Mês/Ano"].isin(ultimos_3_meses)]
 
-        dias_uteis_periodo = df_atual["Qtde Dias Uteis"].max()
-        faturamento_atual = (df_atual["Venda Revenda"].sum() + df_atual["Venda Requisição"].sum()) - (
-            df_atual["DESC VER"].sum() + df_atual["DESC REQ"].sum()
-        )
-        cmv_req_atual = df_atual["CMV Requisicao Final"].sum()
-        cmv_rev_atual = df_atual["CMV Revenda"].sum()
+        dias_uteis_periodo = _safe_max(df_atual, "Qtde Dias Uteis")
+        faturamento_atual = _faturamento(df_atual)
+        cmv_req_atual = _safe_sum(df_atual, "CMV Requisicao Final")
+        cmv_rev_atual = _safe_sum(df_atual, "CMV Revenda")
 
-        fat_trimestre = (df_trimestre["Venda Revenda"].sum() + df_trimestre["Venda Requisição"].sum()) - (
-            df_trimestre["DESC VER"].sum() + df_trimestre["DESC REQ"].sum()
-        )
-        cmv_req_trimestre = df_trimestre["CMV Requisicao Final"].sum()
-        cmv_rev_trimestre = df_trimestre["CMV Revenda"].sum()
+        fat_trimestre = _faturamento(df_trimestre)
+        cmv_req_trimestre = _safe_sum(df_trimestre, "CMV Requisicao Final")
+        cmv_rev_trimestre = _safe_sum(df_trimestre, "CMV Revenda")
+
+        du_mes_default = dias_uteis_mes_cheio(dt_base) or 22.0
+        csp_default = abs(float(baseline.get(CAT_CSP_MANI, 0.0)))
+        cmv_ind_default = abs(float(baseline.get(CAT_CMV_IND, 0.0)))
+        rec_default = abs(float(baseline.get(CAT_ROB, 0.0)))
+        rec_fin_default = abs(media_mensal_trimestre(baseline, CAT_REC_FIN))
+        desp_fin_default = abs(media_mensal_trimestre(baseline, CAT_DESP_FIN))
+        p_juros_default = pct_sobre_rob(baseline, CAT_JUROS, 1.5)
 
         st.markdown("#### Painel de controle")
         st.caption(
-            "Informe trimestre, % variáveis sobre ROB e despesas fixas. "
+            "Pré-preenchido pelo Fluxo de Caixa quando disponível. "
             "O botão calcula a DRE sem gravar nada no banco."
         )
         col1, col2, col3 = st.columns(3)
         with col1:
             st.markdown("**Variáveis do Trimestre**")
-            csp_mani_tri = st.number_input("CSP Manipulação Último Tri (R$):", value=0.0, key="fc_csp")
-            cmv_ind_tri = st.number_input("CMV Industrializado Último Tri (R$):", value=0.0, key="fc_cmv_ind")
-            rec_total_tri = st.number_input("Recebimento Total Último Tri (R$):", value=0.0, key="fc_rec")
-            dias_uteis_mes = st.number_input("Dias Úteis Totais deste Mês:", value=22, min_value=1, key="fc_du")
+            csp_mani_tri = st.number_input(
+                "CSP Manipulação Último Tri (R$):",
+                value=float(csp_default),
+                key=f"fc_csp_{pk}",
+            )
+            cmv_ind_tri = st.number_input(
+                "CMV Industrializado Último Tri (R$):",
+                value=float(cmv_ind_default),
+                key=f"fc_cmv_ind_{pk}",
+            )
+            rec_total_tri = st.number_input(
+                "Recebimento Total Último Tri (R$):",
+                value=float(rec_default),
+                key=f"fc_rec_{pk}",
+            )
+            dias_uteis_mes = st.number_input(
+                "Dias Úteis Totais deste Mês:",
+                value=float(du_mes_default),
+                min_value=1.0,
+                key=f"fc_du_{pk}",
+            )
+            st.caption(f"Calendário comercial do mês: {du_mes_default:.2f} DU.".replace(".", ","))
         with col2:
             st.markdown("**% Despesas Variáveis (ROB)**")
-            p_mkt_dig = st.number_input("% Marketing Digital:", value=2.0, key="fc_mkt") / 100
-            p_imp = st.number_input("% Impostos (PIS/COFINS/ISS/ICMS):", value=8.5, key="fc_imp") / 100
-            p_postais = st.number_input("% Despesas Postais:", value=1.0, key="fc_post") / 100
-            p_comissao = st.number_input("% Comissão Vendas:", value=3.0, key="fc_com") / 100
-            p_cartao = st.number_input("% Taxa Cartão:", value=2.5, key="fc_cart") / 100
-            p_mkt_parc = st.number_input("% Mkt Parceiros:", value=1.0, key="fc_mktp") / 100
-            p_dev = st.number_input("% Devoluções:", value=0.5, key="fc_dev") / 100
+            pct_inputs: Dict[str, float] = {}
+            for cat, label in LINHAS_VARIAVEIS:
+                if cat in ("CMV_MATERIAIS", "CSP_MATERIAIS"):
+                    continue
+                default_pct = pct_sobre_rob(baseline, cat, DEFAULT_PCT_VARIAVEIS.get(cat, 0.0))
+                pct_inputs[cat] = (
+                    st.number_input(
+                        f"% {label}:",
+                        value=float(round(default_pct, 4)),
+                        key=f"fc_pct_{cat}_{pk}",
+                    )
+                    / 100.0
+                )
         with col3:
-            st.markdown("**Despesas Fixas e Outros**")
-            fixo_pessoal = st.number_input("Pessoal + Encargos + Terceiros (R$):", value=0.0, key="fc_pes")
-            fixo_infra = st.number_input("Aluguel/Luz/Gerais/Transporte (R$):", value=0.0, key="fc_infra")
-            fixo_outros = st.number_input("Mkt Sazonal/Bens/Tarifas (R$):", value=0.0, key="fc_out")
-            depreciacao = st.number_input("Depreciação (R$):", value=0.0, key="fc_dep")
-            p_ir_csll = st.number_input("% IR e CSLL:", value=4.0, key="fc_ir") / 100
-            rec_fin = st.number_input("Receita Financeira (R$):", value=0.0, key="fc_rfin")
-            desp_fin = st.number_input("Despesas Financeiras (R$):", value=0.0, key="fc_dfin")
-            p_juros_ant = st.number_input("% Juros Antecipação:", value=1.5, key="fc_juros") / 100
+            st.markdown("**Despesas Fixas (média mensal)**")
+            fixos_inputs: Dict[str, float] = {}
+            for cat, label in LINHAS_FIXAS:
+                default_fixo = abs(media_mensal_trimestre(baseline, cat))
+                fixos_inputs[cat] = st.number_input(
+                    f"{label} (R$):",
+                    value=float(round(default_fixo, 2)),
+                    key=f"fc_fix_{cat}_{pk}",
+                )
+            st.markdown("**Outros (manuais)**")
+            depreciacao = st.number_input("Depreciação (R$):", value=0.0, key=f"fc_dep_{pk}")
+            p_ir_csll = st.number_input("% IR e CSLL:", value=4.0, key=f"fc_ir_{pk}") / 100.0
+            rec_fin = st.number_input(
+                "Receita Financeira (R$):",
+                value=float(round(rec_fin_default, 2)),
+                key=f"fc_rfin_{pk}",
+            )
+            desp_fin = st.number_input(
+                "Despesas Financeiras (R$):",
+                value=float(round(desp_fin_default, 2)),
+                key=f"fc_dfin_{pk}",
+            )
+            p_juros_ant = (
+                st.number_input(
+                    "% Juros Antecipação:",
+                    value=float(round(p_juros_default, 4)),
+                    key=f"fc_juros_{pk}",
+                )
+                / 100.0
+            )
+            meta_pct = st.number_input(
+                "Meta de Margem Líquida (%):",
+                value=5.0,
+                min_value=0.01,
+                key=f"fc_meta_{pk}",
+            ) / 100.0
 
-        if st.button("Calcular Forecast (DRE)", type="primary", key="fc_calcular"):
+        if st.button("Calcular Forecast (DRE)", type="primary", key=f"fc_calcular_{pk}"):
             if dias_uteis_periodo == 0:
                 st.error("Erro: Período Atual tem 0 Dias Úteis mapeados.")
             else:
@@ -203,83 +481,141 @@ def render_forecast(
                 fc_cmv_rev = (cmv_rev_atual / dias_uteis_periodo) * dias_uteis_mes
                 fc_recebimento = (faturamento_atual / dias_uteis_periodo) * dias_uteis_mes
 
-                dif_cmv_req = (csp_mani_tri / cmv_req_trimestre) - 1 if cmv_req_trimestre > 0 else 0
-                dif_cmv_rev = (cmv_ind_tri / cmv_rev_trimestre) - 1 if cmv_rev_trimestre > 0 else 0
-                dif_recebimento = (rec_total_tri / fat_trimestre) - 1 if fat_trimestre > 0 else 0
+                dif_cmv_req = (csp_mani_tri / cmv_req_trimestre) - 1 if cmv_req_trimestre > 0 else 0.0
+                dif_cmv_rev = (cmv_ind_tri / cmv_rev_trimestre) - 1 if cmv_rev_trimestre > 0 else 0.0
+                dif_recebimento = (rec_total_tri / fat_trimestre) - 1 if fat_trimestre > 0 else 0.0
 
-                rob = (1 + dif_recebimento) * fc_recebimento
-                cmv_mat = -(1 + dif_cmv_rev) * fc_cmv_rev
-                csp_mat = -(1 + dif_cmv_req) * fc_cmv_req
+                rob_fc = (1 + dif_recebimento) * fc_recebimento
+                cmv_mat_fc = -(1 + dif_cmv_rev) * fc_cmv_rev
+                csp_mat_fc = -(1 + dif_cmv_req) * fc_cmv_req
 
-                mkt_dig = -(rob * p_mkt_dig)
-                impostos = -(rob * p_imp)
-                postais = -(rob * p_postais)
-                comissao = -(rob * p_comissao)
-                cartao = -(rob * p_cartao)
-                mkt_parc = -(rob * p_mkt_parc)
-                dev = -(rob * p_dev)
+                # Trimestre (média mensal Conta Azul / fallbacks)
+                rob_tri = abs(media_mensal_trimestre(baseline, CAT_ROB)) if tem_caixa else fat_trimestre / 3.0
+                cmv_mat_tri = media_mensal_trimestre(baseline, CAT_CMV_IND) if tem_caixa else -(cmv_rev_trimestre / 3.0)
+                csp_mat_tri = media_mensal_trimestre(baseline, CAT_CSP_MANI) if tem_caixa else -(cmv_req_trimestre / 3.0)
+                # Garante sinal negativo para custos no trimestre
+                if cmv_mat_tri > 0:
+                    cmv_mat_tri = -cmv_mat_tri
+                if csp_mat_tri > 0:
+                    csp_mat_tri = -csp_mat_tri
 
-                gasto_variavel = cmv_mat + csp_mat + mkt_dig + impostos + postais + comissao + cartao + mkt_parc + dev
-                margem_contrib = rob + gasto_variavel
+                vars_fc: Dict[str, float] = {}
+                vars_tri: Dict[str, float] = {}
+                for cat, _label in LINHAS_VARIAVEIS:
+                    if cat in ("CMV_MATERIAIS", "CSP_MATERIAIS"):
+                        continue
+                    p = pct_inputs.get(cat, 0.0)
+                    vars_fc[cat] = -(rob_fc * p)
+                    if tem_caixa:
+                        v = media_mensal_trimestre(baseline, cat)
+                        vars_tri[cat] = -abs(v) if v != 0 else -(rob_tri * p)
+                    else:
+                        vars_tri[cat] = -(rob_tri * p)
 
-                gasto_fixo = -(fixo_pessoal + fixo_infra + fixo_outros)
-                ebitda = margem_contrib + gasto_fixo
+                fixos_fc = {cat: -abs(val) for cat, val in fixos_inputs.items()}
+                fixos_tri = dict(fixos_fc)  # planilha: D = C para fixos
 
-                ir_csll = -(rob * p_ir_csll)
-                juros_ant = -(rob * p_juros_ant)
+                ir_csll_fc = -(rob_fc * p_ir_csll)
+                ir_csll_tri = -(rob_tri * p_ir_csll) if rob_tri else ir_csll_fc
+                juros_fc = -(rob_fc * p_juros_ant)
+                juros_tri = (
+                    media_mensal_trimestre(baseline, CAT_JUROS)
+                    if tem_caixa and CAT_JUROS in baseline
+                    else -(rob_tri * p_juros_ant)
+                )
+                if juros_tri > 0:
+                    juros_tri = -juros_tri
 
-                lucro_liquido = ebitda - depreciacao + ir_csll + rec_fin - desp_fin + juros_ant
-                markup = rob / abs(cmv_mat + csp_mat) if (cmv_mat + csp_mat) != 0 else 0
-
-                linhas_dre = [
-                    {"Conta": "Receita Operacional Bruta (ROB)", "Valor": rob, "Dif % (Trimestre)": f"{dif_recebimento*100:.1f}%"},
-                    {"Conta": "(-) CMV Materiais", "Valor": cmv_mat, "Dif % (Trimestre)": f"{dif_cmv_rev*100:.1f}%"},
-                    {"Conta": "(-) CSP Materiais", "Valor": csp_mat, "Dif % (Trimestre)": f"{dif_cmv_req*100:.1f}%"},
-                    {"Conta": "(-) Mkt Digital", "Valor": mkt_dig, "Dif % (Trimestre)": "-"},
-                    {"Conta": "(-) Impostos s/ Venda", "Valor": impostos, "Dif % (Trimestre)": "-"},
-                    {"Conta": "(-) Despesas Postais", "Valor": postais, "Dif % (Trimestre)": "-"},
-                    {"Conta": "(-) Comissão", "Valor": comissao, "Dif % (Trimestre)": "-"},
-                    {"Conta": "(-) Taxa de Cartão", "Valor": cartao, "Dif % (Trimestre)": "-"},
-                    {"Conta": "(-) Mkt Parceiros", "Valor": mkt_parc, "Dif % (Trimestre)": "-"},
-                    {"Conta": "(-) Devoluções", "Valor": dev, "Dif % (Trimestre)": "-"},
-                    {"Conta": "(=) Gasto Variável Total", "Valor": gasto_variavel, "Dif % (Trimestre)": "-"},
-                    {"Conta": "(=) MARGEM DE CONTRIBUIÇÃO", "Valor": margem_contrib, "Dif % (Trimestre)": "-"},
-                    {"Conta": "(-) Gasto Fixo Total", "Valor": gasto_fixo, "Dif % (Trimestre)": "-"},
-                    {"Conta": "(=) EBITDA", "Valor": ebitda, "Dif % (Trimestre)": "-"},
-                    {"Conta": "(-) Depreciação", "Valor": -depreciacao, "Dif % (Trimestre)": "-"},
-                    {"Conta": "(-) IR e CSLL", "Valor": ir_csll, "Dif % (Trimestre)": "-"},
-                    {"Conta": "(+) Receita Financeira", "Valor": rec_fin, "Dif % (Trimestre)": "-"},
-                    {"Conta": "(-) Despesas Financeiras", "Valor": -desp_fin, "Dif % (Trimestre)": "-"},
-                    {"Conta": "(-) Juros Antecipação", "Valor": juros_ant, "Dif % (Trimestre)": "-"},
-                    {"Conta": "(=) LUCRO LÍQUIDO", "Valor": lucro_liquido, "Dif % (Trimestre)": "-"},
-                    {"Conta": "MARKUP GERAL (Multiplicador)", "Valor": markup, "Dif % (Trimestre)": "-"},
-                ]
-
+                linhas_dre = _montar_linhas_dre(
+                    rob_tri=rob_tri,
+                    rob_fc=rob_fc,
+                    cmv_mat_tri=cmv_mat_tri,
+                    cmv_mat_fc=cmv_mat_fc,
+                    csp_mat_tri=csp_mat_tri,
+                    csp_mat_fc=csp_mat_fc,
+                    vars_tri=vars_tri,
+                    vars_fc=vars_fc,
+                    fixos_tri=fixos_tri,
+                    fixos_fc=fixos_fc,
+                    depreciacao=depreciacao,
+                    ir_csll_fc=ir_csll_fc,
+                    ir_csll_tri=ir_csll_tri,
+                    rec_fin=rec_fin,
+                    desp_fin=desp_fin,
+                    juros_fc=juros_fc,
+                    juros_tri=juros_tri,
+                )
                 df_dre = pd.DataFrame(linhas_dre)
 
-                def estilizador_dre(val):
-                    if isinstance(val, float):
-                        if val == markup:
-                            return f"{val:.2f}x"
-                        return fmt_br(val)
-                    return val
-
-                df_dre["Valor Projetado"] = df_dre["Valor"].apply(estilizador_dre)
-                from ui.components import tooltip_label
+                lucro_fc = float(df_dre.loc[df_dre["Conta"] == "Lucro Líquido", "Forecast (R$)"].iloc[0])
+                margem_liq = (lucro_fc / rob_fc) if abs(rob_fc) > 1e-9 else 0.0
+                meta_atingida = (margem_liq / meta_pct) if meta_pct > 0 else 0.0
+                denom_mat_fc = cmv_mat_fc + csp_mat_fc
+                denom_mat_tri = cmv_mat_tri + csp_mat_tri
+                markup_fc = rob_fc / abs(denom_mat_fc) if denom_mat_fc != 0 else 0.0
+                markup_tri = rob_tri / abs(denom_mat_tri) if denom_mat_tri != 0 else 0.0
 
                 st.markdown("### Demonstração de Resultado (Projeção)")
                 st.markdown(
                     f"<div style='margin-bottom:0.5rem;'>{tooltip_label('O que é o ROB', TIP_ROB)}</div>",
                     unsafe_allow_html=True,
                 )
+                st.caption(
+                    f"Ajustes vs trimestre — Recebimento: {_pct_fmt(dif_recebimento)} · "
+                    f"CMV Req: {_pct_fmt(dif_cmv_req)} · CMV Rev: {_pct_fmt(dif_cmv_rev)}"
+                )
+
+                k1, k2, k3 = st.columns(3, gap="small")
+                with k1:
+                    kpi_card("Markup Geral (Trimestre)", f"{markup_tri:.2f}x", tip="ROB ÷ |CMV+CSP| no trimestre.")
+                with k2:
+                    kpi_card("Markup Geral (Forecast)", f"{markup_fc:.2f}x", tip="ROB ÷ |CMV+CSP| no forecast.")
+                with k3:
+                    kpi_card(
+                        "% da Meta Atingida",
+                        f"{meta_atingida * 100:.1f}%".replace(".", ","),
+                        tip=f"Margem líquida forecast ({margem_liq*100:.2f}%) ÷ meta ({meta_pct*100:.1f}%).",
+                        delta=f"Meta {meta_pct*100:.1f}%".replace(".", ","),
+                        delta_dir="up" if meta_atingida >= 1 else ("down" if meta_atingida < 0.8 else "flat"),
+                    )
+
+                df_show = df_dre.copy()
+                for col in ("Trimestre (R$)", "Forecast (R$)", "Diferença (R$)"):
+                    df_show[col] = df_show[col].apply(lambda x: fmt_br(x, precision=2))
+                df_show["% ROB (Forecast)"] = df_show["% ROB (Forecast)"].apply(
+                    lambda x: f"{x * 100:.2f}%".replace(".", ",")
+                )
+
                 st.dataframe(
-                    df_dre[["Conta", "Valor Projetado", "Dif % (Trimestre)"]],
+                    _estilo_dre(df_show[["Conta", "Trimestre (R$)", "Forecast (R$)", "Diferença (R$)", "% ROB (Forecast)"]]),
                     use_container_width=True,
                     hide_index=True,
                 )
+
+                df_baseline_export = pd.DataFrame(
+                    [{"Macro_Categoria": k, "Valor Trimestre (R$)": v, "Média Mensal (R$)": v / 3.0} for k, v in sorted(baseline.items())]
+                )
                 download_excel_button(
                     "Baixar DRE projetada (Excel)",
-                    {"DRE_Projetada": df_dre[["Conta", "Valor", "Dif % (Trimestre)"]]},
-                    file_name=f"forecast_dre_{str(periodo_selecionado).replace('/', '-')}.xlsx",
-                    key="forecast_dl_dre",
+                    {
+                        "DRE_Projetada": df_dre,
+                        "Baseline_Caixa": df_baseline_export,
+                        "Parametros": pd.DataFrame(
+                            [
+                                {"Parametro": "Periodo", "Valor": periodo_selecionado},
+                                {"Parametro": "Dias Uteis Periodo", "Valor": dias_uteis_periodo},
+                                {"Parametro": "Dias Uteis Mes Cheio", "Valor": dias_uteis_mes},
+                                {"Parametro": "Dif % Recebimento", "Valor": dif_recebimento},
+                                {"Parametro": "Dif % CMV Req", "Valor": dif_cmv_req},
+                                {"Parametro": "Dif % CMV Rev", "Valor": dif_cmv_rev},
+                                {"Parametro": "Markup Trimestre", "Valor": markup_tri},
+                                {"Parametro": "Markup Forecast", "Valor": markup_fc},
+                                {"Parametro": "Margem Liquida Forecast", "Valor": margem_liq},
+                                {"Parametro": "Meta Margem", "Valor": meta_pct},
+                                {"Parametro": "% Meta Atingida", "Valor": meta_atingida},
+                            ]
+                        ),
+                    },
+                    file_name=f"forecast_dre_{pk}.xlsx",
+                    key=f"forecast_dl_dre_{pk}",
                 )

@@ -1283,5 +1283,15 @@ else:
     elif pagina == "fpna":
         render_fpna(render_aba_conciliacao_fpna)
     elif pagina == "forecast":
-        render_forecast(df_historico, df_atual, periodo_selecionado, dt_base, fmt_br)
+        render_forecast(
+            df_historico,
+            df_atual,
+            periodo_selecionado,
+            dt_base,
+            fmt_br,
+            df_ant=df_ant,
+            periodo_anterior=periodo_anterior,
+            df_caixa=df_caixa_global,
+            calcular_variacao_fn=calcular_variacao,
+        )
 

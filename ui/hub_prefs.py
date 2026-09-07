@@ -12,6 +12,7 @@ DEFAULT_KPIS: List[str] = [
     "margem_bruta",
     "cmv_total",
     "venda_du",
+    "du_mes",
     "caixa_saldo",
 ]
 

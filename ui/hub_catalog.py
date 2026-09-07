@@ -16,6 +16,7 @@ from src.utils import (
     nome_feriado_comercial,
     peso_comercial_dia,
 )
+from src.forecast_baseline import dias_uteis_mes_cheio
 from ui.caixa_metrics import totais_mes
 from ui.components import ef_card, kpi_card, tooltip_label
 from ui.theme import ACCENT, DANGER, mapa_cores_status, aplicar_tema_plotly
@@ -196,6 +197,17 @@ def _kpi_deducoes(ctx: HubCtx) -> Dict[str, Any]:
     return {"value": ctx.fmt_br(at, precision=2), "delta": None, "dir": "flat"}
 
 
+def _kpi_du_mes(ctx: HubCtx) -> Dict[str, Any]:
+    """Dias úteis comerciais ponderados do mês cheio do período selecionado."""
+    if ctx.df_atual.empty or "Data Fim DT" not in ctx.df_atual.columns:
+        return {"value": "—", "delta": None, "dir": "flat"}
+    dt = ctx.df_atual["Data Fim DT"].dropna()
+    if dt.empty:
+        return {"value": "—", "delta": None, "dir": "flat"}
+    du = dias_uteis_mes_cheio(dt.iloc[0])
+    return {"value": f"{du:.1f}".replace(".", ","), "delta": None, "dir": "flat"}
+
+
 # ----- Widgets -----
 
 def _render_calendario_du(ctx: HubCtx) -> None:
@@ -222,6 +234,7 @@ def _render_calendario_du(ctx: HubCtx) -> None:
     du = _max(df, "Qtde Dias Uteis")
     if du <= 0:
         du = apurar_calendario_comercial(d0, d1)
+    du_mes = dias_uteis_mes_cheio(d1)
     venda = _sum(df, "Venda Total")
     vdu = venda / du if du > 0 else 0.0
 
@@ -229,16 +242,22 @@ def _render_calendario_du(ctx: HubCtx) -> None:
         "Soma dos pesos comerciais do intervalo filtrado. "
         "Seg–sex 1,0; sáb 0,2; domingo/feriado 0,0."
     )
+    tip_du_mes = (
+        "Total de dias úteis comerciais ponderados do mês cheio "
+        f"({d1.strftime('%m/%Y')}), do dia 1 ao último dia do mês."
+    )
     tip_vdu = (
         "Ritmo de venda no período. "
         "Venda Total ÷ DU ponderados."
     )
     du_txt = str(round(du, 1)).replace(".", ",")
+    du_mes_txt = str(round(du_mes, 1)).replace(".", ",")
     vdu_txt = ctx.fmt_br(vdu, precision=2)
     st.markdown(
         f"<div class='ef-cal-meta'>"
         f"<b>Período:</b> {d0.strftime('%d/%m/%Y')} → {d1.strftime('%d/%m/%Y')} · "
-        f"{tooltip_label('DU ponderados', tip_du)}: <b>{du_txt}</b> · "
+        f"{tooltip_label('DU período', tip_du)}: <b>{du_txt}</b> · "
+        f"{tooltip_label('DU mês cheio', tip_du_mes)}: <b>{du_mes_txt}</b> · "
         f"{tooltip_label('Venda/DU', tip_vdu)}: <b>{vdu_txt}</b>"
         f"</div>",
         unsafe_allow_html=True,
@@ -454,6 +473,12 @@ CATALOG: List[CardDef] = [
         "deducoes_ana", "Auditoria", "Deduções CMV ANA", "kpi",
         "Ajustes automáticos de CMV aplicados na carga. Soma de Deducao CMV ANA no período.",
         _kpi_deducoes,
+    ),
+    CardDef(
+        "du_mes", "Competência", "DU mês cheio", "kpi",
+        "Total de dias úteis comerciais ponderados do mês corrente (1º ao último dia). "
+        "Seg–sex 1,0; sáb 0,2; domingo/feriado 0,0.",
+        _kpi_du_mes,
     ),
     CardDef(
         "calendario_du", "Widgets", "Calendário comercial", "widget",

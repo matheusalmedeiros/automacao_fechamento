@@ -8,8 +8,9 @@ Listas Ax / sementes de recorrência vêm de config/business_rules.local.json
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
-from typing import Dict, List
+from typing import Dict, List, Tuple
 
 PLANO_CONTAS_ANALITICO: Dict[str, str] = {
     "10901": "10901 - NF Estoque - Materia prima",
@@ -137,6 +138,86 @@ MARCADORES_TRANSFERENCIA: List[str] = [
     "TRANSFERÊNCIA",
 ]
 
+# Catálogo único (semente + Ax) para agrupar fornecedores no Bloco 4.
+# Ordem: mais longos primeiro, para "PROVISÃO de Pagamento Google" ganhar de "Google".
+_CATALOGO_FORNECEDORES_RAW: List[str] = []
+_vistos_catalogo: set = set()
+for _nome in (
+    SEMENTE_FORNECEDORES_RECORRENTES
+    + CHAVES_AX_TECH
+    + CHAVES_AX_MKT
+    + CHAVES_AX_3OS
+):
+    _chave = str(_nome).strip()
+    if not _chave:
+        continue
+    _lower = _chave.lower()
+    if _lower in _vistos_catalogo:
+        continue
+    _vistos_catalogo.add(_lower)
+    _CATALOGO_FORNECEDORES_RAW.append(_chave)
+
+CATALOGO_FORNECEDORES: List[Tuple[str, str]] = sorted(
+    [(n.lower(), n) for n in _CATALOGO_FORNECEDORES_RAW],
+    key=lambda t: len(t[0]),
+    reverse=True,
+)
+SEMENTE_CHAVES_LOWER: set = {s.lower() for s in SEMENTE_FORNECEDORES_RECORRENTES if s}
+
+_MESES_PT = (
+    r"janeiro|fevereiro|mar[cç]o|abril|maio|junho|julho|agosto|"
+    r"setembro|outubro|novembro|dezembro|"
+    r"jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez"
+)
+# Remove trechos de competência embutidos na descrição (evita fragmentar o mesmo fornecedor).
+_RE_DATA_DESCRICAO = re.compile(
+    rf"(?:"
+    rf"\bref\.?\s*(?:a\s+)?(?:{_MESES_PT})(?:\s*/\s*\d{{2,4}})?"
+    rf"|\breferente\s+(?:a\s+)?(?:{_MESES_PT})(?:\s*/\s*\d{{2,4}})?"
+    rf"|\b(?:{_MESES_PT})\s*/\s*\d{{2,4}}"
+    rf"|\b\d{{1,2}}\s*/\s*\d{{2,4}}"
+    rf")",
+    re.IGNORECASE,
+)
+_RE_ESPACOS = re.compile(r"\s+")
+_RE_SEPARADORES_SOLOS = re.compile(r"[\-_/|]+")
+
+
+def limpar_datas_descricao(texto: str) -> str:
+    """Remove referências a mês/ano da descrição antes de normalizar a chave."""
+    if not texto:
+        return ""
+    s = _RE_DATA_DESCRICAO.sub(" ", str(texto))
+    s = _RE_SEPARADORES_SOLOS.sub(" ", s)
+    s = _RE_ESPACOS.sub(" ", s).strip(" -_/|")
+    return s
+
+
+def resolver_chave_fornecedor(descricao: str) -> Tuple[str, str]:
+    """
+    Resolve chave de agrupamento + rótulo de exibição para o Bloco 4.
+
+    1) Match no catálogo (semente + Ax) → chave/rótulo canônicos.
+    2) Senão, limpa datas embutidas e normaliza o texto restante.
+    """
+    if descricao is None or (isinstance(descricao, float) and str(descricao) == "nan"):
+        return "", ""
+    bruto = str(descricao).strip()
+    if not bruto:
+        return "", ""
+
+    texto = _RE_ESPACOS.sub(" ", bruto).strip().lower()
+    for chave_lower, rotulo in CATALOGO_FORNECEDORES:
+        if chave_lower in texto:
+            return chave_lower, rotulo
+
+    limpo = limpar_datas_descricao(bruto)
+    chave = _RE_ESPACOS.sub(" ", limpo).strip().lower()
+    if not chave:
+        chave = texto
+    rotulo = limpo.strip() if limpo.strip() else bruto.strip()
+    return chave, rotulo
+
 
 def classificar_grupo_ax(descricao: str) -> str | None:
     """
@@ -192,8 +273,6 @@ def resolver_conta_analitica(codigo: str) -> str:
 
 def extrair_codigo_conta(categoria: str) -> str:
     """Extrai o código numérico (5 dígitos) do início da string de categoria."""
-    import re
-
     if categoria is None or (isinstance(categoria, float) and str(categoria) == "nan"):
         return ""
     texto = str(categoria).strip()

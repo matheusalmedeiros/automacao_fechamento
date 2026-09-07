@@ -3,7 +3,6 @@ Bloco 4 — Análise de Variação, Risco e Monitoramento de Recorrências (FP&A
 """
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
 from typing import List, Optional, Set
 
@@ -17,9 +16,11 @@ from src.plano_contas import (
     LIMITE_ALTO_RISCO,
     MIN_APARICOES_RECORRENCIA,
     PREFIXOS_RECORRENTES,
+    SEMENTE_CHAVES_LOWER,
     SEMENTE_FORNECEDORES_RECORRENTES,
     TOLERANCIA_ZERAMENTO,
     classificar_grupo_ax,
+    resolver_chave_fornecedor,
     rotulo_canonico_ax,
 )
 from src.utils import configurar_logger
@@ -38,11 +39,8 @@ class AnaliseRiscoResultado:
 
 def normalizar_chave_fornecedor(texto: str) -> str:
     """Normaliza texto de fornecedor/descrição para chave de agregação."""
-    if texto is None or (isinstance(texto, float) and pd.isna(texto)):
-        return ""
-    s = str(texto).strip()
-    s = re.sub(r"\s+", " ", s)
-    return s.lower()
+    chave, _ = resolver_chave_fornecedor(texto)
+    return chave
 
 
 def _ordenar_meses(meses: List[str]) -> List[str]:
@@ -67,29 +65,35 @@ def _meses_anteriores(mes_ano: str, n: int) -> List[str]:
 def _preparar_historico(df: pd.DataFrame) -> pd.DataFrame:
     if df is None or df.empty:
         return pd.DataFrame(columns=[
-            "mes_ano", "descricao", "chave_fornecedor", "valor",
+            "mes_ano", "descricao", "chave_fornecedor", "rotulo_fornecedor", "valor",
             "codigo_conta", "data_pagamento", "centro_custo", "origem",
         ])
     out = df.copy()
     if "descricao" not in out.columns:
         out["descricao"] = out.get("conta_analitica", pd.Series([""] * len(out))).astype(str)
     out["descricao"] = out["descricao"].fillna("").astype(str)
-    out["chave_fornecedor"] = out["descricao"].apply(normalizar_chave_fornecedor)
+    resolvidos = out["descricao"].apply(resolver_chave_fornecedor)
+    out["chave_fornecedor"] = resolvidos.apply(lambda t: t[0])
+    out["rotulo_fornecedor"] = resolvidos.apply(lambda t: t[1])
     out["valor"] = pd.to_numeric(out["valor"], errors="coerce").fillna(0.0)
     out = out[out["chave_fornecedor"] != ""].copy()
     return out
 
 
-def _match_semente(descricao: str) -> bool:
-    texto = str(descricao)
-    texto_lower = texto.lower()
+def _eh_chave_semente(chave: str, rotulo: str = "") -> bool:
+    """Verdadeiro se a chave canônica ou o rótulo pertence à semente / prefixos recorrentes."""
+    chave_l = (chave or "").lower()
+    if chave_l in SEMENTE_CHAVES_LOWER:
+        return True
     for semente in SEMENTE_FORNECEDORES_RECORRENTES:
-        if semente.lower() in texto_lower:
+        if semente.lower() == chave_l or semente.lower() in chave_l:
             return True
+    texto = f"{chave} {rotulo}".strip()
+    texto_lower = texto.lower()
     for prefixo in PREFIXOS_RECORRENTES:
-        if texto_lower.startswith(prefixo.lower()) or f" {prefixo.lower()}" in f" {texto_lower}":
+        p = prefixo.lower()
+        if texto_lower.startswith(p) or f" {p}" in f" {texto_lower}":
             return True
-        # Prefixo no início após normalização
         if texto.upper().startswith(prefixo.upper()):
             return True
     return False
@@ -109,7 +113,11 @@ def detectar_omissoes_recorrentes(df_hist: pd.DataFrame, mes_ano: str) -> pd.Dat
 
     agg = (
         df.groupby(["chave_fornecedor", "mes_ano"], as_index=False)
-        .agg(valor=("valor", "sum"), descricao=("descricao", "first"))
+        .agg(
+            valor=("valor", "sum"),
+            descricao=("descricao", "first"),
+            rotulo_fornecedor=("rotulo_fornecedor", "first"),
+        )
     )
 
     meses_janela = _meses_anteriores(mes_ano, JANELA_RECORRENCIA_MESES)
@@ -123,25 +131,25 @@ def detectar_omissoes_recorrentes(df_hist: pd.DataFrame, mes_ano: str) -> pd.Dat
             aparicoes=("mes_ano", "nunique"),
             valor_medio_hist=("valor", "mean"),
             descricao=("descricao", "first"),
+            rotulo_fornecedor=("rotulo_fornecedor", "first"),
             meses_presentes=("mes_ano", lambda s: ", ".join(_ordenar_meses(s.unique().tolist()))),
         ).reset_index()
         dinamicos = contagem[contagem["aparicoes"] >= MIN_APARICOES_RECORRENCIA]
     else:
         dinamicos = pd.DataFrame(columns=[
-            "chave_fornecedor", "aparicoes", "valor_medio_hist", "descricao", "meses_presentes",
+            "chave_fornecedor", "aparicoes", "valor_medio_hist", "descricao",
+            "rotulo_fornecedor", "meses_presentes",
         ])
 
-    # Semente: qualquer chave cujo texto case com a lista (no histórico ou no nome)
+    # Semente: chave canônica já resolvida — compara direto com o catálogo
     chaves_semente: Set[str] = set()
     rotulos_semente = {}
     for _, row in agg.iterrows():
-        if _match_semente(row["descricao"]):
-            chaves_semente.add(row["chave_fornecedor"])
-            rotulos_semente[row["chave_fornecedor"]] = row["descricao"]
-
-    # Também incluir sementes nunca vistas mas tipicamente esperadas (só se aparecerem no hist)
-    # — não inventamos chaves sem histórico; a semente só ativa se já houve match no histórico
-    # ou se a descrição do mês atual matchar e estiver zerada (coberto abaixo)
+        chave = row["chave_fornecedor"]
+        rotulo = row.get("rotulo_fornecedor") or row["descricao"]
+        if _eh_chave_semente(chave, rotulo):
+            chaves_semente.add(chave)
+            rotulos_semente[chave] = rotulo
 
     mapa_atual = dict(zip(atual["chave_fornecedor"], atual["valor"])) if not atual.empty else {}
 
@@ -152,7 +160,7 @@ def detectar_omissoes_recorrentes(df_hist: pd.DataFrame, mes_ano: str) -> pd.Dat
         valor_atual = float(mapa_atual.get(chave, 0.0))
         if abs(valor_atual) <= TOLERANCIA_ZERAMENTO:
             registros.append({
-                "fornecedor": row["descricao"],
+                "fornecedor": row.get("rotulo_fornecedor") or row["descricao"],
                 "chave_fornecedor": chave,
                 "origem_regra": "DINAMICO",
                 "meses_presentes": row["meses_presentes"],
@@ -212,11 +220,12 @@ def detectar_flutuacoes(df_hist: pd.DataFrame, mes_ano: str) -> pd.DataFrame:
     agg = df.groupby(["chave_fornecedor", "mes_ano"], as_index=False).agg(
         valor=("valor", "sum"),
         descricao=("descricao", "first"),
+        rotulo_fornecedor=("rotulo_fornecedor", "first"),
         codigo_conta=("codigo_conta", "first"),
     )
-    atual = agg[agg["mes_ano"] == mes_ano][["chave_fornecedor", "valor", "descricao", "codigo_conta"]].rename(
-        columns={"valor": "valor_at"}
-    )
+    atual = agg[agg["mes_ano"] == mes_ano][
+        ["chave_fornecedor", "valor", "descricao", "rotulo_fornecedor", "codigo_conta"]
+    ].rename(columns={"valor": "valor_at"})
     anterior = agg[agg["mes_ano"] == mes_ant][["chave_fornecedor", "valor"]].rename(
         columns={"valor": "valor_ant"}
     )
@@ -228,9 +237,11 @@ def detectar_flutuacoes(df_hist: pd.DataFrame, mes_ano: str) -> pd.DataFrame:
         ])
 
     merged = atual.merge(anterior, on="chave_fornecedor", how="outer").fillna({
-        "valor_at": 0.0, "valor_ant": 0.0, "descricao": "", "codigo_conta": "",
+        "valor_at": 0.0, "valor_ant": 0.0, "descricao": "",
+        "rotulo_fornecedor": "", "codigo_conta": "",
     })
-    # Preencher descrição ausente
+    if "rotulo_fornecedor" in merged.columns:
+        merged["rotulo_fornecedor"] = merged["rotulo_fornecedor"].fillna(merged["chave_fornecedor"])
     if "descricao" in merged.columns:
         merged["descricao"] = merged["descricao"].fillna(merged["chave_fornecedor"])
 
@@ -245,7 +256,7 @@ def detectar_flutuacoes(df_hist: pd.DataFrame, mes_ano: str) -> pd.DataFrame:
             pct = delta / abs(ant)
         if abs(pct) > LIMIAR_VARIACAO_PCT and abs(delta) > LIMIAR_VARIACAO_ABS:
             alertas.append({
-                "fornecedor": row.get("descricao") or row["chave_fornecedor"],
+                "fornecedor": row.get("rotulo_fornecedor") or row.get("descricao") or row["chave_fornecedor"],
                 "chave_fornecedor": row["chave_fornecedor"],
                 "codigo_conta": row.get("codigo_conta", ""),
                 "mes_anterior": mes_ant,
@@ -309,12 +320,12 @@ def construir_matriz_temporal(
         aggfunc="sum",
         fill_value=0.0,
     )
-    # Rótulo amigável: usa a descrição mais frequente
+    # Rótulo canônico (catálogo Ax/semente) ou descrição limpa; fallback = chave
     rotulos = (
-        df.groupby("chave_fornecedor")["descricao"]
+        df.groupby("chave_fornecedor")["rotulo_fornecedor"]
         .agg(lambda s: s.value_counts().index[0] if len(s) else "")
     )
-    pivot.index = pivot.index.map(lambda k: rotulos.get(k, k))
+    pivot.index = pivot.index.map(lambda k: rotulos.get(k, k) or k)
     pivot.index.name = "Fornecedor / Descrição"
 
     meses_ord = _ordenar_meses([c for c in pivot.columns])
@@ -341,8 +352,19 @@ def construir_matrizes_ax_comparativas(
     Monta pivots fornecedor × meses para AX_TECH, AX_MKT e AX_3OS.
     - Linhas agrupadas pela chave canônica Ax (ex.: Conta Azul, Tangerino).
     - Colunas em fila contínua 01..último mês do ano com dados (gaps = 0).
+    - Retorna também ``_qtd``: mesma grade com contagem de lançamentos (útil para
+      detectar vários pagamentos do mesmo item no mês, ex.: competências anteriores).
     """
-    vazios = {"AX_TECH": pd.DataFrame(), "AX_MKT": pd.DataFrame(), "AX_3OS": pd.DataFrame()}
+    vazios = {
+        "AX_TECH": pd.DataFrame(),
+        "AX_MKT": pd.DataFrame(),
+        "AX_3OS": pd.DataFrame(),
+        "_qtd": {
+            "AX_TECH": pd.DataFrame(),
+            "AX_MKT": pd.DataFrame(),
+            "AX_3OS": pd.DataFrame(),
+        },
+    }
     if df_lancamentos is None or df_lancamentos.empty:
         return vazios
 
@@ -383,7 +405,13 @@ def construir_matrizes_ax_comparativas(
             colunas_mes.append(cursor.strftime("%m/%Y"))
             cursor += pd.DateOffset(months=1)
 
-    resultado = {}
+    resultado = {
+        "_qtd": {
+            "AX_TECH": pd.DataFrame(),
+            "AX_MKT": pd.DataFrame(),
+            "AX_3OS": pd.DataFrame(),
+        },
+    }
     for grupo in ("AX_TECH", "AX_MKT", "AX_3OS"):
         subset = df[df["grupo_ax"] == grupo]
         if subset.empty:
@@ -400,11 +428,30 @@ def construir_matrizes_ax_comparativas(
         pivot.index.name = "Fornecedor / Descrição"
         pivot = pivot.reindex(columns=colunas_mes, fill_value=0.0)
         pivot["Saldo"] = pivot.sum(axis=1)
-        pivot = pivot.reindex(pivot["Saldo"].abs().sort_values(ascending=False).index)
+        ordem = pivot["Saldo"].abs().sort_values(ascending=False).index
+        pivot = pivot.reindex(ordem)
 
         totais = pivot.sum(axis=0)
         totais.name = "Saldo"
         resultado[grupo] = pd.concat([pivot, totais.to_frame().T])
+
+        # Contagem de lançamentos (mesma ordem de linhas da matriz de valores)
+        pivot_qtd = subset.pivot_table(
+            index="rotulo_ax",
+            columns="mes_ano",
+            values="valor",
+            aggfunc="count",
+            fill_value=0,
+        )
+        pivot_qtd.index.name = "Fornecedor / Descrição"
+        pivot_qtd = pivot_qtd.reindex(columns=colunas_mes, fill_value=0)
+        pivot_qtd = pivot_qtd.reindex(ordem, fill_value=0)
+        pivot_qtd["Saldo"] = pivot_qtd[colunas_mes].sum(axis=1)
+        # Inteiros limpos
+        pivot_qtd = pivot_qtd.astype(int)
+        totais_qtd = pivot_qtd.sum(axis=0).astype(int)
+        totais_qtd.name = "Saldo"
+        resultado["_qtd"][grupo] = pd.concat([pivot_qtd, totais_qtd.to_frame().T])
 
     return resultado
 

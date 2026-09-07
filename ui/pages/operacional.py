@@ -10,6 +10,7 @@ from dateutil.relativedelta import relativedelta
 
 from ui.components import ef_card, kpi_card, pill, section_header
 from ui.export_excel import download_excel_button
+from ui.raw_alerts import render_alerta_cmv_ana_raw
 from ui.theme import DANGER, SUCCESS, aplicar_tema_plotly, estilo_linha_stenix
 
 METRICAS_VAR = [
@@ -289,6 +290,7 @@ def render_operacional(
         tip="BI de competência FCERTA. Use os gráficos para tendência, a matriz para números e a auditoria para erros.",
         kicker="Business Intelligence",
     )
+    render_alerta_cmv_ana_raw()
 
     tab_bi, tab_matriz, tab_aud, tab_pop = st.tabs(
         ["Gráficos BI", "Matriz Consolidada", "Auditoria", "Tutorial POP"]

@@ -70,6 +70,27 @@ def test_rotulo_canonico_ax():
     assert rotulo_canonico_ax("Pagamento Tangerino") == "Tangerino"
 
 
+def test_matriz_ax_qtd_lancamentos():
+    """Vários lançamentos do mesmo item no mês → qtd > 1 (ex.: competências anteriores)."""
+    df = pd.DataFrame([
+        {"mes_ano": "03/2026", "descricao": "Google referente janeiro/26", "valor": -50000.0},
+        {"mes_ano": "03/2026", "descricao": "Google referente fev/26", "valor": -30000.0},
+        {"mes_ano": "03/2026", "descricao": "Google", "valor": -2000.0},
+        {"mes_ano": "04/2026", "descricao": "Google", "valor": -60000.0},
+        {"mes_ano": "03/2026", "descricao": "Tangerino mensal", "valor": -636.0},
+        {"mes_ano": "04/2026", "descricao": "Tangerino mensal", "valor": -636.0},
+    ])
+    matrizes = construir_matrizes_ax_comparativas(df, ano_filtro=2026)
+    qtd_mkt = matrizes["_qtd"]["AX_MKT"]
+    qtd_tech = matrizes["_qtd"]["AX_TECH"]
+
+    assert int(qtd_mkt.loc["Google", "03/2026"]) == 3
+    assert int(qtd_mkt.loc["Google", "04/2026"]) == 1
+    assert int(qtd_mkt.loc["Google", "Saldo"]) == 4
+    assert int(qtd_tech.loc["Tangerino", "03/2026"]) == 1
+    assert int(qtd_mkt.loc["Saldo", "03/2026"]) == 3
+
+
 def test_matriz_ax_filtro_ano():
     df = pd.DataFrame([
         {"mes_ano": "12/2025", "descricao": "Tangerino", "valor": -100.0},

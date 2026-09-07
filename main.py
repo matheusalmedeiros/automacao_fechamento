@@ -14,7 +14,11 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 from src.utils import configurar_logger
-from src.extrator import processar_extrato_erp, processar_lote_conta_azul
+from src.extrator import (
+    processar_extrato_erp,
+    processar_lote_conta_azul,
+    auditar_integridade_cmv_ana,
+)
 from src.processador import reconciliar_anomalias_custo, processar_fluxo_caixa_conta_azul
 from src.database import salvar_no_banco_sql, salvar_caixa_conta_azul
 from src.schema import obter_caminho_db, verificar_integridade
@@ -104,6 +108,17 @@ def auditar_arquivos_fcerta() -> bool:
 
     if arquivos_faltantes:
         erro_msg = f"Auditoria FCERTA falhou! Faltam arquivos: {', '.join(arquivos_faltantes)}"
+        logger.critical(erro_msg)
+        raise ValueError(erro_msg)
+
+    # CMV ANA deve ser analítico (itens com data), não o CMV sintético renomeado
+    problemas_ana = [r for r in auditar_integridade_cmv_ana(caminho_raw) if not r["ok"]]
+    if problemas_ana:
+        detalhes = "; ".join(r["mensagem"] for r in problemas_ana)
+        erro_msg = (
+            "Auditoria CMV ANA falhou — arquivo(s) no formato errado. "
+            f"{detalhes}"
+        )
         logger.critical(erro_msg)
         raise ValueError(erro_msg)
 

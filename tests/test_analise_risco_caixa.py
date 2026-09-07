@@ -9,7 +9,7 @@ from src.analise_risco_caixa import (
     executar_analise_risco_caixa,
     normalizar_chave_fornecedor,
 )
-from src.plano_contas import LIMITE_ALTO_RISCO
+from src.plano_contas import LIMITE_ALTO_RISCO, limpar_datas_descricao, resolver_chave_fornecedor
 
 
 def _row(descricao, valor, mes, codigo="41499"):
@@ -27,6 +27,24 @@ def _row(descricao, valor, mes, codigo="41499"):
 
 def test_normalizar_chave():
     assert normalizar_chave_fornecedor("  PJ  Savio   Melo ") == "pj savio melo"
+
+
+def test_resolver_chave_consolida_google_com_data():
+    variantes = [
+        "Google referente janeiro/26",
+        "Google referente jan/26",
+        "Google referente fev/26",
+        "Google",
+    ]
+    chaves = {resolver_chave_fornecedor(v)[0] for v in variantes}
+    assert chaves == {"google"}
+    rotulos = {resolver_chave_fornecedor(v)[1] for v in variantes}
+    assert rotulos == {"Google"}
+
+
+def test_limpar_datas_descricao():
+    assert limpar_datas_descricao("Fornecedor XYZ referente janeiro/26").lower() == "fornecedor xyz"
+    assert "fev" not in limpar_datas_descricao("Acme ref. fev/2026").lower()
 
 
 def test_omissao_semente_ausente():
@@ -92,6 +110,48 @@ def test_matriz_saldo_linha_coluna():
     # Rodapé = soma das colunas (exceto a própria linha Saldo)
     corpo = matriz.drop(index="Saldo")
     assert abs(corpo["Saldo"].sum() - matriz.loc["Saldo", "Saldo"]) < 0.01
+
+
+def test_consolida_fornecedor_com_data_na_descricao():
+    """Caso real: variantes 'Google referente jan/fev' devem virar UMA linha."""
+    df = pd.DataFrame([
+        _row("Google referente janeiro/26", -81861.66, "03/2026", codigo="41607"),
+        _row("Google referente fev/26", -58879.91, "03/2026", codigo="41607"),
+        _row("Google", -2404.50, "03/2026", codigo="41607"),
+        _row("Google", -2450.00, "04/2026", codigo="41607"),
+    ])
+    matriz = construir_matriz_temporal(df)
+    linhas_google = [i for i in matriz.index if "google" in str(i).lower()]
+    assert len(linhas_google) == 1
+    # Total consolidado de março = soma das 3 variantes
+    assert abs(float(matriz.loc[linhas_google[0], "03/2026"]) - (-143146.07)) < 0.02
+
+
+def test_flutuacao_compara_totais_consolidados_google():
+    """Sem fragmentação: flutuações usam total do fornecedor, não cada variante de texto."""
+    df = pd.DataFrame([
+        _row("Google referente janeiro/26", -50000.00, "03/2026", codigo="41607"),
+        _row("Google referente fev/26", -30000.00, "03/2026", codigo="41607"),
+        _row("Google", -20000.00, "03/2026", codigo="41607"),
+        # Abril: mesmo fornecedor, total estável (~-100k) — NÃO deve alarmar
+        _row("Google", -98000.00, "04/2026", codigo="41607"),
+        _row("Google", -2000.00, "04/2026", codigo="41607"),
+    ])
+    flut = detectar_flutuacoes(df, "04/2026")
+    google = flut[flut["chave_fornecedor"] == "google"] if not flut.empty else flut
+    assert google.empty, "Total 03 vs 04 é estável (~100k); não deveria haver alerta de flutuação"
+
+    # Agora com variação real consolidada (>30% e >R$2k)
+    df2 = pd.DataFrame([
+        _row("Google referente janeiro/26", -50000.00, "03/2026", codigo="41607"),
+        _row("Google referente fev/26", -50000.00, "03/2026", codigo="41607"),
+        _row("Google", -40000.00, "04/2026", codigo="41607"),
+    ])
+    flut2 = detectar_flutuacoes(df2, "04/2026")
+    assert not flut2.empty
+    row = flut2[flut2["chave_fornecedor"] == "google"].iloc[0]
+    assert abs(row["valor_ant"] - (-100000.0)) < 0.01
+    assert abs(row["valor_at"] - (-40000.0)) < 0.01
 
 
 def test_executar_analise_completa():

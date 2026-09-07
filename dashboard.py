@@ -267,6 +267,39 @@ def _estilizar_matriz_ax(matriz: pd.DataFrame, mes_destaque: str):
     return styler
 
 
+def _estilizar_matriz_ax_qtd(matriz: pd.DataFrame, mes_destaque: str):
+    """Formata contagens e destaca qtd ≥ 2 (possível cobertura de competências anteriores)."""
+    if matriz is None or matriz.empty:
+        return matriz
+
+    bg_saldo, bg_mes, bg_multi, fg = "#e8eef5", "#c6efce", "#fff3cd", "#1F2937"
+
+    styler = matriz.style.format(lambda v: "" if pd.isna(v) else f"{int(v)}")
+
+    def _highlight_row(row):
+        if str(row.name) == "Saldo":
+            return [f"font-weight: bold; background-color: {bg_saldo}; color: {fg}"] * len(row)
+        styles = []
+        for col_name, val in row.items():
+            try:
+                n = int(val)
+            except (TypeError, ValueError):
+                n = 0
+            # Fundo claro + texto escuro só onde há highlight; demais células
+            # ficam com estilo vazio para o tema Streamlit (dark/light) controlar a cor.
+            if col_name == "Saldo":
+                styles.append(f"font-weight: bold; background-color: {bg_saldo}; color: {fg}")
+            elif n >= 2:
+                styles.append(f"background-color: {bg_multi}; font-weight: bold; color: {fg}")
+            elif col_name == mes_destaque:
+                styles.append(f"background-color: {bg_mes}; color: {fg}")
+            else:
+                styles.append("")
+        return styles
+
+    return styler.apply(_highlight_row, axis=1)
+
+
 def render_painel_ax_auto(df_lanc: pd.DataFrame, mes_exibir: str):
     """Painel visível Ax Tech / Mkt / 3os classificados automaticamente do extrato."""
     st.markdown("---")
@@ -313,7 +346,9 @@ def render_painel_ax_auto(df_lanc: pd.DataFrame, mes_exibir: str):
     st.markdown("#### Comparativo Ax — mês a mês")
     st.caption(
         "Pivot por fornecedor/categoria × meses (Saldo na linha e na coluna). "
-        f"Coluna destacada = mês de apuração **{mes_exibir}**."
+        f"Coluna destacada = mês de apuração **{mes_exibir}**. "
+        "A grade de **qtd. lançamentos** mostra quantas vezes o item entrou no mês "
+        "(amarelo = 2+ no período — possível cobertura de competências anteriores)."
     )
 
     anos_disp = sorted({
@@ -334,6 +369,7 @@ def render_painel_ax_auto(df_lanc: pd.DataFrame, mes_exibir: str):
     )
 
     matrizes_ax = construir_matrizes_ax_comparativas(base, ano_filtro=int(ano_filtro))
+    matrizes_qtd = matrizes_ax.get("_qtd") or {}
     mes_ant = mes_anterior(mes_exibir)
 
     tab_c_tech, tab_c_mkt, tab_c_3os = st.tabs([
@@ -355,9 +391,21 @@ def render_painel_ax_auto(df_lanc: pd.DataFrame, mes_exibir: str):
             total_atual = float(matriz.loc["Saldo", mes_exibir]) if mes_exibir in matriz.columns else 0.0
             total_ant = float(matriz.loc["Saldo", mes_ant]) if mes_ant in matriz.columns else 0.0
             delta = total_atual - total_ant
+
+            matriz_q = matrizes_qtd.get(chave, pd.DataFrame())
+            qtd_atual = (
+                int(matriz_q.loc["Saldo", mes_exibir])
+                if (not matriz_q.empty and mes_exibir in matriz_q.columns)
+                else 0
+            )
+            qtd_ant = (
+                int(matriz_q.loc["Saldo", mes_ant])
+                if (not matriz_q.empty and mes_ant in matriz_q.columns)
+                else 0
+            )
             st.caption(
-                f"{titulo} — {mes_exibir}: {_fmt_moeda_ax_contabil(total_atual)} "
-                f"| {mes_ant}: {_fmt_moeda_ax_contabil(total_ant)} "
+                f"{titulo} — {mes_exibir}: {_fmt_moeda_ax_contabil(total_atual)} ({qtd_atual} lanç.) "
+                f"| {mes_ant}: {_fmt_moeda_ax_contabil(total_ant)} ({qtd_ant} lanç.) "
                 f"| Δ: {_fmt_moeda_ax_contabil(delta)}"
             )
             styler = _estilizar_matriz_ax(matriz, mes_exibir)
@@ -367,7 +415,21 @@ def render_painel_ax_auto(df_lanc: pd.DataFrame, mes_exibir: str):
                 height=min(520, 80 + 28 * len(matriz)),
             )
 
+            if not matriz_q.empty:
+                st.markdown("##### Qtd. lançamentos por fornecedor / mês")
+                st.caption(
+                    "Celulas em amarelo = 2 ou mais lançamentos do mesmo item no mês "
+                    "(ex.: Google jan + Google fev pagos no mesmo mês)."
+                )
+                styler_q = _estilizar_matriz_ax_qtd(matriz_q, mes_exibir)
+                st.dataframe(
+                    styler_q,
+                    use_container_width=True,
+                    height=min(420, 80 + 28 * len(matriz_q)),
+                )
+
     grupos["_matrizes"] = matrizes_ax
+    grupos["_matrizes_qtd"] = matrizes_qtd
     return grupos
 
 
@@ -718,6 +780,17 @@ def render_aba_conciliacao_fpna():
                 mdf = matrizes.get(chave)
                 if mdf is not None and not mdf.empty:
                     mdf.to_excel(writer, sheet_name=nome_aba)
+                    sheets_escritas += 1
+            matrizes_qtd = grupos_ax.get("_matrizes_qtd") or matrizes.get("_qtd") or {}
+            mapa_qtd = {
+                "AX_TECH": "Ax_Tech_Qtd",
+                "AX_MKT": "Ax_Mkt_Qtd",
+                "AX_3OS": "Ax_3os_Qtd",
+            }
+            for chave, nome_aba in mapa_qtd.items():
+                qdf = matrizes_qtd.get(chave)
+                if qdf is not None and not qdf.empty:
+                    qdf.to_excel(writer, sheet_name=nome_aba)
                     sheets_escritas += 1
         if resultado_b4 is not None:
             if not resultado_b4.omissoes.empty:

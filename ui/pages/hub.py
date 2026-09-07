@@ -6,7 +6,7 @@ from typing import Callable, List
 import pandas as pd
 import streamlit as st
 
-from ui.components import section_header
+from ui.components import section_header, tooltip_label
 from ui.hub_catalog import (
     CATALOG_BY_ID,
     HubCtx,
@@ -16,6 +16,8 @@ from ui.hub_catalog import (
     render_widget,
 )
 from ui.hub_prefs import default_layout, load_layout, save_layout
+from ui.raw_alerts import render_alerta_cmv_ana_raw
+from src.forecast_baseline import dias_uteis_mes_cheio
 
 
 def _ensure_layout_state() -> None:
@@ -88,6 +90,26 @@ def _chunk(items: List[str], n: int) -> List[List[str]]:
     return [items[i : i + n] for i in range(0, len(items), n)]
 
 
+def _du_periodo(df: pd.DataFrame) -> float | None:
+    if df is None or df.empty or "Qtde Dias Uteis" not in df.columns:
+        return None
+    valor = float(df["Qtde Dias Uteis"].max() or 0)
+    return valor if valor > 0 else None
+
+
+def _du_mes_de(df: pd.DataFrame) -> float | None:
+    if df is None or df.empty or "Data Fim DT" not in df.columns:
+        return None
+    dt_fim = df["Data Fim DT"].dropna()
+    if dt_fim.empty:
+        return None
+    return dias_uteis_mes_cheio(dt_fim.iloc[0])
+
+
+def _fmt_du(valor: float) -> str:
+    return f"{valor:.1f}".replace(".", ",")
+
+
 def render_hub(
     df_atual: pd.DataFrame,
     df_ant: pd.DataFrame,
@@ -109,6 +131,33 @@ def render_hub(
         tip="Visão rápida de competência, caixa e alertas. Personalize os cards; o layout fica salvo neste computador.",
         kicker="Visão geral",
     )
+
+    render_alerta_cmv_ana_raw()
+
+    # DU sempre visível: mês cheio do atual + DU de cada período (base e comparação)
+    du_mes = _du_mes_de(df_atual)
+    du_periodo = _du_periodo(df_atual)
+    du_periodo_ant = _du_periodo(df_ant)
+    if du_mes is not None or du_periodo is not None:
+        rotulo_atual = periodo_selecionado or "período"
+        rotulo_ant = periodo_anterior or "comparação"
+        partes = []
+        if du_mes is not None:
+            partes.append(
+                f"{tooltip_label('DU mês cheio', 'Total de dias úteis comerciais do mês atual (seg–sex 1,0; sáb 0,2; domingo/feriado 0,0) — mês inteiro, não só o período filtrado.')}: <b>{_fmt_du(du_mes)}</b>"
+            )
+        if du_periodo is not None:
+            partes.append(
+                f"{tooltip_label(f'DU {rotulo_atual}', 'Dias úteis ponderados no intervalo Data inicial → Data Fim do fechamento selecionado.')}: <b>{_fmt_du(du_periodo)}</b>"
+            )
+        if du_periodo_ant is not None:
+            partes.append(
+                f"{tooltip_label(f'DU {rotulo_ant}', 'Dias úteis ponderados no período de comparação (mesmo recorte: Data inicial → Data Fim).')}: <b>{_fmt_du(du_periodo_ant)}</b>"
+            )
+        st.markdown(
+            f"<div class='ef-hub-meta'>{' · '.join(partes)}</div>",
+            unsafe_allow_html=True,
+        )
 
     _render_customizer()
 

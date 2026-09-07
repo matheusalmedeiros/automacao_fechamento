@@ -16,6 +16,10 @@ from src.utils import configurar_logger
 
 logger = configurar_logger("extrator")
 
+# Linhas mínimas com data DD/MM/YY no CMV ANA (relatório sintético costuma ter 0).
+MIN_LINHAS_CMV_ANA = 50
+_RE_LINHA_ANA = re.compile(r"^\s*\d{2}/\d{2}/\d{2}\b")
+
 # Índices 0-based das colunas Excel do Conta Azul (L=11, Y=24, AA=26)
 COL_VALOR_IDX = 11
 COL_CATEGORIA_IDX = 24
@@ -29,6 +33,93 @@ NOMES_DATA_PAGAMENTO = (
     "Data movimento",
     "Data Movimento",
 )
+
+
+def contar_linhas_analiticas_cmv_ana(caminho: Path | str) -> int:
+    """Conta linhas no formato analítico (data DD/MM/YY + ≥8 tokens)."""
+    path = Path(caminho)
+    if not path.exists() or not path.is_file():
+        return 0
+    try:
+        with path.open("r", encoding="latin-1") as f:
+            n = 0
+            for linha in f:
+                if _RE_LINHA_ANA.match(linha) and len(linha.split()) >= 8:
+                    n += 1
+            return n
+    except OSError:
+        return 0
+
+
+def validar_arquivo_cmv_ana(caminho: Path | str) -> dict:
+    """
+    Verifica se o arquivo é CMV Analítico (itens com data), não o CMV sintético.
+    Retorna dict: ok, periodo, arquivo, linhas, mensagem.
+    """
+    path = Path(caminho)
+    nome = path.name
+    match = re.search(r"(\d{2}\.\d{2})", nome)
+    periodo = match.group(1) if match else "?"
+    if not path.exists():
+        return {
+            "ok": False,
+            "periodo": periodo,
+            "arquivo": nome,
+            "linhas": 0,
+            "mensagem": f"{nome}: arquivo não encontrado.",
+        }
+    linhas = contar_linhas_analiticas_cmv_ana(path)
+    if linhas == 0:
+        return {
+            "ok": False,
+            "periodo": periodo,
+            "arquivo": nome,
+            "linhas": 0,
+            "mensagem": (
+                f"{nome}: parece CMV sintético (0 linhas analíticas). "
+                "No FCERTA exporte o relatório CMV Analítico (itens com data), "
+                "não o CMV geral por setor."
+            ),
+        }
+    if linhas < MIN_LINHAS_CMV_ANA:
+        return {
+            "ok": False,
+            "periodo": periodo,
+            "arquivo": nome,
+            "linhas": linhas,
+            "mensagem": (
+                f"{nome}: só {linhas} linha(s) analítica(s) (mínimo {MIN_LINHAS_CMV_ANA}). "
+                "Confira se o arquivo está completo."
+            ),
+        }
+    return {
+        "ok": True,
+        "periodo": periodo,
+        "arquivo": nome,
+        "linhas": linhas,
+        "mensagem": f"{nome}: OK ({linhas} linhas analíticas).",
+    }
+
+
+def auditar_integridade_cmv_ana(caminho_raw: Path | str | None = None) -> List[dict]:
+    """Audita todos os CMV ANA em data/raw/. Retorna lista de resultados (ok/erro)."""
+    root = Path(caminho_raw) if caminho_raw else Path(PATHS["RAW"])
+    if not root.exists():
+        return []
+    resultados = []
+    for path in sorted(root.iterdir()):
+        if not path.is_file():
+            continue
+        nome_u = path.name.upper()
+        if not nome_u.endswith(".TXT"):
+            continue
+        if "CMV ANA" not in nome_u and "CMV_ANA" not in nome_u:
+            continue
+        # Aceita "CMV ANA xx.xx.TXT"
+        if "ANA" not in nome_u:
+            continue
+        resultados.append(validar_arquivo_cmv_ana(path))
+    return resultados
 
 ALIAS_DESCRICAO = (
     "fornecedor",

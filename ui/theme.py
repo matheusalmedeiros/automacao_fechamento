@@ -563,6 +563,16 @@ def inject_styles() -> None:
     font-size: var(--ef-text-sm);
     margin-bottom: var(--ef-space-2);
   }}
+  .ef-hub-meta {{
+    color: var(--ef-muted);
+    font-size: var(--ef-text-xs);
+    margin: -0.35rem 0 var(--ef-space-2) 0;
+    letter-spacing: 0.01em;
+  }}
+  .ef-hub-meta b {{
+    color: var(--ef-text);
+    font-weight: 600;
+  }}
   .ef-page-kicker {{
     font-size: var(--ef-text-xs);
     font-weight: 700;

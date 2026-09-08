@@ -18,8 +18,8 @@ from src.utils import (
 )
 from src.forecast_baseline import dias_uteis_mes_cheio
 from ui.caixa_metrics import totais_mes
-from ui.components import ef_card, kpi_card, tooltip_label
-from ui.theme import ACCENT, DANGER, mapa_cores_status, aplicar_tema_plotly
+from ui.components import ef_card, kpi_card, tooltip_icon, tooltip_label
+from ui.theme import ACCENT, CHART_LINE, DANGER, mapa_cores_status, aplicar_tema_plotly, estilo_linha_stenix
 
 
 @dataclass
@@ -213,20 +213,16 @@ def _kpi_du_mes(ctx: HubCtx) -> Dict[str, Any]:
 def _render_calendario_du(ctx: HubCtx) -> None:
     import html as html_mod
 
-    st.markdown("#### Calendário comercial")
-    st.markdown(
-        f"<div class='ef-cal-hint'>"
-        f"{tooltip_label('Peso DU por dia', 'Mostra quanto cada dia conta no calendário comercial. Seg–sex 1,0; sábado 0,2; domingo/feriado 0,0 — passe o mouse no ponto âmbar para o nome do feriado.')}</div>",
-        unsafe_allow_html=True,
-    )
     df = ctx.df_atual
     if df.empty or "Data inicial" not in df.columns:
+        st.markdown("#### Calendário comercial")
         st.info("Sem datas para montar o calendário comercial.")
         return
 
     dt_ini = pd.to_datetime(df["Data inicial"].iloc[0], dayfirst=True, errors="coerce")
     dt_fim = pd.to_datetime(df["Data Fim"].iloc[0], dayfirst=True, errors="coerce")
     if pd.isna(dt_ini) or pd.isna(dt_fim):
+        st.markdown("#### Calendário comercial")
         st.info("Datas do período inválidas.")
         return
 
@@ -234,17 +230,20 @@ def _render_calendario_du(ctx: HubCtx) -> None:
     du = _max(df, "Qtde Dias Uteis")
     if du <= 0:
         du = apurar_calendario_comercial(d0, d1)
+    # Mês cheio (1º → último dia), mesmo com fechamento parcial / dias ainda fora do período
     du_mes = dias_uteis_mes_cheio(d1)
     venda = _sum(df, "Venda Total")
     vdu = venda / du if du > 0 else 0.0
 
+    tip_du_mes = (
+        "Total de dias úteis comerciais do mês "
+        f"({d1.strftime('%m/%Y')}), do dia 1 ao último dia — "
+        "inclui dias ainda fora do período de fechamento. "
+        "Seg–sex 1,0; sáb 0,2; domingo/feriado 0,0."
+    )
     tip_du = (
         "Soma dos pesos comerciais do intervalo filtrado. "
         "Seg–sex 1,0; sáb 0,2; domingo/feriado 0,0."
-    )
-    tip_du_mes = (
-        "Total de dias úteis comerciais ponderados do mês cheio "
-        f"({d1.strftime('%m/%Y')}), do dia 1 ao último dia do mês."
     )
     tip_vdu = (
         "Ritmo de venda no período. "
@@ -253,11 +252,25 @@ def _render_calendario_du(ctx: HubCtx) -> None:
     du_txt = str(round(du, 1)).replace(".", ",")
     du_mes_txt = str(round(du_mes, 1)).replace(".", ",")
     vdu_txt = ctx.fmt_br(vdu, precision=2)
+
+    st.markdown("#### Calendário comercial")
+    tip_html = tooltip_icon(tip_du_mes)
+    st.markdown(
+        f"<div class='ef-cal-du-badge'>"
+        f"<span class='ef-cal-du-label'>DU mês {d1.strftime('%m/%Y')} {tip_html}</span>"
+        f"<span class='ef-cal-du-value'>{du_mes_txt}</span>"
+        f"</div>",
+        unsafe_allow_html=True,
+    )
+    st.markdown(
+        f"<div class='ef-cal-hint'>"
+        f"{tooltip_label('Peso DU por dia', 'Mostra quanto cada dia conta no calendário comercial. Seg–sex 1,0; sábado 0,2; domingo/feriado 0,0 — passe o mouse no ponto âmbar para o nome do feriado.')}</div>",
+        unsafe_allow_html=True,
+    )
     st.markdown(
         f"<div class='ef-cal-meta'>"
         f"<b>Período:</b> {d0.strftime('%d/%m/%Y')} → {d1.strftime('%d/%m/%Y')} · "
         f"{tooltip_label('DU período', tip_du)}: <b>{du_txt}</b> · "
-        f"{tooltip_label('DU mês cheio', tip_du_mes)}: <b>{du_mes_txt}</b> · "
         f"{tooltip_label('Venda/DU', tip_vdu)}: <b>{vdu_txt}</b>"
         f"</div>",
         unsafe_allow_html=True,
@@ -337,7 +350,14 @@ def _render_trend(ctx: HubCtx, col: str, titulo: str, kind: str = "line", show_o
     if kind == "bar":
         fig = px.bar(df_agg, x="Mês", y=col, color_discrete_sequence=[ACCENT])
     else:
-        fig = px.line(df_agg, x="Mês", y=col, markers=True)
+        fig = px.line(
+            df_agg,
+            x="Mês",
+            y=col,
+            markers=True,
+            color_discrete_sequence=[CHART_LINE],
+        )
+        estilo_linha_stenix(fig)
     aplicar_tema_plotly(fig)
     st.plotly_chart(fig, use_container_width=True)
 
@@ -377,7 +397,10 @@ def _render_alertas(ctx: HubCtx) -> None:
         mask = mask | (ctx.df_atual["CHECK2"] == "ERRO")
     err = ctx.df_atual[mask]
     if err.empty:
-        st.success("Nenhum erro CHECK1/CHECK2 no período.")
+        st.markdown(
+            "<div class='ef-check-ok'>Nenhum erro CHECK1/CHECK2 no período.</div>",
+            unsafe_allow_html=True,
+        )
         return
     st.dataframe(err[cols], use_container_width=True, hide_index=True)
 

@@ -8,6 +8,7 @@ import pandas as pd
 import streamlit as st
 from dateutil.relativedelta import relativedelta
 
+from src.utils import apurar_calendario_comercial
 from ui.components import side_kpi
 
 # Chaves dos widgets (podem ser apagadas se a topbar não renderizar num frame)
@@ -252,8 +253,29 @@ def render_topbar_filters(
     }
 
 
+def _fmt_du_periodo(df: pd.DataFrame) -> str | None:
+    """DU ponderados do recorte do período (ex.: 01/09 → 07/09), não o mês cheio."""
+    if df is None or df.empty:
+        return None
+    if "Qtde Dias Uteis" in df.columns:
+        valor = float(df["Qtde Dias Uteis"].max() or 0)
+        if valor > 0:
+            return f"{valor:.1f}".replace(".", ",")
+    if "Data inicial" in df.columns and "Data Fim" in df.columns:
+        d0 = pd.to_datetime(df["Data inicial"].iloc[0], dayfirst=True, errors="coerce")
+        d1 = pd.to_datetime(df["Data Fim"].iloc[0], dayfirst=True, errors="coerce")
+        if pd.notna(d0) and pd.notna(d1):
+            du = float(apurar_calendario_comercial(d0.date(), d1.date()))
+            if du > 0:
+                return f"{du:.1f}".replace(".", ",")
+    return None
+
+
 def _render_kpis(df: pd.DataFrame, fmt_br: Callable) -> None:
-    """Renderiza os 3 KPIs do resumo na ordem: Venda Total, CMV Requisição, CMV Revenda."""
+    """KPIs do resumo: DU do período + Venda Total, CMV Requisição, CMV Revenda."""
+    du_txt = _fmt_du_periodo(df)
+    if du_txt:
+        side_kpi("Dias úteis", du_txt)
     side_kpi("Venda Total", fmt_br(df["Venda Total"].sum(), precision=2))
     side_kpi("CMV Requisição", fmt_br(df["CMV Requisicao Final"].sum(), precision=2))
     side_kpi("CMV Revenda", fmt_br(df["CMV Revenda"].sum(), precision=2))

@@ -21,11 +21,13 @@ PATHS: Dict[str, str] = {
 }
 
 # --- REGRAS DE NEGÓCIO DO FCERTA ---
-FILIAIS_VALIDAS: List[int] = [2, 11, 12, 13, 25, 30, 35, 37, 38, 55, 86]
+FILIAIS_VALIDAS: List[int] = [2, 4, 5, 11, 12, 13, 25, 30, 35, 37, 38, 55, 86]
 DE_PARA_FILIAIS: Dict[int, int] = {14: 11}  # Filial Televendas soma-se à filial 11
 
 NOMES_FILIAIS: Dict[int, str] = {
     2: "Brasil",
+    4: "Entrega",
+    5: "Amostras",
     11: "Tele Vendas",
     12: "Filial 12",
     13: "Site",

@@ -1,5 +1,9 @@
 # Temas nativos do Streamlit (menu System / Light / Dark).
-# Cores alinhadas ao design system em ui/theme.py.
+# Paleta 6 — sidebar #C8E6C9, primária #3D906B / #2D6A4F.
+
+[server]
+runOnSave = true
+fileWatcherType = "poll"
 
 [theme]
 base = "light"
@@ -10,22 +14,22 @@ font = "sans serif"
 primaryColor = "#3D906B"
 backgroundColor = "#F8FAFB"
 secondaryBackgroundColor = "#FFFFFF"
-textColor = "#1F2937"
+textColor = "#1A2E24"
 
 [theme.light.sidebar]
 primaryColor = "#2D6A4F"
-backgroundColor = "#E8F5E9"
+backgroundColor = "#C8E6C9"
 secondaryBackgroundColor = "#FFFFFF"
-textColor = "#1F2937"
+textColor = "#1A2E24"
 
 [theme.dark]
 primaryColor = "#5DDCA3"
 backgroundColor = "#0B1210"
-secondaryBackgroundColor = "#1A2420"
+secondaryBackgroundColor = "#2A3D34"
 textColor = "#E8EEEA"
 
 [theme.dark.sidebar]
 primaryColor = "#5DDCA3"
 backgroundColor = "#14201A"
-secondaryBackgroundColor = "#1A2420"
+secondaryBackgroundColor = "#2A3D34"
 textColor = "#E8EEEA"

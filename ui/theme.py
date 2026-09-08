@@ -1,32 +1,34 @@
 """Tema visual SaaS (Stravix-inspired) para o dashboard Farmácia Eficácia."""
 from __future__ import annotations
 
+import re
+
 import streamlit as st
 
-# Paleta base (gráficos + menu lateral)
-# 2D6A4F → 3D906B → 5DDCA3 → 6BFFD0 → E8F5E9
+# Paleta 6 — linha floresta + fill da sidebar (#C8E6C9)
+# 2D6A4F → 3D906B → 5DDCA3 → 7DFFB3 → C8E6C9
 FOREST = "#2D6A4F"
 ACCENT = "#3D906B"
 MINT = "#5DDCA3"
-MINT_BRIGHT = "#6BFFD0"
-MINT_SOFT = "#E8F5E9"
+MINT_BRIGHT = "#7DFFB3"
+MINT_SOFT = "#C8E6C9"  # Material Green 100
 
 BG = "#F8FAFB"
 SIDEBAR_BG = MINT_SOFT
 CARD = "#FFFFFF"
-TEXT = "#1F2937"
-MUTED = "#6B7280"
-BORDER = "#E5E7EB"
+TEXT = "#1A2E24"
+MUTED = "#5A6F64"
+BORDER = "#D5E5DA"
 DANGER = "#B91C1C"
 SUCCESS = ACCENT
 
 # Paleta dark (espelho do design system; usada via CSS [data-theme="dark"])
 BG_DARK = "#0B1210"
 SIDEBAR_BG_DARK = "#14201A"
-CARD_DARK = "#1A2420"
+CARD_DARK = "#2A3D34"
 TEXT_DARK = "#E8EEEA"
 MUTED_DARK = "#9CA3AF"
-BORDER_DARK = "#2D3B34"
+BORDER_DARK = "#4E6B5C"
 MINT_SOFT_DARK = "#1B2E24"
 
 PLOTLY_COLORS = [FOREST, ACCENT, MINT, MINT_BRIGHT, MINT_SOFT]
@@ -36,9 +38,26 @@ PERIOD_CURR = FOREST
 # Rankings Δ
 STATUS_DOWN = DANGER
 STATUS_UP = ACCENT
-# Linhas / área
+# Linha: verde-floresta. Preenchimento light = sidebar (#C8E6C9).
 CHART_LINE = FOREST
-CHART_FILL = "rgba(93, 220, 163, 0.22)"  # #5DDCA3 @ ~22%
+CHART_FILL = "rgba(200, 230, 201, 0.72)"  # sidebar MINT_SOFT
+CHART_FILL_DARK = "rgba(125, 255, 179, 0.14)"
+CHART_LINE_DARK = MINT_BRIGHT  # linha/pontos mais vivos no dark
+CHART_LABEL_LIGHT = TEXT  # labels no light — texto escuro
+CHART_LABEL_DARK = "#FFFFFF"
+DELTA_NEG_DARK = "#F0B429"  # âmbar suave para Δ negativo
+DELTA_POS_DARK = MINT_BRIGHT
+_PLOTLY_DEFAULT_BLUE = (
+    "#636efa",
+    "#1f77b4",
+    "#4c78a8",
+    "#00b4d8",
+    "#0ea5e9",
+    "#3b82f6",
+    "#2563eb",
+    "rgb(99,110,250)",
+    "rgb(31,119,180)",
+)
 
 # Escala 8-pt (meio passo 4px só para hairlines)
 SPACE_0 = 4
@@ -65,39 +84,98 @@ def mapa_cores_status() -> dict:
     return {"Queda": STATUS_DOWN, "Crescimento": STATUS_UP}
 
 
+def _cor_linha_tema(color: str | None = None) -> tuple[str, str]:
+    """(linha, fill) — light: floresta; dark: mint vivo. Sempre ramifica no tema atual."""
+    dark = _theme_type() == "dark"
+    linha = color or (CHART_LINE_DARK if dark else CHART_LINE)
+    fill = CHART_FILL_DARK if dark else CHART_FILL
+    return linha, fill
+
+
+def _eh_azul_plotly_padrao(valor) -> bool:
+    if valor is None or valor == "":
+        return True
+    s = str(valor).lower().replace(" ", "")
+    return any(azul in s for azul in _PLOTLY_DEFAULT_BLUE)
+
+
+def _kwargs_area_scatter(linha: str, fill: str, dark: bool) -> dict:
+    """Área do gráfico de linha: degradê vertical (topo semi-transparente → fundo 0)."""
+    kw: dict = dict(
+        line=dict(color=linha, width=3 if dark else 2.5),
+        marker=dict(size=9 if dark else 8, color=linha, line=dict(width=0)),
+        fill="tozeroy",
+    )
+    if dark:
+        kw["fillcolor"] = "rgba(125, 255, 179, 0.08)"
+        kw["fillgradient"] = dict(
+            type="vertical",
+            colorscale=[
+                [0.0, "rgba(125, 255, 179, 0)"],
+                [1.0, "rgba(125, 255, 179, 0.34)"],
+            ],
+        )
+    else:
+        # Light: fill em verde-folha quente (sem ciano/mint). Linha permanece FOREST.
+        kw["fillcolor"] = "rgba(0,170,50,0)"
+        kw["fillgradient"] = dict(
+            type="vertical",
+            colorscale=[
+                [0.0, "rgba(0,170,50,0)"],
+                [1.0, "rgba(0,170,50,0.15)"],
+            ],
+        )
+    return kw
+
+
+_RE_DELTA_TITULO = re.compile(r"(Δ\s*)([+\-]?\d[\d.]*,?\d*\s*%)")
+
+
+def _titulo_delta_dark(txt: str) -> str:
+    """No dark, pinta o Δ% do título: negativo âmbar, positivo verde vivo."""
+    if not txt or "<span" in txt:
+        return txt
+
+    def _pintar(m: re.Match) -> str:
+        prefixo, valor = m.group(1), m.group(2)
+        cor = DELTA_NEG_DARK if valor.strip().startswith("-") else DELTA_POS_DARK
+        return f'{prefixo}<span style="color:{cor}">{valor}</span>'
+
+    return _RE_DELTA_TITULO.sub(_pintar, txt)
+
+
 def estilo_linha_stenix(fig, color: str | None = None) -> None:
     """Linha + área suave no estilo da paleta."""
     if fig is None:
         return
-    c = color or CHART_LINE
-    fig.update_traces(
-        line=dict(color=c, width=2.5),
-        marker=dict(size=8, color=c, line=dict(width=0)),
-        fill="tozeroy",
-        fillcolor=CHART_FILL,
-        selector=dict(type="scatter"),
-    )
+    dark = _theme_type() == "dark"
+    c, fill = _cor_linha_tema(color)
+    kw = _kwargs_area_scatter(c, fill, dark)
+    try:
+        fig.update_traces(**kw, selector=dict(type="scatter"))
+    except Exception:
+        kw.pop("fillgradient", None)
+        kw["fillcolor"] = CHART_FILL if not dark else CHART_FILL_DARK
+        fig.update_traces(**kw, selector=dict(type="scatter"))
 
 
 def _theme_type() -> str:
-    """Retorna 'light' | 'dark'. Prefere cookie ef_theme (JS); fallback st.context.theme."""
+    """'light' | 'dark' conforme o tema visível do Streamlit; cookie só como fallback."""
+    try:
+        theme = getattr(st.context, "theme", None)
+        t = getattr(theme, "type", None) if theme is not None else None
+        if t is None and isinstance(theme, dict):
+            t = theme.get("type")
+        if str(t).lower() in {"dark", "light"}:
+            return str(t).lower()
+    except Exception:
+        pass
     try:
         cookies = getattr(st.context, "cookies", None)
         if cookies is not None:
             c = cookies.get("ef_theme") if hasattr(cookies, "get") else None
             if str(c).lower() in {"dark", "light"}:
                 return str(c).lower()
-    except Exception:
-        pass
-    try:
-        theme = getattr(st.context, "theme", None)
-        if theme is None:
-            return "light"
-        t = getattr(theme, "type", None)
-        if t is None and isinstance(theme, dict):
-            t = theme.get("type")
-        if str(t).lower() == "dark":
-            return "dark"
     except Exception:
         pass
     return "light"
@@ -120,7 +198,7 @@ def inject_styles() -> None:
     --ef-muted: {MUTED};
     --ef-border: {BORDER};
     --ef-label: {FOREST};
-    --ef-weekend: #F3F4F6;
+    --ef-weekend: {MINT_SOFT};
     --ef-space-0: {SPACE_0}px;
     --ef-space-1: {SPACE_1}px;
     --ef-space-2: {SPACE_2}px;
@@ -147,17 +225,127 @@ def inject_styles() -> None:
     --ef-weekend: #24302A;
     color-scheme: dark;
   }}
+  html[data-ef-theme="dark"] .ef-kpi {{
+    background: {CARD_DARK} !important;
+    border: 1px solid {BORDER_DARK} !important;
+    box-shadow: 0 0 0 1px rgba(93, 220, 163, 0.18), 0 8px 20px rgba(0, 0, 0, 0.35);
+  }}
+  html[data-ef-theme="dark"] .ef-kpi .ef-kpi-value {{
+    color: {MINT} !important;
+    -webkit-text-fill-color: {MINT} !important;
+  }}
+  html[data-ef-theme="dark"] .ef-kpi .ef-kpi-label {{
+    color: {MUTED_DARK} !important;
+  }}
+  html[data-ef-theme="dark"] .ef-side-kpi {{
+    background: {CARD_DARK} !important;
+    border: 1px solid {BORDER_DARK} !important;
+  }}
+  html[data-ef-theme="dark"] [data-testid="stSidebar"] .ef-side-kpi,
+  html[data-ef-theme="dark"] [data-testid="stSidebar"] .ef-side-kpi * {{
+    -webkit-text-fill-color: {MINT} !important;
+    color: {MINT} !important;
+  }}
+  html[data-ef-theme="dark"] [data-testid="stSidebar"] .ef-side-kpi-label,
+  html[data-ef-theme="dark"] [data-testid="stSidebar"] .ef-side-kpi-label * {{
+    color: {MUTED_DARK} !important;
+    -webkit-text-fill-color: {MUTED_DARK} !important;
+  }}
+  html[data-ef-theme="dark"] div[data-testid="stVerticalBlockBorderWrapper"]:has(.ef-card-mark) {{
+    background: {CARD_DARK} !important;
+    border: 1px solid {BORDER_DARK} !important;
+  }}
+  html[data-ef-theme="dark"] [data-testid="stSidebar"] .stButton > button[kind="secondary"],
+  html[data-ef-theme="dark"] [data-testid="stSidebar"] .stButton > button[data-testid="baseButton-secondary"] {{
+    background: rgba(232, 238, 234, 0.08) !important;
+    color: #D8EDE3 !important;
+    -webkit-text-fill-color: #D8EDE3 !important;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22) !important;
+    border-radius: var(--ef-radius-md) !important;
+  }}
+  html[data-ef-theme="dark"] [data-testid="stSidebar"] .stButton > button[kind="secondary"] *,
+  html[data-ef-theme="dark"] [data-testid="stSidebar"] .stButton > button[data-testid="baseButton-secondary"] *,
+  html[data-ef-theme="dark"] [data-testid="stSidebar"] .stButton > button[kind="secondary"] svg,
+  html[data-ef-theme="dark"] [data-testid="stSidebar"] .stButton > button[data-testid="baseButton-secondary"] svg {{
+    color: #D8EDE3 !important;
+    -webkit-text-fill-color: #D8EDE3 !important;
+    fill: #D8EDE3 !important;
+    stroke: #D8EDE3 !important;
+  }}
+  html[data-ef-theme="dark"] [data-testid="stSidebar"] .stButton > button[kind="secondary"]:hover,
+  html[data-ef-theme="dark"] [data-testid="stSidebar"] .stButton > button[data-testid="baseButton-secondary"]:hover {{
+    background: rgba(232, 238, 234, 0.12) !important;
+    color: {MINT} !important;
+    -webkit-text-fill-color: {MINT} !important;
+  }}
+  html[data-ef-theme="dark"] [data-testid="stSidebar"] .stButton > button[kind="secondary"]:hover *,
+  html[data-ef-theme="dark"] [data-testid="stSidebar"] .stButton > button[data-testid="baseButton-secondary"]:hover * {{
+    color: {MINT} !important;
+    -webkit-text-fill-color: {MINT} !important;
+    fill: {MINT} !important;
+    stroke: {MINT} !important;
+  }}
 
   html, body, [class*="css"] {{
     font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
   }}
 
-  /* NÃO forçar background/color no .stApp — deixa o tema nativo (Light/Dark/System) + config.toml */
+  /* Light: fundo + sidebar mint (paleta clássica). Dark: via data-ef-theme. */
+  html:not([data-ef-theme="dark"]) .stApp {{
+    background: {BG} !important;
+    color: {TEXT};
+  }}
+  html:not([data-ef-theme="dark"]) {{
+    --ef-sidebar: {SIDEBAR_BG};
+    --ef-mint-soft: {MINT_SOFT};
+    --ef-bg: {BG};
+    --ef-card: {CARD};
+    --ef-text: {TEXT};
+    --ef-muted: {MUTED};
+    --ef-border: {BORDER};
+    --ef-label: {FOREST};
+  }}
+  /* Títulos e valores no light: verde floresta (não slate azul) */
+  html:not([data-ef-theme="dark"]) section.main h1,
+  html:not([data-ef-theme="dark"]) section.main h2,
+  html:not([data-ef-theme="dark"]) section.main h3,
+  html:not([data-ef-theme="dark"]) section.main h4,
+  html:not([data-ef-theme="dark"]) section.main h5 {{
+    color: {FOREST} !important;
+  }}
+  html:not([data-ef-theme="dark"]) [data-testid="stSidebar"] .stButton > button[kind="secondary"],
+  html:not([data-ef-theme="dark"]) [data-testid="stSidebar"] .stButton > button[data-testid="baseButton-secondary"] {{
+    color: {TEXT} !important;
+    -webkit-text-fill-color: {TEXT} !important;
+  }}
+  html:not([data-ef-theme="dark"]) [data-testid="stSidebar"] .stButton > button[kind="secondary"] *,
+  html:not([data-ef-theme="dark"]) [data-testid="stSidebar"] .stButton > button[data-testid="baseButton-secondary"] *,
+  html:not([data-ef-theme="dark"]) [data-testid="stSidebar"] .stButton > button[kind="secondary"] svg,
+  html:not([data-ef-theme="dark"]) [data-testid="stSidebar"] .stButton > button[data-testid="baseButton-secondary"] svg {{
+    color: {TEXT} !important;
+    -webkit-text-fill-color: {TEXT} !important;
+    fill: {TEXT} !important;
+    stroke: {TEXT} !important;
+  }}
+  html:not([data-ef-theme="dark"]) [data-testid="stMetricValue"],
+  html:not([data-ef-theme="dark"]) [data-testid="stMetricLabel"] {{
+    color: {FOREST} !important;
+  }}
+  html:not([data-ef-theme="dark"]) [data-testid="stMetricLabel"] {{
+    color: {MUTED} !important;
+  }}
 
   /* —— Sidebar (Stravix) —— */
   [data-testid="stSidebar"] {{
     background: var(--ef-sidebar) !important;
     border-right: 1px solid var(--ef-border);
+  }}
+  html:not([data-ef-theme="dark"]) [data-testid="stSidebar"],
+  html:not([data-ef-theme="dark"]) [data-testid="stSidebar"] > div:first-child,
+  html:not([data-ef-theme="dark"]) [data-testid="stSidebarContent"],
+  html:not([data-ef-theme="dark"]) section[data-testid="stSidebar"] {{
+    background: {SIDEBAR_BG} !important;
+    background-color: {SIDEBAR_BG} !important;
   }}
   [data-testid="stSidebar"] > div:first-child {{
     background: var(--ef-sidebar) !important;
@@ -171,12 +359,18 @@ def inject_styles() -> None:
   [data-testid="stSidebarCollapseButton"] {{
     margin-top: 0 !important;
   }}
-  /* Texto da sidebar — NÃO aplicar dentro de botões (quebra contraste do pill ativo) */
+  /* Texto da sidebar — NÃO aplicar dentro de botões nem KPIs customizados */
   [data-testid="stSidebar"] label,
   [data-testid="stSidebar"] .stCaption,
   [data-testid="stSidebar"] [data-testid="stMarkdownContainer"] p,
   [data-testid="stSidebar"] [data-testid="stMarkdownContainer"] span {{
-    color: var(--ef-text) !important;
+    color: {TEXT} !important;
+  }}
+  [data-testid="stSidebar"] .ef-side-kpi p,
+  [data-testid="stSidebar"] .ef-side-kpi span,
+  [data-testid="stSidebar"] .ef-nav-label,
+  [data-testid="stSidebar"] .ef-brand-sub {{
+    color: inherit !important;
   }}
   [data-testid="stSidebar"] .stButton [data-testid="stMarkdownContainer"] p,
   [data-testid="stSidebar"] .stButton [data-testid="stMarkdownContainer"] span {{
@@ -202,13 +396,13 @@ def inject_styles() -> None:
     color: var(--ef-text) !important;
   }}
 
-  /* Nav pills: secondary = inativo, primary = ativo / CTA */
+  /* Nav: secondary = inativo, primary = ativo / CTA — retângulo com cantos arredondados */
   [data-testid="stSidebar"] .stButton {{
     margin-bottom: var(--ef-space-1);
   }}
   [data-testid="stSidebar"] .stButton > button {{
     width: 100%;
-    border-radius: var(--ef-radius-pill) !important;
+    border-radius: var(--ef-radius-md) !important;
     padding: var(--ef-space-1) var(--ef-space-2) !important;
     font-weight: 600 !important;
     font-size: var(--ef-text-sm) !important;
@@ -233,29 +427,38 @@ def inject_styles() -> None:
   }}
   [data-testid="stSidebar"] .stButton > button[kind="secondary"],
   [data-testid="stSidebar"] .stButton > button[data-testid="baseButton-secondary"] {{
-    background: transparent !important;
+    background: rgba(45, 106, 79, 0.06) !important;
     border: 1px solid transparent !important;
-    color: var(--ef-muted) !important;
+    color: {TEXT} !important;
+    -webkit-text-fill-color: {TEXT} !important;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06) !important;
+    border-radius: var(--ef-radius-md) !important;
   }}
   [data-testid="stSidebar"] .stButton > button[kind="secondary"] *,
-  [data-testid="stSidebar"] .stButton > button[data-testid="baseButton-secondary"] * {{
-    color: var(--ef-muted) !important;
+  [data-testid="stSidebar"] .stButton > button[data-testid="baseButton-secondary"] *,
+  [data-testid="stSidebar"] .stButton > button[kind="secondary"] svg,
+  [data-testid="stSidebar"] .stButton > button[data-testid="baseButton-secondary"] svg {{
+    color: {TEXT} !important;
+    -webkit-text-fill-color: {TEXT} !important;
+    fill: {TEXT} !important;
+    stroke: {TEXT} !important;
   }}
   [data-testid="stSidebar"] .stButton > button[kind="secondary"]:hover,
   [data-testid="stSidebar"] .stButton > button[data-testid="baseButton-secondary"]:hover {{
-    background: var(--ef-mint-soft) !important;
-    border-color: transparent !important;
-    color: var(--ef-label) !important;
+    background: rgba(45, 106, 79, 0.09) !important;
   }}
   [data-testid="stSidebar"] .stButton > button[kind="secondary"]:hover *,
   [data-testid="stSidebar"] .stButton > button[data-testid="baseButton-secondary"]:hover * {{
-    color: var(--ef-label) !important;
+    color: {TEXT} !important;
+    -webkit-text-fill-color: {TEXT} !important;
+    fill: {TEXT} !important;
   }}
   [data-testid="stSidebar"] .stButton > button[kind="primary"],
   [data-testid="stSidebar"] .stButton > button[data-testid="baseButton-primary"] {{
     background: var(--ef-forest) !important;
     border: 1px solid var(--ef-forest) !important;
     color: #ffffff !important;
+    border-radius: var(--ef-radius-md) !important;
   }}
   [data-testid="stSidebar"] .stButton > button[kind="primary"] *,
   [data-testid="stSidebar"] .stButton > button[data-testid="baseButton-primary"] *,
@@ -441,6 +644,21 @@ def inject_styles() -> None:
     font-size: var(--ef-text-sm);
     line-height: 1.45;
   }}
+  .ef-check-ok {{
+    background: {MINT_SOFT};
+    border: 1px solid {FOREST};
+    border-radius: var(--ef-radius-md);
+    padding: var(--ef-space-2);
+    color: {FOREST};
+    font-size: var(--ef-text-sm);
+    font-weight: 600;
+    line-height: 1.45;
+  }}
+  html[data-ef-theme="dark"] .ef-check-ok {{
+    background: {CARD_DARK};
+    border-color: {ACCENT};
+    color: {TEXT_DARK};
+  }}
 
   [data-testid="stSidebar"] details {{
     background: var(--ef-card);
@@ -463,14 +681,26 @@ def inject_styles() -> None:
   }}
   .ef-side-kpi-label {{
     font-size: var(--ef-text-xs);
-    color: var(--ef-muted);
+    color: {MUTED} !important;
     font-weight: 600;
     margin-bottom: var(--ef-space-0);
   }}
   .ef-side-kpi-value {{
     font-size: var(--ef-text-md);
     font-weight: 700;
-    color: var(--ef-text);
+    color: {FOREST} !important;
+    -webkit-text-fill-color: {FOREST} !important;
+  }}
+  /* Streamlit às vezes pinta spans/p do markdown com slate azul — força verde */
+  [data-testid="stSidebar"] .ef-side-kpi,
+  [data-testid="stSidebar"] .ef-side-kpi * {{
+    color: {FOREST} !important;
+    -webkit-text-fill-color: {FOREST} !important;
+  }}
+  [data-testid="stSidebar"] .ef-side-kpi-label,
+  [data-testid="stSidebar"] .ef-side-kpi-label * {{
+    color: {MUTED} !important;
+    -webkit-text-fill-color: {MUTED} !important;
   }}
 
   .ef-card {{
@@ -502,6 +732,53 @@ def inject_styles() -> None:
   div.ef-card:empty {{
     display: none !important;
   }}
+  /* Quadro CMV contabilidade — herda tokens light/dark (sem iframe) */
+  .ef-cmv-contab {{
+    overflow-x: auto;
+  }}
+  .ef-cmv-contab-title {{
+    font-size: var(--ef-text-md);
+    font-weight: 700;
+    color: var(--ef-label);
+    margin: 0 0 var(--ef-space-2) 0;
+    letter-spacing: -0.01em;
+  }}
+  .ef-cmv-contab table {{
+    width: 100%;
+    border-collapse: collapse;
+    color: var(--ef-text);
+    background: transparent;
+    font-size: var(--ef-text-sm);
+  }}
+  .ef-cmv-contab th,
+  .ef-cmv-contab td {{
+    border-bottom: 1px solid var(--ef-border);
+    padding: var(--ef-space-1) var(--ef-space-2);
+    background: transparent;
+  }}
+  .ef-cmv-contab th {{
+    text-align: right;
+    color: var(--ef-muted);
+    font-weight: 600;
+    font-size: var(--ef-text-xs);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }}
+  .ef-cmv-contab th:first-child,
+  .ef-cmv-contab td:first-child {{
+    text-align: left;
+  }}
+  .ef-cmv-contab td:not(:first-child) {{
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }}
+  .ef-cmv-contab tr.ef-cmv-contab-total td {{
+    font-weight: 700;
+    border-top: 2px solid var(--ef-border);
+    border-bottom: none;
+    color: var(--ef-label);
+  }}
   div[data-testid="stVerticalBlockBorderWrapper"]:has(.ef-card-mark) {{
     background: var(--ef-card) !important;
     border: 1px solid var(--ef-border) !important;
@@ -526,8 +803,15 @@ def inject_styles() -> None:
     min-height: 112px;
     margin-bottom: 0;
   }}
+  .ef-kpi .ef-kpi-value {{
+    color: {FOREST} !important;
+    -webkit-text-fill-color: {FOREST} !important;
+    font-size: var(--ef-text-lg);
+    font-weight: 700;
+    line-height: 1.25;
+  }}
   .ef-kpi .ef-kpi-label {{
-    color: var(--ef-muted);
+    color: {MUTED} !important;
     font-size: var(--ef-text-sm);
     font-weight: 600;
     letter-spacing: 0.01em;
@@ -535,12 +819,6 @@ def inject_styles() -> None:
     display: flex;
     align-items: center;
     gap: var(--ef-space-1);
-  }}
-  .ef-kpi .ef-kpi-value {{
-    color: var(--ef-text);
-    font-size: var(--ef-text-lg);
-    font-weight: 700;
-    line-height: 1.25;
   }}
   .ef-kpi .ef-kpi-delta {{
     margin-top: var(--ef-space-1);
@@ -589,12 +867,19 @@ def inject_styles() -> None:
     width: 16px;
     height: 16px;
     border-radius: var(--ef-radius-pill);
-    background: var(--ef-mint);
-    color: var(--ef-label);
+    background: {FOREST};
+    color: #fff;
+    -webkit-text-fill-color: #fff;
     font-size: 10px;
     font-weight: 700;
     cursor: help;
     position: relative;
+    z-index: 2;
+  }}
+  html[data-ef-theme="dark"] .ef-tip {{
+    background: {ACCENT};
+    color: #fff;
+    -webkit-text-fill-color: #fff;
   }}
   .ef-tip:hover::after {{
     content: attr(data-tip);
@@ -610,10 +895,16 @@ def inject_styles() -> None:
     font-weight: 500;
     width: max-content;
     max-width: 296px;
-    z-index: 1000;
+    z-index: 10000;
     white-space: normal;
     line-height: 1.35;
     box-shadow: 0 8px 20px rgba(0,0,0,0.18);
+  }}
+  html[data-ef-theme="dark"] .ef-tip:hover::after {{
+    background: {CARD_DARK};
+    color: {TEXT_DARK};
+    border: 1px solid {BORDER_DARK};
+    box-shadow: 0 8px 24px rgba(0,0,0,0.55);
   }}
 
   .ef-pill {{
@@ -640,9 +931,12 @@ def inject_styles() -> None:
     color: var(--ef-text);
     min-height: 44px;
   }}
-  .ef-cal-cell.weekend {{
-    background: var(--ef-weekend);
-    color: var(--ef-muted);
+  .ef-cal-cell.weekend,
+  .ef-cal-cell.out-range,
+  .ef-cal-cell.weekend.out-range {{
+    background: var(--ef-mint-soft);
+    color: var(--ef-text);
+    opacity: 1;
   }}
   .ef-cal-cell.empty {{
     background: transparent;
@@ -670,7 +964,41 @@ def inject_styles() -> None:
     opacity: 0.85;
   }}
   .ef-cal-cell.out-range {{
-    opacity: 0.45;
+    opacity: 1;
+  }}
+  html[data-ef-theme="dark"] .ef-cal-cell {{
+    background: #3A5248;
+    color: #E8EEEA;
+    border: 1px solid #5A7A6A;
+    opacity: 1;
+  }}
+  html[data-ef-theme="dark"] .ef-cal-cell.header {{
+    background: transparent;
+    border: none;
+    color: #C5D5CC;
+  }}
+  html[data-ef-theme="dark"] .ef-cal-cell.out-range {{
+    opacity: 1;
+    background: #3A5248;
+    color: #E8EEEA;
+    border: 1px solid #5A7A6A;
+  }}
+  html[data-ef-theme="dark"] .ef-cal-cell.weekend,
+  html[data-ef-theme="dark"] .ef-cal-cell.weekend.out-range {{
+    background: #3A5248;
+    color: #E8EEEA;
+    border: 1px solid #5A7A6A;
+    opacity: 1;
+  }}
+  html[data-ef-theme="dark"] .ef-cal-cell.empty {{
+    opacity: 0.85;
+    background: transparent;
+    border: 1px dashed #6A8A7A;
+  }}
+  html[data-ef-theme="dark"] .ef-cal-cell.in-range {{
+    background: {ACCENT};
+    color: #fff;
+    border-color: {ACCENT};
   }}
   .ef-cal-cell.in-range {{
     background: {ACCENT};
@@ -729,10 +1057,48 @@ def inject_styles() -> None:
     font-size: 0.92rem;
     color: var(--ef-text);
   }}
+  .ef-cal-du-badge {{
+    display: inline-flex;
+    align-items: baseline;
+    gap: 0.45rem;
+    margin: 0 0 0.55rem 0;
+    padding: 0.28rem 0.65rem;
+    background: var(--ef-mint-soft);
+    border: 1px solid var(--ef-border);
+    border-radius: var(--ef-radius-pill);
+    max-width: 100%;
+  }}
+  .ef-cal-du-label {{
+    color: var(--ef-muted);
+    font-size: var(--ef-text-xs);
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+  }}
+  .ef-cal-du-value {{
+    color: var(--ef-forest);
+    font-size: var(--ef-text-sm);
+    font-weight: 700;
+    line-height: 1.2;
+  }}
   .ef-cal-hint {{
     margin-bottom: 0.5rem;
     color: var(--ef-muted);
     font-size: 0.88rem;
+  }}
+
+  /* Plotly: labels da série seguem o tema visível (não o JSON cacheado) */
+  html:not([data-ef-theme="dark"]) .js-plotly-plot .scatterlayer .textpoint text,
+  html:not([data-ef-theme="dark"]) .js-plotly-plot .scatterlayer text {{
+    fill: {CHART_LABEL_LIGHT} !important;
+    color: {CHART_LABEL_LIGHT} !important;
+  }}
+  html[data-ef-theme="dark"] .js-plotly-plot .scatterlayer .textpoint text,
+  html[data-ef-theme="dark"] .js-plotly-plot .scatterlayer text {{
+    fill: {CHART_LABEL_DARK} !important;
+    color: {CHART_LABEL_DARK} !important;
   }}
 
   /* Dataframes / matrizes — não herdar texto claro sobre fundo pastel do Styler */
@@ -762,8 +1128,8 @@ def inject_styles() -> None:
 
   .stButton > button[kind="primary"],
   .stButton > button[data-testid="baseButton-primary"] {{
-    background: var(--ef-forest) !important;
-    border-color: var(--ef-label) !important;
+    background: {ACCENT} !important;
+    border-color: {ACCENT} !important;
     color: #fff !important;
     border-radius: var(--ef-radius-sm) !important;
   }}
@@ -812,7 +1178,13 @@ def inject_styles() -> None:
   }}
 </style>
 """
-    st.html(_css)
+    # markdown + html: garante que o CSS entre no documento (DOMPurify/st.html
+    # em algumas versões não aplica style global como esperado).
+    st.markdown(_css, unsafe_allow_html=True)
+    try:
+        st.html(_css)
+    except Exception:
+        pass
     # Sync tema do menu Streamlit (localStorage) -> data-ef-theme + cookie.
     import streamlit.components.v1 as _components
 
@@ -974,8 +1346,15 @@ def aplicar_tema_plotly(fig) -> None:
     # Fundo transparente: acompanha o card (evita gráfico preto no Light quando type atrasa).
     paper = "rgba(0,0,0,0)"
     text = TEXT_DARK if dark else TEXT
-    grid = MINT_SOFT_DARK if dark else MINT_SOFT
+    grid = MUTED_DARK if dark else BORDER
     border = BORDER_DARK if dark else BORDER
+    # Light: sempre a escala verde clássica (não herdar paleta azul do Streamlit).
+    linha, fill = _cor_linha_tema()
+    colorway = (
+        [MINT, ACCENT, FOREST, MINT_BRIGHT, MINT_SOFT_DARK]
+        if dark
+        else [FOREST, ACCENT, MINT, MINT_BRIGHT, MINT_SOFT]
+    )
     _layout_kw = dict(
         paper_bgcolor=paper,
         plot_bgcolor=paper,
@@ -989,18 +1368,66 @@ def aplicar_tema_plotly(fig) -> None:
             xanchor="left",
         ),
         margin=dict(t=56, b=88, l=40, r=24),
-        colorway=PLOTLY_COLORS,
+        colorway=colorway,
     )
     # Só posiciona título se já houver texto — senão Plotly/JS mostra "undefined".
     _title_obj = getattr(getattr(fig, "layout", None), "title", None)
     _title_txt = getattr(_title_obj, "text", None) if _title_obj is not None else None
     if _title_txt:
-        _layout_kw["title"] = dict(text=_title_txt, y=0.98, yanchor="top")
+        titulo = _titulo_delta_dark(_title_txt) if dark else _title_txt
+        _layout_kw["title"] = dict(text=titulo, y=0.98, yanchor="top")
     fig.update_layout(**_layout_kw)
     # Grid leve só no Y (visual Stenix)
     fig.update_xaxes(gridcolor=grid, zerolinecolor=border, showgrid=False)
-    fig.update_yaxes(gridcolor=grid, zerolinecolor=border, showgrid=True)
-    fig.update_traces(marker_line_width=0, selector=dict(type="scatter"))
+    fig.update_yaxes(
+        gridcolor=grid,
+        zerolinecolor=border,
+        showgrid=True,
+        griddash="solid",
+        gridwidth=1 if dark else 1,
+    )
+    fig.update_traces(
+        marker_line_width=0,
+        textfont=dict(
+            color=CHART_LABEL_DARK if dark else CHART_LABEL_LIGHT,
+            size=13 if dark else 11,
+        ),
+        selector=dict(type="scatter"),
+    )
+    label_color = CHART_LABEL_DARK if dark else CHART_LABEL_LIGHT
+    label_size = 13 if dark else 11
+    line_color = CHART_LINE_DARK if dark else CHART_LINE
+    # colorway no layout NÃO recolore traces já criados (Plotly fica no azul padrão).
+    for tr in fig.data:
+        if (getattr(tr, "type", "") or "") not in ("scatter", "scattergl"):
+            continue
+        line = getattr(tr, "line", None)
+        line_c = getattr(line, "color", None) if line is not None else None
+        mk = getattr(tr, "marker", None)
+        mk_c = getattr(mk, "color", None) if mk is not None else None
+        fillmode = (getattr(tr, "fill", None) or "").lower()
+        if _eh_azul_plotly_padrao(line_c) or _eh_azul_plotly_padrao(mk_c):
+            try:
+                tr.update(**_kwargs_area_scatter(linha, fill, dark))
+            except Exception:
+                try:
+                    tr.update(
+                        line=dict(color=linha, width=2.5),
+                        marker=dict(size=8, color=linha, line=dict(width=0)),
+                        fill="tozeroy",
+                        fillcolor=fill,
+                    )
+                except Exception:
+                    pass
+        if fillmode in ("tozeroy", "tonexty", "tozerox"):
+            try:
+                tr.update(
+                    line=dict(color=line_color, width=3 if dark else 2.5),
+                    marker=dict(size=9 if dark else 8, color=line_color, line=dict(width=0)),
+                    textfont=dict(color=label_color, size=label_size),
+                )
+            except Exception:
+                pass
     try:
         fig.update_traces(marker_cornerradius=8, selector=dict(type="bar"))
     except Exception:

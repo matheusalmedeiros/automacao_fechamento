@@ -159,23 +159,34 @@ def estilo_linha_stenix(fig, color: str | None = None) -> None:
         fig.update_traces(**kw, selector=dict(type="scatter"))
 
 
+def _luminance_hex(color: str) -> float | None:
+    s = (color or "").strip().lstrip("#")
+    if len(s) == 3:
+        s = "".join(ch * 2 for ch in s)
+    if len(s) != 6:
+        return None
+    try:
+        r, g, b = int(s[0:2], 16), int(s[2:4], 16), int(s[4:6], 16)
+    except ValueError:
+        return None
+    return 0.299 * r + 0.587 * g + 0.114 * b
+
+
 def _theme_type() -> str:
-    """'light' | 'dark' conforme o tema visível do Streamlit; cookie só como fallback."""
+    """'light' | 'dark' pelo fundo do Streamlit (não pelo cookie nem pelo SO)."""
     try:
         theme = getattr(st.context, "theme", None)
+        bg = getattr(theme, "backgroundColor", None) if theme is not None else None
+        if bg is None and isinstance(theme, dict):
+            bg = theme.get("backgroundColor")
+        lum = _luminance_hex(str(bg or ""))
+        if lum is not None:
+            return "dark" if lum < 140 else "light"
         t = getattr(theme, "type", None) if theme is not None else None
         if t is None and isinstance(theme, dict):
             t = theme.get("type")
         if str(t).lower() in {"dark", "light"}:
             return str(t).lower()
-    except Exception:
-        pass
-    try:
-        cookies = getattr(st.context, "cookies", None)
-        if cookies is not None:
-            c = cookies.get("ef_theme") if hasattr(cookies, "get") else None
-            if str(c).lower() in {"dark", "light"}:
-                return str(c).lower()
     except Exception:
         pass
     return "light"
@@ -1188,48 +1199,111 @@ def inject_styles() -> None:
     # Sync tema do menu Streamlit (localStorage) -> data-ef-theme + cookie.
     import streamlit.components.v1 as _components
 
+    _server_mode = _theme_type() if _theme_type() in {"light", "dark"} else "light"
     _components.html(
         """
 <script>
 (function () {
-  function resolve() {
-    var mode = "light";
-    try {
-      var store = window.parent.localStorage;
-      var keys = Object.keys(store).filter(function (k) {
-        return k.indexOf("stActiveTheme-") === 0;
-      });
-      var raw = null;
-      for (var i = 0; i < keys.length; i++) {
-        raw = store.getItem(keys[i]);
-        if (raw) break;
-      }
-      var v = raw ? JSON.parse(raw) : null;
-      if (v === "Dark") mode = "dark";
-      else if (v === "Light") mode = "light";
-      else {
-        mode = window.parent.matchMedia("(prefers-color-scheme: dark)").matches
-          ? "dark"
-          : "light";
-      }
-    } catch (e) {
-      try {
-        mode = window.parent.matchMedia("(prefers-color-scheme: dark)").matches
-          ? "dark"
-          : "light";
-      } catch (e2) {}
+  var serverMode = "SERVERMODE";
+  var doc, win;
+  try { win = window.parent; doc = win.document; } catch (e0) { win = window; doc = document; }
+
+  function lumFromColor(c) {
+    if (!c) return null;
+    c = String(c).trim().toLowerCase();
+    var r, g, b, h, m;
+    if (c.charAt(0) === "#") {
+      h = c.slice(1);
+      if (h.length === 3) h = h.charAt(0)+h.charAt(0)+h.charAt(1)+h.charAt(1)+h.charAt(2)+h.charAt(2);
+      if (h.length !== 6) return null;
+      r = parseInt(h.slice(0,2), 16); g = parseInt(h.slice(2,4), 16); b = parseInt(h.slice(4,6), 16);
+    } else {
+      m = c.match(/(\\d+)[\\s,]+(\\d+)[\\s,]+(\\d+)/);
+      if (!m) return null;
+      r = +m[1]; g = +m[2]; b = +m[3];
     }
+    if (isNaN(r) || isNaN(g) || isNaN(b)) return null;
+    return 0.299 * r + 0.587 * g + 0.114 * b;
+  }
+  function fromVal(v) {
+    if (v == null) return null;
+    if (typeof v === "object") {
+      return fromVal(v.name || v.base || v.theme || v.displayName || "");
+    }
+    var s = String(v).toLowerCase();
+    if (s.indexOf("system") !== -1 || s.indexOf("auto") !== -1) return "system";
+    if (s.indexOf("dark") !== -1) return "dark";
+    if (s.indexOf("light") !== -1) return "light";
+    return null;
+  }
+  function fromStreamlitToken() {
     try {
-      window.parent.document.documentElement.setAttribute("data-ef-theme", mode);
-      window.parent.document.cookie =
-        "ef_theme=" + mode + "; path=/; SameSite=Lax";
-    } catch (e3) {}
+      var el = doc.querySelector(".stApp") || doc.documentElement;
+      var cs = win.getComputedStyle(el);
+      var token = (cs.getPropertyValue("--background-color") || "").trim();
+      var lum = lumFromColor(token);
+      if (lum == null) return null;
+      return lum < 140 ? "dark" : "light";
+    } catch (e1) {
+      return null;
+    }
+  }
+  function fromStorage() {
+    try {
+      var store = win.localStorage;
+      var keys = Object.keys(store);
+      var host = "";
+      try { host = String(win.location.host || ""); } catch (eH) {}
+      var generic = null;
+      var matched = null;
+      for (var i = 0; i < keys.length; i++) {
+        if (keys[i].indexOf("stActiveTheme") === -1) continue;
+        var raw = store.getItem(keys[i]);
+        if (!raw) continue;
+        var parsed;
+        try { parsed = JSON.parse(raw); } catch (e2) { parsed = raw; }
+        var m = fromVal(parsed);
+        if (!m) continue;
+        generic = m;
+        if (host && keys[i].indexOf(host) !== -1) matched = m;
+      }
+      return matched || generic;
+    } catch (e3) {
+      return null;
+    }
+  }
+  function apply(mode) {
+    if (mode === "system") {
+      try {
+        mode = win.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+      } catch (e4) {
+        mode = "light";
+      }
+    }
+    if (mode !== "dark" && mode !== "light") mode = "light";
+    try {
+      doc.documentElement.setAttribute("data-ef-theme", mode);
+      doc.cookie = "ef_theme=" + mode + "; path=/; SameSite=Lax; max-age=31536000";
+    } catch (e5) {}
+  }
+  function resolve() {
+    var stored = fromStorage();
+    // Menu explícito Light/Dark manda no overlay. O token CSS do Streamlit
+    // pode continuar dark (bug 1.60 / cache) mesmo com Light selecionado.
+    if (stored === "system") apply("system");
+    else if (stored === "light" || stored === "dark") apply(stored);
+    else apply(fromStreamlitToken() || serverMode || "light");
   }
   resolve();
-  setInterval(resolve, 400);
+  setInterval(resolve, 250);
+  try {
+    var mq = win.matchMedia("(prefers-color-scheme: dark)");
+    if (mq.addEventListener) mq.addEventListener("change", resolve);
+    else if (mq.addListener) mq.addListener(resolve);
+  } catch (e6) {}
 })();
 </script>
-        """,
+        """.replace("SERVERMODE", _server_mode),
         height=0,
         width=0,
     )

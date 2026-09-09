@@ -3,8 +3,6 @@ from __future__ import annotations
 
 import streamlit as st
 
-from src.extrator import auditar_integridade_cmv_ana
-
 
 def render_alerta_cmv_ana_raw() -> None:
     """
@@ -12,7 +10,12 @@ def render_alerta_cmv_ana_raw() -> None:
     (evita carregar de novo o relatório errado do FCERTA).
     """
     try:
-        resultados = auditar_integridade_cmv_ana()
+        import src.extrator as extrator
+
+        auditar = getattr(extrator, "auditar_integridade_cmv_ana", None)
+        if auditar is None:
+            return
+        resultados = auditar()
     except Exception:
         return
     erros = [r for r in resultados if not r.get("ok")]

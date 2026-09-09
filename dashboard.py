@@ -34,6 +34,10 @@ from src.database import (
     listar_meses_caixa,
 )
 from src.plano_contas import LIMITE_ALTO_RISCO
+import importlib
+import src.extrator as _extrator_mod
+
+importlib.reload(_extrator_mod)
 from ui.theme import (
     inject_styles,
     aplicar_tema_plotly,
@@ -44,6 +48,9 @@ from ui.theme import (
 from ui.sidebar import PAGINA_TITULOS, maybe_scroll_to_top, render_sidebar_nav
 from ui.filters_panel import render_context_bar, render_sidebar_resumo, render_topbar_filters
 from ui.pages.hub import render_hub
+from ui.pages import operacional as operacional_mod
+
+importlib.reload(operacional_mod)
 from ui.pages.operacional import render_operacional
 from ui.pages.caixa import render_caixa
 from ui.pages.fpna import render_fpna

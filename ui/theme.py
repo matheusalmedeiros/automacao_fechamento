@@ -1208,6 +1208,37 @@ def inject_styles() -> None:
   var doc, win;
   try { win = window.parent; doc = win.document; } catch (e0) { win = window; doc = document; }
 
+  function lockNoTranslate() {
+    try {
+      var html = doc.documentElement;
+      if (html) {
+        if (html.getAttribute("lang") !== "pt-BR") html.setAttribute("lang", "pt-BR");
+        if (html.getAttribute("translate") !== "no") html.setAttribute("translate", "no");
+        if (html.classList && !html.classList.contains("notranslate")) html.classList.add("notranslate");
+      }
+      var body = doc.body;
+      if (body) {
+        if (body.getAttribute("translate") !== "no") body.setAttribute("translate", "no");
+        if (body.classList && !body.classList.contains("notranslate")) body.classList.add("notranslate");
+      }
+      var head = doc.head;
+      if (head) {
+        if (!head.querySelector('meta[name="google"][content="notranslate"]')) {
+          var metaGoogle = doc.createElement("meta");
+          metaGoogle.setAttribute("name", "google");
+          metaGoogle.setAttribute("content", "notranslate");
+          head.appendChild(metaGoogle);
+        }
+        if (!head.querySelector('meta[http-equiv="Content-Language"]')) {
+          var metaLang = doc.createElement("meta");
+          metaLang.setAttribute("http-equiv", "Content-Language");
+          metaLang.setAttribute("content", "pt-BR");
+          head.appendChild(metaLang);
+        }
+      }
+    } catch (eT) {}
+  }
+
   function lumFromColor(c) {
     if (!c) return null;
     c = String(c).trim().toLowerCase();
@@ -1294,6 +1325,7 @@ def inject_styles() -> None:
     else if (stored === "light" || stored === "dark") apply(stored);
     else apply(fromStreamlitToken() || serverMode || "light");
   }
+  lockNoTranslate();
   resolve();
   setInterval(resolve, 250);
   try {

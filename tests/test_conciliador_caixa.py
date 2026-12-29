@@ -52,13 +52,23 @@ def test_bpv_acima_limite():
 
 
 def test_estorno_nao_zera():
+    # Saldo pequeno (<= R$ 5.000): INFO (sem falso ERRO permanente em 12/12 meses)
     df = pd.DataFrame([
         _lanc("41517", -100),
         _lanc("00023", 50),
     ])
     r = executar_conciliacao_caixa(df, {}, "07/2026", 0, 0, 0)
     row = r.auditorias[r.auditorias["regra"] == "ESTORNOS"].iloc[0]
-    assert row["status"] == "ERRO"
+    assert row["status"] == "INFO"
+
+    # Saldo acima do limiar relevante (> R$ 5.000): ALERTA
+    df_alto = pd.DataFrame([
+        _lanc("41517", -6500),
+        _lanc("00023", 500),
+    ])
+    r_alto = executar_conciliacao_caixa(df_alto, {}, "07/2026", 0, 0, 0)
+    row_alto = r_alto.auditorias[r_alto.auditorias["regra"] == "ESTORNOS"].iloc[0]
+    assert row_alto["status"] == "ALERTA"
 
 
 def test_variacao_acima_limiar_and():

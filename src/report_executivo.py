@@ -5,6 +5,9 @@ import html
 import importlib.util
 import io
 import math
+import sqlite3
+import urllib.parse
+from pathlib import Path
 from typing import Any, Optional
 from urllib.parse import urlparse
 
@@ -13,7 +16,8 @@ from openpyxl import Workbook
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 
-from src.config import LOJAS_OCULTAS_GRAFICOS
+from src.config import LOJAS_OCULTAS_GRAFICOS, PATHS
+from ui.caixa_metrics import totais_operacionais_mes
 
 DEFAULT_APP_URL = "https://bi.farmaciaeficacia.com.br"
 _COR_VERDE_HEADER = "2D6A4F"
@@ -150,6 +154,127 @@ def _cor_variacao(valor: float) -> str:
     return "#4B5563"
 
 
+def _mes_ano_referencia(df_mes: Optional[pd.DataFrame], periodo_selecionado: str) -> str:
+    """Deriva MM/AAAA do fechamento selecionado para cruzar com fluxo_caixa_consolidado."""
+    cand = ""
+    if df_mes is not None and not df_mes.empty:
+        if "Mês/Ano" in df_mes.columns and pd.notna(df_mes["Mês/Ano"].iloc[0]):
+            cand = str(df_mes["Mês/Ano"].iloc[0]).strip()
+            if len(cand) == 7 and "/" in cand:
+                return cand
+        if "Data Fim" in df_mes.columns and pd.notna(df_mes["Data Fim"].iloc[0]):
+            cand = str(df_mes["Data Fim"].iloc[0]).strip()
+    if not cand:
+        cand = str(periodo_selecionado or "").strip()
+    dt_p = pd.to_datetime(cand, dayfirst=True, errors="coerce")
+    if pd.notna(dt_p):
+        return dt_p.strftime("%m/%Y")
+    return ""
+
+
+def _carregar_fluxo_caixa_ro(db_path: Optional[Path] = None) -> pd.DataFrame:
+    """Carrega fluxo_caixa_consolidado do SQLite em modo 100% somente leitura (?mode=ro)."""
+    alvo = db_path or (Path(PATHS["PROCESSED"]) / "base_fechamentos.db")
+    if not alvo.exists():
+        return pd.DataFrame()
+    uri = f"file:{urllib.parse.quote(alvo.resolve().as_posix(), safe='/:')}?mode=ro"
+    try:
+        conn = sqlite3.connect(uri, uri=True, timeout=5.0)
+        try:
+            df = pd.read_sql("SELECT * FROM fluxo_caixa_consolidado", conn)
+        finally:
+            conn.close()
+        if not df.empty and "Valor (R$)" in df.columns:
+            df["Valor (R$)"] = pd.to_numeric(df["Valor (R$)"], errors="coerce").fillna(0.0)
+        return df
+    except Exception:
+        return pd.DataFrame()
+
+
+def _montar_bloco_caixa_html(
+    mes_ref: str,
+    df_caixa: Optional[pd.DataFrame],
+    *,
+    db_path: Optional[Path] = None,
+) -> str:
+    """Monta bloco executivo compacto de Fluxo de Caixa (EBITDA Caixa) para o e-mail."""
+    if not mes_ref:
+        return ""
+    base_cx = df_caixa if df_caixa is not None else _carregar_fluxo_caixa_ro(db_path)
+    if base_cx is None or base_cx.empty or "Mês/Ano" not in base_cx.columns:
+        return ""
+    if mes_ref not in set(base_cx["Mês/Ano"].astype(str).unique()):
+        return ""
+
+    esc = lambda v: html.escape(str(v))
+    info = totais_operacionais_mes(base_cx, mes_ref)
+    ebitda = info["ebitda_caixa"]
+    abaixo = info["abaixo_ebitda_liquido"]
+    saldo = info["saldo_liquido"]
+
+    alerta_ebitda_html = ""
+    if ebitda < -0.01 and saldo >= 0:
+        alerta_ebitda_html = (
+            "<div style='background-color:#FFFBEB;padding:10px 12px;border-left:4px solid #D97706;"
+            "border-radius:4px;margin:0 0 10px 0;'>"
+            "<p style='color:#92400E;margin:0;font-size:12px;'><b>&#9888;&#65039; Aten&#231;&#227;o — EBITDA Caixa Negativo Mascarado:</b> "
+            f"O resultado operacional de caixa ({esc(fmt_moeda_br(ebitda))}) est&#225; negativo e foi compensado por itens "
+            f"abaixo do EBITDA / n&#227;o operacionais ({esc(fmt_moeda_br(abaixo))}), resultando em saldo l&#237;quido "
+            f"positivo ({esc(fmt_moeda_br(saldo))}).</p></div>"
+        )
+
+    det_partes = []
+    if abs(info["abaixo_fin_ir"]) > 0.01:
+        det_partes.append(f"Financeiras/Juros/IR: {fmt_moeda_br(info['abaixo_fin_ir'])}")
+    if abs(info["emprestimos"]) > 0.01:
+        det_partes.append(f"Empréstimos/Financiamentos: {fmt_moeda_br(info['emprestimos'])}")
+    if abs(info["retiradas"]) > 0.01:
+        det_partes.append(f"Retiradas de Sócios: {fmt_moeda_br(info['retiradas'])}")
+    det_html = (
+        f"<p style='margin:8px 0 0 0;font-size:11.5px;color:#4B5563;'>"
+        f"<i>Detalhe abaixo do EBITDA / n&#227;o op.: {esc(' · '.join(det_partes))}.</i></p>"
+        if det_partes
+        else ""
+    )
+
+    cor_ebitda = "#B91C1C" if ebitda < -0.01 else "#1B4332"
+    cor_saldo = "#B91C1C" if saldo < -0.01 else "#1B4332"
+
+    linhas = [
+        ("Entradas Operacionais", fmt_moeda_br(info["receitas_op"]), False, "#1F2937"),
+        ("Sa&#237;das Operacionais", fmt_moeda_br(-abs(info["despesas_op"])), False, "#1F2937"),
+        ("EBITDA Caixa (Operacional)", fmt_moeda_br(ebitda), True, cor_ebitda),
+        ("Abaixo do EBITDA / N&#227;o Operacional", fmt_moeda_br(abaixo), False, "#374151"),
+        ("Saldo L&#237;quido do M&#234;s (ex-transfer&#234;ncias)", fmt_moeda_br(saldo), True, cor_saldo),
+    ]
+    trs = []
+    for rotulo, val_s, destaque, cor in linhas:
+        if destaque:
+            trs.append(
+                "<tr>"
+                f"<td style='padding:7px 0;border-top:1px solid #CBD5E1;border-bottom:1px solid #CBD5E1;font-size:13.5px;font-weight:bold;color:#1F2937;'>{rotulo}</td>"
+                f"<td style='padding:7px 0;border-top:1px solid #CBD5E1;border-bottom:1px solid #CBD5E1;font-size:13.5px;font-weight:bold;color:{cor};text-align:right;font-variant-numeric:tabular-nums;'>{esc(val_s)}</td>"
+                "</tr>"
+            )
+        else:
+            trs.append(
+                "<tr>"
+                f"<td style='padding:5px 0;border-bottom:1px solid #E5E7EB;font-size:12.5px;color:{cor};'>{rotulo}</td>"
+                f"<td style='padding:5px 0;border-bottom:1px solid #E5E7EB;font-size:12.5px;color:{cor};text-align:right;font-variant-numeric:tabular-nums;'>{esc(val_s)}</td>"
+                "</tr>"
+            )
+
+    return (
+        "<div style='background-color:#F8FAFB;padding:14px 18px;border-radius:6px;border-left:5px solid #0F2942;"
+        "margin-bottom:20px;page-break-inside:avoid;'>"
+        f"<h3 style='margin:0 0 8px 0;font-size:15px;color:#0F2942;'>&#128179; Resumo de Fluxo de Caixa — Rede ({esc(mes_ref)})</h3>"
+        f"{alerta_ebitda_html}"
+        f"<table style='width:100%;border-collapse:collapse;'>{''.join(trs)}</table>"
+        f"{det_html}"
+        "</div>"
+    )
+
+
 def montar_corpo_email_executivo(
     df_mes: pd.DataFrame,
     df_anterior: Optional[pd.DataFrame],
@@ -158,6 +283,8 @@ def montar_corpo_email_executivo(
     loja_selecionada: str,
     graficos_html: str = "",
     app_url: str = DEFAULT_APP_URL,
+    df_caixa: Optional[pd.DataFrame] = None,
+    db_path: Optional[Path] = None,
 ) -> str:
     """Monta HTML executivo compatível com Gmail/Outlook/Mobile (baseado em tabelas)."""
     esc = lambda v: html.escape(str(v))
@@ -387,6 +514,14 @@ def montar_corpo_email_executivo(
     url_safe = _url_publica_segura(app_url)
     url_label = urlparse(url_safe).netloc or url_safe
     bloco_graficos = graficos_html.strip() if graficos_html else ""
+    mes_ref = _mes_ano_referencia(df_mes, periodo_selecionado)
+    bloco_caixa_html = _montar_bloco_caixa_html(mes_ref, df_caixa, db_path=db_path)
+
+    escopo_resumo = (
+        "Resultados da Sele&#231;&#227;o (Toda a Rede &#8212; inclui unidades internas)"
+        if loja_selecionada == "Toda a Rede"
+        else f"Resultados da Sele&#231;&#227;o ({esc(loja_selecionada)})"
+    )
 
     return f"""<html>
   <body style="font-family:Arial,Helvetica,sans-serif;color:#1F2937;max-width:780px;margin:0 auto;padding:12px 16px;line-height:1.45;">
@@ -394,9 +529,10 @@ def montar_corpo_email_executivo(
     <p style="font-size:12.5px;color:#4B5563;margin:0 0 14px 0;">{subtitulo_periodo}</p>
     {alerta_html}
     <div style="background-color:#F8FAFB;padding:14px 18px;border-radius:6px;border-left:5px solid #2D6A4F;margin-bottom:20px;page-break-inside:avoid;">
-      <h3 style="margin:0 0 8px 0;font-size:15px;color:#1B4332;">Resultados da Sele&#231;&#227;o</h3>
+      <h3 style="margin:0 0 8px 0;font-size:15px;color:#1B4332;">{escopo_resumo}</h3>
       <table style="width:100%;border-collapse:collapse;">{''.join(linhas_res_html)}</table>
     </div>
+    {bloco_caixa_html}
     {kpi_comp_html}
     {tabelas_html}
     {bloco_graficos}

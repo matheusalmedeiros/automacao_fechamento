@@ -16,7 +16,6 @@ from ui.hub_catalog import (
     render_widget,
 )
 from ui.hub_prefs import default_layout, load_layout, save_layout
-from ui.raw_alerts import render_alerta_cmv_ana_raw
 from src.forecast_baseline import dias_uteis_mes_cheio
 
 
@@ -44,7 +43,7 @@ def _render_customizer() -> None:
     with st.expander("Personalizar Hub", expanded=False):
         st.caption(
             "Escolha o que aparece no Hub: KPIs no topo e widgets abaixo. "
-            "Use Salvar layout para manter a escolha na próxima abertura."
+            "Layout padrão do painel (compartilhado): use Salvar layout para manter a escolha."
         )
         col_a, col_b = st.columns(2)
         with col_a:
@@ -128,11 +127,9 @@ def render_hub(
         f"Painel resumido de {loja_selecionada} · {periodo_selecionado}"
         + (f" vs {periodo_anterior}" if periodo_anterior else "")
         + ". Fixe os cards que importam para a sua rotina.",
-        tip="Visão rápida de competência, caixa e alertas. Personalize os cards; o layout fica salvo neste computador.",
+        tip="Visão rápida de competência, caixa e alertas. Personalize os cards; Layout padrão do painel (compartilhado).",
         kicker="Visão geral",
     )
-
-    render_alerta_cmv_ana_raw()
 
     # DU sempre visível: mês cheio do atual + DU de cada período (base e comparação)
     du_mes = _du_mes_de(df_atual)

@@ -97,7 +97,7 @@ from ui.pages.operacional import render_operacional
 from ui.pages.caixa import render_caixa
 from ui.pages.fpna import render_fpna
 from ui.pages.forecast import render_forecast
-from ui.components import tooltip_label
+from ui.components import _esc_md, tooltip_label
 
 # Carrega as senhas do arquivo .env
 load_dotenv()
@@ -172,7 +172,7 @@ def carregar_dados_caixa():
 
 
 def _status_icon(status: str) -> str:
-    return {"OK": "✅", "ALERTA": "⚠️", "ERRO": "❌"}.get(status, "•")
+    return {"OK": "✅", "INFO": "ℹ️", "ALERTA": "⚠️", "ERRO": "❌"}.get(status, "•")
 
 
 def _estilizar_matriz_risco(matriz: pd.DataFrame, omissoes: pd.DataFrame, flutuacoes: pd.DataFrame, mes_ano: str):
@@ -190,7 +190,7 @@ def _estilizar_matriz_risco(matriz: pd.DataFrame, omissoes: pd.DataFrame, flutua
     def _fmt_moeda(v):
         if pd.isna(v):
             return ""
-        return f"R$ {v:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+        return fmt_br(v, prefix="R$ ", precision=2)
 
     styler = matriz.style.format(_fmt_moeda)
 
@@ -223,8 +223,10 @@ def render_bloco4_analise_risco(mes_exibir: str):
     st.markdown("---")
     st.markdown("### Bloco 4 — Variação, Risco e Recorrências")
     st.caption(
-        "Cruza o mês de apuração com o histórico: omissões de recorrentes, "
-        "flutuações (>30% e >R$ 2.000), alto risco e matriz temporal."
+        _esc_md(
+            "Cruza o mês de apuração com o histórico: omissões de recorrentes, "
+            "flutuações (>30% e >R$ 2.000), alto risco e matriz temporal."
+        )
     )
 
     df_hist = carregar_lancamentos_caixa()
@@ -276,7 +278,7 @@ def render_bloco4_analise_risco(mes_exibir: str):
         st.success("Nenhuma flutuação acima dos limiares combinados.")
 
     if not resultado.alto_risco.empty:
-        st.error(f"Radar de alto risco — transações ≥ {fmt_br(LIMITE_ALTO_RISCO, precision=0)}")
+        st.error(_esc_md(f"Radar de alto risco — transações ≥ {fmt_br(LIMITE_ALTO_RISCO, precision=0)}"))
         st.dataframe(resultado.alto_risco, use_container_width=True, hide_index=True)
     else:
         st.success("Nenhuma transação individual acima do limiar de alto risco.")
@@ -297,19 +299,14 @@ def render_bloco4_analise_risco(mes_exibir: str):
 
 
 def _fmt_moeda_ax_contabil(v):
-    """Formato estilo planilha: R$ (1.234) negativo / R$ 1.234 positivo."""
+    """Formato monetário unificado do BI: -R$ 1.234,00 / R$ 1.234,00."""
     if pd.isna(v):
         return ""
     try:
         num = float(v)
     except (TypeError, ValueError):
         return ""
-    abs_fmt = f"{abs(num):,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
-    if num < 0:
-        return f"R$ ({abs_fmt})"
-    if num == 0:
-        return "R$ 0,00"
-    return f"R$ {abs_fmt}"
+    return fmt_br(num, prefix="R$ ", precision=2)
 
 
 def _estilizar_matriz_ax(matriz: pd.DataFrame, mes_destaque: str):
@@ -433,9 +430,9 @@ def render_painel_ax_auto(df_lanc: pd.DataFrame, mes_exibir: str):
     totais = grupos["totais"]
 
     c1, c2, c3 = st.columns(3)
-    c1.metric("Ax Tech", fmt_br(totais["AX_TECH"], prefix="R$", precision=2))
-    c2.metric("Ax Mkt", fmt_br(totais["AX_MKT"], prefix="R$", precision=2))
-    c3.metric("Ax 3os", fmt_br(totais["AX_3OS"], prefix="R$", precision=2))
+    c1.metric("Ax Tech", fmt_br(totais["AX_TECH"], prefix="R$ ", precision=2))
+    c2.metric("Ax Mkt", fmt_br(totais["AX_MKT"], prefix="R$ ", precision=2))
+    c3.metric("Ax 3os", fmt_br(totais["AX_3OS"], prefix="R$ ", precision=2))
 
     tab_tech, tab_mkt, tab_3os = st.tabs(["Ax Tech", "Ax Mkt", "Ax 3os"])
     rotulos = {
@@ -450,8 +447,10 @@ def render_painel_ax_auto(df_lanc: pd.DataFrame, mes_exibir: str):
                 st.success(f"Nenhum lançamento classificado como {titulo} em {mes_exibir}.")
             else:
                 st.caption(
-                    f"{len(df_g)} lançamento(s) em {mes_exibir} — "
-                    f"subtotal {fmt_br(df_g['valor'].sum(), prefix='R$', precision=2)}"
+                    _esc_md(
+                        f"{len(df_g)} lançamento(s) em {mes_exibir} — "
+                        f"subtotal {fmt_br(df_g['valor'].sum(), prefix='R$ ', precision=2)}"
+                    )
                 )
                 st.dataframe(df_g, use_container_width=True, hide_index=True)
 
@@ -506,9 +505,11 @@ def render_painel_ax_auto(df_lanc: pd.DataFrame, mes_exibir: str):
             )
             delta = total_atual - total_ant
             st.caption(
-                f"{titulo} — {mes_exibir}: {_fmt_moeda_ax_contabil(total_atual)} ({qtd_atual} lanç.) "
-                f"| {mes_ant}: {_fmt_moeda_ax_contabil(total_ant)} ({qtd_ant} lanç.) "
-                f"| Δ: {_fmt_moeda_ax_contabil(delta)}"
+                _esc_md(
+                    f"{titulo} — {mes_exibir}: {_fmt_moeda_ax_contabil(total_atual)} ({qtd_atual} lanç.) "
+                    f"| {mes_ant}: {_fmt_moeda_ax_contabil(total_ant)} ({qtd_ant} lanç.) "
+                    f"| Δ: {_fmt_moeda_ax_contabil(delta)}"
+                )
             )
             styler = _estilizar_matriz_ax(matriz, mes_exibir)
             st.dataframe(
@@ -576,12 +577,20 @@ def filtrar_meses_legado_permitidos(
     return permitidos, bloqueados
 
 
+def _passos_ac_preenchidos(row: pd.Series) -> bool:
+    """Retorna True se ao menos um dos 3 inputs manuais de Passos A–C foi preenchido."""
+    return any(
+        abs(float(row.get(c, 0.0) or 0.0)) > 0.005
+        for c in ("saldo_inicial_receber", "valor_nf_mes", "saldo_final_real")
+    )
+
+
 def render_aba_conciliacao_fpna():
-    """Aba de Conciliação de Regime de Caixa (FP&A) — base SQLite (API Conta Azul)."""
+    """Aba de Conciliação de Regime de Caixa (FP&A) — 3 sub-abas limpas sobre SQLite."""
     st.subheader("Conciliação de Regime de Caixa (FP&A)")
     st.caption(
-        "Auditoria estrutural, Passos A–C, Ax automático (Tech/Mkt/3os) e Bloco 4 "
-        "rodando diretamente sobre a base consolidada no SQLite (sem depender de .xls em data/raw/)."
+        "Auditoria estrutural, riscos (Bloco 4), despesas Ax (Tech/Mkt/3os) e Passos A–C "
+        "sobre a base consolidada no SQLite (sem depender de .xls em data/raw/)."
     )
 
     meses_persistidos = listar_meses_caixa()
@@ -596,25 +605,117 @@ def render_aba_conciliacao_fpna():
     if st.session_state.get("fpna_ultimo_mes") in meses_persistidos:
         default_idx = opcoes_mes.index(st.session_state["fpna_ultimo_mes"])
 
-    col_mes, col_params = st.columns([1, 2])
-    with col_mes:
-        escolha_mes = st.selectbox(
-            "Mês/Ano de apuração",
-            opcoes_mes,
-            index=min(default_idx, len(opcoes_mes) - 1),
-            key="fpna_mes_select",
+    escolha_mes = st.selectbox(
+        "Mês/Ano de apuração",
+        opcoes_mes,
+        index=min(default_idx, len(opcoes_mes) - 1),
+        key="fpna_mes_select",
+    )
+    if escolha_mes == opcao_novo:
+        mes_ano = st.text_input(
+            "Informe o novo mês (MM/AAAA)",
+            value=pd.Timestamp.today().strftime("%m/%Y"),
+            key="fpna_mes_novo",
         )
-        if escolha_mes == opcao_novo:
-            mes_ano = st.text_input(
-                "Informe o novo mês (MM/AAAA)",
-                value=pd.Timestamp.today().strftime("%m/%Y"),
-                key="fpna_mes_novo",
-            )
-        else:
-            mes_ano = escolha_mes
-            st.caption(f"Visualizando / conciliando: **{mes_ano}**")
+    else:
+        mes_ano = escolha_mes
+        st.caption(f"Visualizando / auditando: **{mes_ano}**")
 
-    with col_params:
+    mes_exibir = escolha_mes if escolha_mes != opcao_novo else st.session_state.get("fpna_ultimo_mes", mes_ano)
+
+    df_lanc = carregar_lancamentos_caixa(mes_exibir)
+    df_ant_mem = carregar_lancamentos_caixa(mes_anterior(mes_exibir)) if mes_exibir else pd.DataFrame()
+    df_aud = auditar_lancamentos_persistidos(
+        df_lanc, mes_exibir, df_mes_anterior=df_ant_mem if not df_ant_mem.empty else None
+    )
+    df_conc = carregar_conciliacao_faturamento(mes_exibir)
+
+    tab_aud_risco, tab_ax, tab_manual = st.tabs(
+        ["Auditoria & Riscos", "Despesas Ax", "Conciliação Manual A–C"]
+    )
+
+    grupos_ax = None
+    resultado_b4 = None
+
+    with tab_aud_risco:
+        st.markdown(f"#### Auditorias Estruturais — {mes_exibir}")
+        st.caption("Calculadas automaticamente em leitura sobre `caixa_lancamentos` no SQLite (cobertura completa dos meses sincronizados).")
+
+        if df_aud.empty:
+            st.info("Nenhum lançamento encontrado no banco para este mês.")
+        else:
+            ordem = {"ERRO": 0, "ALERTA": 1, "INFO": 2, "OK": 3}
+            resumo = (
+                df_aud.assign(_prio=df_aud["status"].map(ordem).fillna(9))
+                .sort_values("_prio")
+                .groupby("regra", as_index=False)
+                .first()
+            )
+            cards = st.columns(len(resumo) if len(resumo) <= 5 else 5)
+            for i, row in resumo.iterrows():
+                with cards[i % len(cards)]:
+                    st.metric(
+                        f"{_status_icon(row['status'])} {row['regra']}",
+                        row["status"],
+                        delta=fmt_br(row["valor_ref"], precision=2) if row["valor_ref"] else None,
+                        delta_color="off",
+                    )
+
+            st.markdown("##### Detalhe das auditorias")
+            st.dataframe(df_aud[["regra", "status", "detalhe", "valor_ref"]], use_container_width=True, hide_index=True)
+
+            df_var = df_aud[df_aud["regra"] == "VARIACAO"]
+            if not df_var.empty and (df_var["status"] == "ALERTA").any():
+                st.markdown("##### Variações acima do limiar")
+                st.dataframe(df_var[df_var["status"] == "ALERTA"], use_container_width=True, hide_index=True)
+
+        # --- Comparação com mês anterior ---
+        st.markdown("---")
+        st.markdown("#### Comparar com mês anterior")
+        opcoes_cmp = [m for m in meses_persistidos if m != mes_exibir]
+        mes_ant_default = mes_anterior(mes_exibir)
+        if opcoes_cmp:
+            idx_cmp = opcoes_cmp.index(mes_ant_default) if mes_ant_default in opcoes_cmp else 0
+            mes_cmp = st.selectbox(
+                "Comparar com",
+                opcoes_cmp,
+                index=idx_cmp,
+                key="fpna_mes_comparar",
+            )
+            df_lanc_cmp = carregar_lancamentos_caixa(mes_cmp)
+            df_ant_cmp = carregar_lancamentos_caixa(mes_anterior(mes_cmp))
+            df_aud_cmp = auditar_lancamentos_persistidos(
+                df_lanc_cmp, mes_cmp, df_mes_anterior=df_ant_cmp if not df_ant_cmp.empty else None
+            )
+
+            if not df_aud.empty or not df_aud_cmp.empty:
+                st.markdown("##### Auditorias lado a lado")
+                ordem_st = {"ERRO": 0, "ALERTA": 1, "INFO": 2, "OK": 3}
+
+                def _resumo_status(df_a: pd.DataFrame) -> pd.DataFrame:
+                    if df_a.empty:
+                        return pd.DataFrame(columns=["regra", "status"])
+                    return (
+                        df_a.assign(_prio=df_a["status"].map(ordem_st).fillna(9))
+                        .sort_values("_prio")
+                        .groupby("regra", as_index=False)
+                        .first()[["regra", "status"]]
+                    )
+
+                ra = _resumo_status(df_aud).rename(columns={"status": f"status_{mes_exibir}"})
+                rb = _resumo_status(df_aud_cmp).rename(columns={"status": f"status_{mes_cmp}"})
+                merge = ra.merge(rb, on="regra", how="outer").fillna("—")
+                st.dataframe(merge, use_container_width=True, hide_index=True)
+        else:
+            st.caption("Sincronize ao menos dois meses de caixa para habilitar a comparação.")
+
+        resultado_b4 = render_bloco4_analise_risco(mes_exibir)
+
+    with tab_ax:
+        grupos_ax = render_painel_ax_auto(df_lanc, mes_exibir)
+
+    with tab_manual:
+        st.markdown(f"#### Conciliação Manual de Recebíveis (Passos A–C) — {mes_exibir}")
         st.markdown(
             '<div class="ef-help-capsule">'
             "<b>Como preencher (Passos A–C):</b> informe os valores em reais com duas casas decimais. "
@@ -654,277 +755,164 @@ def render_aba_conciliacao_fpna():
             help="Saldo a receber ao fim do mês. Se enviar a planilha de saldos, ela prevalece.",
         )
 
-    upload_saldos = st.file_uploader("Planilha Saldos a Receber (opcional)", type=["xls", "xlsx"], key="fpna_saldos")
-    saldo_final_real = saldo_final_manual
-    if upload_saldos is not None:
-        try:
-            saldo_final_real = parse_saldo_receber(upload_saldos)
-            st.success(f"Saldo Final Real extraído da planilha: {fmt_br(saldo_final_real, precision=2)}")
-        except Exception as e:
-            st.error(f"Falha ao ler planilha de saldos: {e}")
-
-    if st.button("Salvar Auditoria e Passos A–C (Base SQLite)", type="primary", key="fpna_executar"):
-        df_lanc_db = carregar_lancamentos_caixa(mes_ano)
-        if df_lanc_db.empty:
-            st.error(f"Nenhum lançamento persistido no banco para {mes_ano}. Sincronize o mês via Conta Azul API antes.")
-            return
-        with st.spinner(f"Auditando {mes_ano} diretamente a partir do SQLite..."):
+        upload_saldos = st.file_uploader("Planilha Saldos a Receber (opcional)", type=["xls", "xlsx"], key="fpna_saldos")
+        saldo_final_real = saldo_final_manual
+        if upload_saldos is not None:
             try:
-                if DB_PATH.exists():
-                    backup_sqlite(DB_PATH, prefixo="fpna", manter_ultimos=10)
-                df_ant_db = carregar_lancamentos_caixa(mes_anterior(mes_ano))
-                df_aud_calc = auditar_lancamentos_persistidos(
-                    df_lanc_db, mes_ano, df_mes_anterior=df_ant_db if not df_ant_db.empty else None
-                )
-                df_conc_calc = _calcular_faturamento_vs_recebimento(
-                    df_lanc_db, mes_ano, saldo_inicial, valor_nf, saldo_final_real
-                )
-                ok_aud = salvar_auditorias_caixa(df_aud_calc)
-                ok_conc = salvar_conciliacao_faturamento(df_conc_calc)
-                if not (ok_aud and ok_conc):
-                    st.error(f"Falha parcial ao salvar auditoria/Passos A–C de {mes_ano}.")
-                    return
-                st.session_state["fpna_ultimo_mes"] = mes_ano
-                st.success(
-                    f"Auditoria e Passos A–C salvos para **{mes_ano}** diretamente da base SQLite "
-                    "(sem alterar `caixa_lancamentos`)."
-                )
+                saldo_final_real = parse_saldo_receber(upload_saldos)
+                st.success(_esc_md(f"Saldo Final Real extraído da planilha: {fmt_br(saldo_final_real, precision=2)}"))
             except Exception as e:
-                st.exception(e)
-                return
+                st.error(f"Falha ao ler planilha de saldos: {e}")
 
-    with st.expander("Importação manual legada (.xls em data/raw/)", expanded=False):
-        st.caption(
-            "Uso restrito a reprocessamento de extratos .xls antigos em `data/raw/`. "
-            "Meses já sincronizados via `CONTA_AZUL_API` são protegidos contra sobrescrita por padrão."
-        )
-        extratos = localizar_extratos_conta_azul(PATHS["RAW"])
-        if not extratos:
-            st.info("Nenhum extrato legado (.xls/.xlsx) encontrado em `data/raw/`.")
-        else:
-            nomes = ", ".join(f"**{p.name}**" for p in extratos)
-            st.caption(f"{len(extratos)} extrato(s) legado(s) em `data/raw/`: {nomes}")
-
-        uploads = {}
-        cols_up = st.columns(2)
-        for i, (rotulo, origem) in enumerate(TIPOS_UPLOAD_UI.items()):
-            with cols_up[i % 2]:
-                uploads[origem] = st.file_uploader(rotulo, type=["xls", "xlsx"], key=f"fpna_{origem}")
-
-        confirmar_api = st.checkbox(
-            "Confirmar sobrescrita de meses já sincronizados via CONTA_AZUL_API (risco de perda de paridade)",
-            value=False,
-            key="fpna_confirmar_sobrescrita_api",
-        )
-        if st.button("Importar extratos legados (.xls)", key="fpna_importar_legado"):
-            if not extratos:
-                st.error("Coloque o extrato Conta Azul em data/raw/ antes de importar.")
-                return
-            with st.spinner("Processando extratos legados (.xls) com trava de proteção API..."):
-                try:
-                    df_lote = extrair_lote_extratos_caixa_fpna(PATHS["RAW"])
-                    if df_lote is None or df_lote.empty:
-                        st.error("Falha ao extrair os extratos Conta Azul (layout L/Y/AA).")
-                        return
-
-                    ajustes = {}
-                    for origem, arquivo in uploads.items():
-                        if arquivo is not None:
-                            ajustes[origem] = parse_ajuste_ax(arquivo, origem)
-
-                    meses_lote = sorted(
-                        df_lote["mes_ano"].dropna().unique().tolist(),
-                        key=lambda m: pd.to_datetime(m, format="%m/%Y", errors="coerce"),
-                    )
-                    df_all_db = carregar_lancamentos_caixa()
-                    protegidos = meses_protegidos_api(df_all_db, meses_lote)
-                    permitidos, bloqueados = filtrar_meses_legado_permitidos(
-                        meses_lote, protegidos, permitir_sobrescrever_api=confirmar_api
-                    )
-                    if bloqueados:
-                        st.warning(
-                            "Meses protegidos (origem `CONTA_AZUL_API`) preservados e pulados: "
-                            + ", ".join(bloqueados)
-                            + ". Marque a confirmação explícita acima se desejar sobrescrevê-los."
-                        )
-                    if not permitidos:
-                        st.info("Nenhum mês legado permitido para importação (todos protegidos pela API).")
-                    else:
+        if st.button("Salvar Auditoria e Passos A–C (Base SQLite)", type="primary", key="fpna_executar"):
+            df_lanc_db = carregar_lancamentos_caixa(mes_ano)
+            if df_lanc_db.empty:
+                st.error(f"Nenhum lançamento persistido no banco para {mes_ano}. Sincronize o mês via Conta Azul API antes.")
+            elif saldo_inicial == 0.0 and valor_nf == 0.0 and saldo_final_real == 0.0:
+                st.warning("Preencha ao menos um dos campos (Saldo inicial, NF do mês ou Saldo final) antes de salvar os Passos A–C.")
+            else:
+                with st.spinner(f"Salvando Passos A–C de {mes_ano} a partir do SQLite..."):
+                    try:
                         if DB_PATH.exists():
-                            backup_sqlite(DB_PATH, prefixo="fpna_legado", manter_ultimos=10)
-                        meses_ok = []
-                        for m in permitidos:
-                            df_mes_lote = filtrar_lote_por_mes(df_lote, m)
-                            if df_mes_lote.empty:
-                                continue
-                            df_ant = carregar_lancamentos_caixa(mes_anterior(m))
-                            eh_selecionado = m == mes_ano
-                            resultado = executar_conciliacao_caixa(
-                                df_extrato=df_mes_lote,
-                                ajustes=ajustes if eh_selecionado else {},
-                                mes_ano=m,
-                                saldo_inicial_receber=saldo_inicial if eh_selecionado else 0.0,
-                                valor_nf_mes=valor_nf if eh_selecionado else 0.0,
-                                saldo_final_real=saldo_final_real if eh_selecionado else 0.0,
-                                df_mes_anterior=df_ant if not df_ant.empty else None,
+                            backup_sqlite(DB_PATH, prefixo="fpna", manter_ultimos=10)
+                        df_ant_db = carregar_lancamentos_caixa(mes_anterior(mes_ano))
+                        df_aud_calc = auditar_lancamentos_persistidos(
+                            df_lanc_db, mes_ano, df_mes_anterior=df_ant_db if not df_ant_db.empty else None
+                        )
+                        df_conc_calc = _calcular_faturamento_vs_recebimento(
+                            df_lanc_db, mes_ano, saldo_inicial, valor_nf, saldo_final_real
+                        )
+                        ok_aud = salvar_auditorias_caixa(df_aud_calc)
+                        ok_conc = salvar_conciliacao_faturamento(df_conc_calc)
+                        if not (ok_aud and ok_conc):
+                            st.error(f"Falha parcial ao salvar auditoria/Passos A–C de {mes_ano}.")
+                        else:
+                            st.session_state["fpna_ultimo_mes"] = mes_ano
+                            df_conc = df_conc_calc
+                            st.success(
+                                f"Auditoria e Passos A–C salvos para **{mes_ano}** diretamente da base SQLite "
+                                "(sem alterar `caixa_lancamentos`)."
                             )
-                            ok_lanc = salvar_lancamentos_caixa(resultado.lancamentos)
-                            ok_aud = salvar_auditorias_caixa(resultado.auditorias)
-                            if eh_selecionado:
-                                ok_conc = salvar_conciliacao_faturamento(resultado.conciliacao)
-                                if not (ok_lanc and ok_aud and ok_conc):
-                                    st.error(f"Falha parcial ao salvar importação legada de {m}.")
-                                    return
-                            elif not (ok_lanc and ok_aud):
-                                st.error(f"Falha parcial ao importar histórico legado de {m}.")
-                                return
-                            meses_ok.append(m)
-                        if meses_ok:
-                            st.success(f"Importação legada concluída para: {', '.join(meses_ok)}.")
-                except Exception as e:
-                    st.exception(e)
-                    return
+                    except Exception as e:
+                        st.exception(e)
 
-    # Mês exibido: selectbox (persistido) ou último executado / digitado
-    if escolha_mes != opcao_novo:
-        mes_exibir = escolha_mes
-    else:
-        mes_exibir = st.session_state.get("fpna_ultimo_mes", mes_ano)
-
-    df_lanc = carregar_lancamentos_caixa(mes_exibir)
-    df_aud = carregar_auditorias_caixa(mes_exibir)
-    df_conc = carregar_conciliacao_faturamento(mes_exibir)
-
-    # Calcula auditoria estrutural em memória diretamente da base SQLite se ainda não salva
-    aud_em_memoria = False
-    if df_aud.empty and not df_lanc.empty:
-        df_ant_mem = carregar_lancamentos_caixa(mes_anterior(mes_exibir))
-        df_aud = auditar_lancamentos_persistidos(
-            df_lanc, mes_exibir, df_mes_anterior=df_ant_mem if not df_ant_mem.empty else None
-        )
-        aud_em_memoria = True
-
-    st.markdown(f"#### Resultados — {mes_exibir}")
-    if aud_em_memoria:
-        st.caption("Auditorias estruturais calculadas automaticamente sobre a base SQLite (somente leitura).")
-
-    if df_aud.empty and df_conc.empty:
-        st.info("Nenhum lançamento encontrado no banco para este mês.")
-
-    if not df_aud.empty:
-        # Status agregado por regra (pior status vence)
-        ordem = {"ERRO": 0, "ALERTA": 1, "OK": 2}
-        resumo = (
-            df_aud.assign(_prio=df_aud["status"].map(ordem))
-            .sort_values("_prio")
-            .groupby("regra", as_index=False)
-            .first()
-        )
-        cards = st.columns(len(resumo) if len(resumo) <= 5 else 5)
-        for i, row in resumo.iterrows():
-            with cards[i % len(cards)]:
-                st.metric(
-                    f"{_status_icon(row['status'])} {row['regra']}",
-                    row["status"],
-                    delta=fmt_br(row["valor_ref"], precision=2) if row["valor_ref"] else None,
-                    delta_color="off",
+        if not df_conc.empty:
+            row = df_conc.iloc[0]
+            if not _passos_ac_preenchidos(row):
+                st.info(
+                    _esc_md(
+                        f"Passos A–C de **{mes_exibir}** ainda não foram preenchidos "
+                        "(Saldo inicial, NF do mês e Saldo final = R$ 0,00). "
+                        "Informe os valores acima para calcular Despesas Comerciais sem distorção."
+                    )
                 )
-
-        st.markdown("##### Detalhe das auditorias")
-        st.dataframe(df_aud[["regra", "status", "detalhe", "valor_ref"]], use_container_width=True, hide_index=True)
-
-        df_var = df_aud[df_aud["regra"] == "VARIACAO"]
-        if not df_var.empty and (df_var["status"] == "ALERTA").any():
-            st.markdown("##### Variações acima do limiar")
-            st.dataframe(df_var[df_var["status"] == "ALERTA"], use_container_width=True, hide_index=True)
-
-    if not df_conc.empty:
-        row = df_conc.iloc[0]
-        st.markdown(
-            "##### Faturamento vs Recebimento (Passos A–C) "
-            + tooltip_label(
-                "",
-                "Conciliação faturamento × recebimento do mês. "
-                "A = valor a receber total; B = saldo final teórico; C = despesas comerciais.",
-            ),
-            unsafe_allow_html=True,
-        )
-        a, b, c = st.columns(3)
-        a.metric("A — Valor a Receber Total", fmt_br(row["valor_a_receber_total"], precision=2))
-        b.metric("B — Saldo Final Teórico", fmt_br(row["saldo_final_teorico"], precision=2))
-        c.metric("C — Despesas Comerciais", fmt_br(row["despesas_comerciais"], precision=2))
-        st.dataframe(df_conc, use_container_width=True, hide_index=True)
-
-    # --- Comparação com mês anterior ---
-    st.markdown("---")
-    st.markdown("#### Comparar com mês anterior")
-    opcoes_cmp = [m for m in meses_persistidos if m != mes_exibir]
-    mes_ant_default = mes_anterior(mes_exibir)
-    if opcoes_cmp:
-        idx_cmp = opcoes_cmp.index(mes_ant_default) if mes_ant_default in opcoes_cmp else 0
-        mes_cmp = st.selectbox(
-            "Comparar com",
-            opcoes_cmp,
-            index=idx_cmp,
-            key="fpna_mes_comparar",
-        )
-        df_conc_cmp = carregar_conciliacao_faturamento(mes_cmp)
-        df_aud_cmp = carregar_auditorias_caixa(mes_cmp)
-
-        if not df_conc.empty and not df_conc_cmp.empty:
-            r_atual = df_conc.iloc[0]
-            r_ant = df_conc_cmp.iloc[0]
-            st.caption(f"Passos A–C: **{mes_exibir}** vs **{mes_cmp}**")
-            ca, cb, cc = st.columns(3)
-            for col_ui, campo, rotulo in [
-                (ca, "valor_a_receber_total", "A — Valor a Receber"),
-                (cb, "saldo_final_teorico", "B — Saldo Teórico"),
-                (cc, "despesas_comerciais", "C — Despesas Comerciais"),
-            ]:
-                atual = float(r_atual[campo])
-                anterior = float(r_ant[campo])
-                col_ui.metric(
-                    rotulo,
-                    fmt_br(atual, precision=2),
-                    delta=fmt_br(atual - anterior, precision=2),
+            else:
+                st.markdown(
+                    "##### Faturamento vs Recebimento (Passos A–C) "
+                    + tooltip_label(
+                        "",
+                        "Conciliação faturamento × recebimento do mês. "
+                        "A = valor a receber total; B = saldo final teórico; C = despesas comerciais.",
+                    ),
+                    unsafe_allow_html=True,
                 )
-        elif df_conc.empty:
-            st.info(f"Sem Passos A–C para {mes_exibir}.")
+                a, b, c = st.columns(3)
+                a.metric("A — Valor a Receber Total", fmt_br(row["valor_a_receber_total"], precision=2))
+                b.metric("B — Saldo Final Teórico", fmt_br(row["saldo_final_teorico"], precision=2))
+                c.metric("C — Despesas Comerciais", fmt_br(row["despesas_comerciais"], precision=2))
+                st.dataframe(df_conc, use_container_width=True, hide_index=True)
         else:
-            st.info(f"Sem Passos A–C para {mes_cmp} — execute a conciliação desse mês para comparar.")
+            st.info(f"Passos A–C ainda não calculados para **{mes_exibir}** — preencha os campos acima se precisar conciliar recebíveis.")
 
-        if not df_aud.empty or not df_aud_cmp.empty:
-            st.markdown("##### Auditorias lado a lado")
-            ordem_st = {"ERRO": 0, "ALERTA": 1, "OK": 2}
+        with st.expander("Importação manual legada (.xls em data/raw/)", expanded=False):
+            st.caption(
+                "Uso restrito a reprocessamento de extratos .xls antigos em `data/raw/`. "
+                "Meses já sincronizados via `CONTA_AZUL_API` são protegidos contra sobrescrita por padrão."
+            )
+            extratos = localizar_extratos_conta_azul(PATHS["RAW"])
+            if not extratos:
+                st.info("Nenhum extrato legado (.xls/.xlsx) encontrado em `data/raw/`.")
+            else:
+                nomes = ", ".join(f"**{p.name}**" for p in extratos)
+                st.caption(f"{len(extratos)} extrato(s) legado(s) em `data/raw/`: {nomes}")
 
-            def _resumo_status(df_a: pd.DataFrame) -> pd.DataFrame:
-                if df_a.empty:
-                    return pd.DataFrame(columns=["regra", "status"])
-                return (
-                    df_a.assign(_prio=df_a["status"].map(ordem_st))
-                    .sort_values("_prio")
-                    .groupby("regra", as_index=False)
-                    .first()[["regra", "status"]]
-                )
+            uploads = {}
+            cols_up = st.columns(2)
+            for i, (rotulo, origem) in enumerate(TIPOS_UPLOAD_UI.items()):
+                with cols_up[i % 2]:
+                    uploads[origem] = st.file_uploader(rotulo, type=["xls", "xlsx"], key=f"fpna_{origem}")
 
-            ra = _resumo_status(df_aud).rename(columns={"status": f"status_{mes_exibir}"})
-            rb = _resumo_status(df_aud_cmp).rename(columns={"status": f"status_{mes_cmp}"})
-            merge = ra.merge(rb, on="regra", how="outer").fillna("—")
-            st.dataframe(merge, use_container_width=True, hide_index=True)
-    else:
-        st.caption("Persista ao menos dois meses de conciliação para habilitar a comparação.")
+            confirmar_api = st.checkbox(
+                "Confirmar sobrescrita de meses já sincronizados via CONTA_AZUL_API (risco de perda de paridade)",
+                value=False,
+                key="fpna_confirmar_sobrescrita_api",
+            )
+            if st.button("Importar extratos legados (.xls)", key="fpna_importar_legado"):
+                if not extratos:
+                    st.error("Coloque o extrato Conta Azul em data/raw/ antes de importar.")
+                else:
+                    with st.spinner("Processando extratos legados (.xls) com trava de proteção API..."):
+                        try:
+                            df_lote = extrair_lote_extratos_caixa_fpna(PATHS["RAW"])
+                            if df_lote is None or df_lote.empty:
+                                st.error("Falha ao extrair os extratos Conta Azul (layout L/Y/AA).")
+                            else:
+                                ajustes = {}
+                                for origem, arquivo in uploads.items():
+                                    if arquivo is not None:
+                                        ajustes[origem] = parse_ajuste_ax(arquivo, origem)
 
-    st.markdown(
-        tooltip_label(
-            "Ax automático",
-            "Despesas Ax Tech, Marketing e Terceiros já separadas do extrato. "
-            "A classificação usa palavras-chave na descrição — sem upload dessas planilhas.",
-        ),
-        unsafe_allow_html=True,
-    )
-    grupos_ax = render_painel_ax_auto(df_lanc, mes_exibir)
-
-    resultado_b4 = render_bloco4_analise_risco(mes_exibir)
+                                meses_lote = sorted(
+                                    df_lote["mes_ano"].dropna().unique().tolist(),
+                                    key=lambda m: pd.to_datetime(m, format="%m/%Y", errors="coerce"),
+                                )
+                                df_all_db = carregar_lancamentos_caixa()
+                                protegidos = meses_protegidos_api(df_all_db, meses_lote)
+                                permitidos, bloqueados = filtrar_meses_legado_permitidos(
+                                    meses_lote, protegidos, permitir_sobrescrever_api=confirmar_api
+                                )
+                                if bloqueados:
+                                    st.warning(
+                                        "Meses protegidos (origem `CONTA_AZUL_API`) preservados e pulados: "
+                                        + ", ".join(bloqueados)
+                                        + ". Marque a confirmação explícita acima se desejar sobrescrevê-los."
+                                    )
+                                if not permitidos:
+                                    st.info("Nenhum mês legado permitido para importação (todos protegidos pela API).")
+                                else:
+                                    if DB_PATH.exists():
+                                        backup_sqlite(DB_PATH, prefixo="fpna_legado", manter_ultimos=10)
+                                    meses_ok = []
+                                    for m in permitidos:
+                                        df_mes_lote = filtrar_lote_por_mes(df_lote, m)
+                                        if df_mes_lote.empty:
+                                            continue
+                                        df_ant = carregar_lancamentos_caixa(mes_anterior(m))
+                                        eh_selecionado = m == mes_ano
+                                        resultado = executar_conciliacao_caixa(
+                                            df_extrato=df_mes_lote,
+                                            ajustes=ajustes if eh_selecionado else {},
+                                            mes_ano=m,
+                                            saldo_inicial_receber=saldo_inicial if eh_selecionado else 0.0,
+                                            valor_nf_mes=valor_nf if eh_selecionado else 0.0,
+                                            saldo_final_real=saldo_final_real if eh_selecionado else 0.0,
+                                            df_mes_anterior=df_ant if not df_ant.empty else None,
+                                        )
+                                        ok_lanc = salvar_lancamentos_caixa(resultado.lancamentos)
+                                        ok_aud = salvar_auditorias_caixa(resultado.auditorias)
+                                        if eh_selecionado:
+                                            ok_conc = salvar_conciliacao_faturamento(resultado.conciliacao)
+                                            if not (ok_lanc and ok_aud and ok_conc):
+                                                st.error(f"Falha parcial ao salvar importação legada de {m}.")
+                                                break
+                                        elif not (ok_lanc and ok_aud):
+                                            st.error(f"Falha parcial ao importar histórico legado de {m}.")
+                                            break
+                                        meses_ok.append(m)
+                                    if meses_ok:
+                                        st.success(f"Importação legada concluída para: {', '.join(meses_ok)}.")
+                        except Exception as e:
+                            st.exception(e)
 
     buffer = io.BytesIO()
     with pd.ExcelWriter(buffer, engine="openpyxl") as writer:
@@ -1376,6 +1364,7 @@ def enviar_email_executivo_html(
             str(loja_selecionada),
             graficos_html=graficos_html,
             app_url=os.getenv("APP_PUBLIC_URL", "https://bi.farmaciaeficacia.com.br"),
+            df_caixa=carregar_dados_caixa(),
         )
 
         msg = EmailMessage()
@@ -1429,7 +1418,7 @@ maybe_scroll_to_top(pagina)
 pagina_label = PAGINA_TITULOS.get(pagina, pagina)
 
 if df_geral.empty:
-    st.warning("Dados FCERTA ausentes. Execute o `main.py` para popular a matriz de competência.")
+    st.warning("Sem dados operacionais (FCERTA) sincronizados no banco. Verifique o status do sync automático.")
     render_context_bar(pagina_label, "—", "—")
     if pagina in ("fpna", "caixa"):
         if pagina == "caixa":
@@ -1452,6 +1441,7 @@ else:
             fmt_br,
             enviar_email_executivo_html,
             destino_preview=os.getenv("EMAIL_DESTINO_FIXO") or "",
+            pagina_atual=pagina,
         )
 
     loja_selecionada = filtros["loja_selecionada"]
@@ -1461,7 +1451,6 @@ else:
     df_historico = filtros["df_historico"]
     df_atual = filtros["df_atual"]
     df_ant = filtros["df_ant"]
-    modo_auditoria = filtros["modo_auditoria"]
 
     if pagina == "hub":
         render_hub(
@@ -1483,7 +1472,6 @@ else:
             df_atual,
             df_ant,
             figs,
-            modo_auditoria,
             fmt_br,
             periodo_selecionado=periodo_selecionado,
             periodo_anterior=periodo_anterior,

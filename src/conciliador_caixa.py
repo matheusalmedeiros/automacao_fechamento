@@ -226,14 +226,24 @@ def _auditar_bpv(df: pd.DataFrame, mes_ano: str) -> List[dict]:
     return resultados
 
 
+LIMIAR_ESTORNO_ALERTA: float = 5000.0
+
+
 def _auditar_estornos(df: pd.DataFrame, mes_ano: str) -> List[dict]:
     subset = df[df["codigo_conta"].isin(CONTAS_ESTORNO)]
     soma = float(subset["valor"].sum()) if not subset.empty else 0.0
     if abs(soma) <= TOLERANCIA_ZERAMENTO:
         return [_auditoria(mes_ano, "ESTORNOS", "OK", "Sintético Estorno soma ZERO", soma)]
+    if abs(soma) > LIMIAR_ESTORNO_ALERTA:
+        return [_auditoria(
+            mes_ano, "ESTORNOS", "ALERTA",
+            f"Saldo líquido de estornos = {soma:.2f} (acima do limiar de R$ {LIMIAR_ESTORNO_ALERTA:,.2f} — revisar)",
+            soma,
+        )]
     return [_auditoria(
-        mes_ano, "ESTORNOS", "ERRO",
-        f"Sintético Estorno soma {soma:.2f} (esperado 0)", soma,
+        mes_ano, "ESTORNOS", "INFO",
+        f"Saldo líquido de estornos = {soma:.2f} (dentro da tolerância operacional de R$ {LIMIAR_ESTORNO_ALERTA:,.2f})",
+        soma,
     )]
 
 

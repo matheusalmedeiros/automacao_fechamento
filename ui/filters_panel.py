@@ -15,7 +15,6 @@ from ui.components import side_kpi
 KEY_LOJA = "ef_filtro_loja"
 KEY_PER = "ef_filtro_periodo"
 KEY_ANT = "ef_filtro_periodo_ant"
-KEY_AUD = "ef_modo_auditoria"
 KEY_EMAIL_CONFIRM = "ef_email_confirm_pending"
 KEY_EMAIL_CTX = "ef_email_confirm_ctx"
 KEY_EMAIL_FEEDBACK = "ef_email_feedback"
@@ -262,12 +261,11 @@ def render_topbar_filters(
         periodo_anterior = _norm(st.session_state.get(PERSIST_ANT, default_ant))
         if opcoes_periodos and periodo_anterior not in opcoes_periodos:
             periodo_anterior = default_ant
-        modo_auditoria = bool(st.session_state.get(KEY_AUD, False))
         render_context_bar(pagina_label, "Rede Consolidada (Conta Azul)", "Regime de Caixa")
     else:
         _hydrate_widget_from_persist(KEY_LOJA, PERSIST_LOJA, default_loja, opcoes_loja)
 
-        c_loja, c_per, c_ant, c_aud, c_chip = st.columns([1.6, 1.4, 1.4, 1.1, 1.8])
+        c_loja, c_per, c_ant, c_chip = st.columns([1.8, 1.5, 1.5, 2.0])
 
         with c_loja:
             loja_selecionada = st.selectbox(
@@ -300,9 +298,6 @@ def render_topbar_filters(
                 key=KEY_ANT,
                 on_change=_on_periodo_change,
             )
-
-        with c_aud:
-            modo_auditoria = st.toggle("Modo auditoria", key=KEY_AUD)
 
         with c_chip:
             render_filter_chip(
@@ -344,7 +339,6 @@ def render_topbar_filters(
         "df_historico": df_historico,
         "df_atual": df_atual,
         "df_ant": df_ant,
-        "modo_auditoria": bool(modo_auditoria),
     }
 
 
@@ -381,8 +375,9 @@ def render_sidebar_resumo(
     fmt_br: Callable,
     enviar_email_fn: Callable,
     destino_preview: str = "",
+    pagina_atual: str = "operacional",
 ) -> None:
-    """Resumo lateral sempre visível (sem expander)."""
+    """Resumo lateral sempre visível (sem expander). Envio SMTP restrito à Visão Operacional."""
     df_atual = filtros["df_atual"]
     df_ant = filtros["df_ant"]
     loja = filtros["loja_selecionada"]
@@ -411,13 +406,23 @@ def render_sidebar_resumo(
     else:
         st.caption("Sem dados no período de comparação.")
 
+    if pagina_atual != "operacional":
+        st.caption("Envio de Report Operacional (E-mail) disponível na aba Visão Operacional.")
+        return
+
     ctx_atual = (str(loja), str(periodo), str(periodo_ant))
     if st.session_state.get(KEY_EMAIL_CTX) != ctx_atual:
         st.session_state[KEY_EMAIL_CONFIRM] = False
         st.session_state[KEY_EMAIL_CTX] = ctx_atual
         st.session_state.pop(KEY_EMAIL_FEEDBACK, None)
 
-    if st.button("Enviar Report Rápido", use_container_width=True, type="primary", key="ef_email_report"):
+    if st.button(
+        "Enviar Report Operacional (E-mail)",
+        use_container_width=True,
+        type="primary",
+        key="ef_email_report",
+        help="Envia por e-mail o fechamento operacional FCERTA + bloco executivo de Caixa (EBITDA).",
+    ):
         st.session_state.pop(KEY_EMAIL_FEEDBACK, None)
         if not periodo_ant:
             st.error("Período de comparação inválido.")

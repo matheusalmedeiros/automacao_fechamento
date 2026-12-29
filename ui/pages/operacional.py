@@ -1,4 +1,4 @@
-"""Módulo B — Visão Operacional (BI + Matriz + Auditoria + Tutorial POP)."""
+"""Módulo B — Visão Operacional (BI + Matriz + Auditoria)."""
 from __future__ import annotations
 
 import html
@@ -12,7 +12,6 @@ from dateutil.relativedelta import relativedelta
 from src.config import FILIAIS_PROCESSAMENTO, NOMES_FILIAIS
 from ui.components import ef_card, kpi_card, pill, section_header
 from ui.export_excel import download_excel_button
-from ui.raw_alerts import render_alerta_cmv_ana_raw
 from ui.theme import DANGER, FOREST, SUCCESS, aplicar_tema_plotly, estilo_linha_stenix
 
 METRICAS_VAR = [
@@ -495,53 +494,6 @@ def _render_fig1(figs: Dict, fmt_br: Callable) -> pd.DataFrame:
     return df_plot
 
 
-def _render_tutorial_pop() -> None:
-    with ef_card():
-        st.markdown("#### Tutorial POP — Formula Certa")
-        st.caption("Procedimento operacional padrão para extrair dados das planilhas do Formula Certa (aba BD).")
-
-        st.markdown("##### Dias úteis (aba BD)")
-        st.markdown(
-            """
-        - **Segunda a sexta:** 1,0 dia útil  
-        - **Sábado:** 0,2 dias úteis  
-        - **Domingo e feriados:** 0 (zero) dias úteis  
-            """
-        )
-
-        st.markdown("##### Receita (aba BD)")
-        st.markdown(
-            """
-        1. **FC → Fechamento → Resumo do Movimento**
-        2. **Filtros:**
-        - Emitir por Filial de Origem  
-        - Filial de Origem = Todas  
-        - Período: primeiro dia do mês ao último sábado (dos dois períodos)  
-        - Considerar Vendas = Todas as efetuadas  
-        - Considerar Data Entrada  
-        3. Pegar o **total líquido** da linha de varejo e da linha de requisições  
-            """
-        )
-
-        st.markdown("##### CMV (aba BD)")
-        st.markdown(
-            """
-        1. **FC → Fechamento → CMV**
-        2. **Filtros:**
-        - Emitir por Filial de Origem (todas as filiais)  
-        - Selecionar por Data de Entrada  
-        - Preço Compra  
-        - Período: acumulado desde o início do mês (segunda a domingo)  
-        - Relatório: sintético geral (lançar os valores na célula)  
-        - Relatório: analítico receitas (detectar erros de valores)  
-        3. **Obs.:** exportar para o Excel e criar coluna diferença:  
-        `= preço de compra > preço real`.  
-        Se acusar verdadeiro, subtrair da célula **CMV REQUISIÇÃO** o valor do preço de compra  
-        na filial correspondente ao número do protocolo.  
-            """
-        )
-
-
 def _matriz_cmv_lojas(
     df_atual: pd.DataFrame,
     df_ant: pd.DataFrame,
@@ -658,7 +610,6 @@ def render_operacional(
     df_atual: pd.DataFrame,
     df_ant: pd.DataFrame,
     figs: Dict,
-    modo_auditoria: bool,
     fmt_br: Callable,
     periodo_selecionado: str = "",
     periodo_anterior: str = "",
@@ -666,14 +617,13 @@ def render_operacional(
 ) -> None:
     section_header(
         "Visão Operacional",
-        "Gráficos BI, matriz por loja, checagens de CMV e tutorial POP Formula Certa.",
+        "Gráficos BI, matriz consolidada por loja e auditoria de CMV.",
         tip="BI de competência FCERTA. Use os gráficos para tendência, a matriz para números e a auditoria para erros.",
         kicker="Business Intelligence",
     )
-    render_alerta_cmv_ana_raw()
 
-    tab_bi, tab_matriz, tab_aud, tab_pop = st.tabs(
-        ["Gráficos BI", "Matriz Consolidada", "Auditoria", "Tutorial POP"]
+    tab_bi, tab_matriz, tab_aud = st.tabs(
+        ["Gráficos BI", "Matriz Consolidada", "Auditoria"]
     )
 
     with tab_bi:
@@ -816,8 +766,6 @@ def render_operacional(
                     st.dataframe(df_ana[["Nome da Loja", "Deducao CMV ANA"]], hide_index=True, use_container_width=True)
                 else:
                     st.success("Nenhuma anomalia aplicada.")
-            if modo_auditoria:
-                st.caption("Modo auditoria ativo na barra superior — priorize a matriz e esta aba para conferência linha a linha.")
 
         sheets_aud = {
             "CHECK1": df_e1 if n_err1 else pd.DataFrame({"mensagem": ["Sem erros CHECK1"]}),
@@ -832,6 +780,3 @@ def render_operacional(
             file_name=f"ops_auditoria_{periodo_selecionado.replace('/', '-')}.xlsx",
             key="ops_dl_auditoria",
         )
-
-    with tab_pop:
-        _render_tutorial_pop()

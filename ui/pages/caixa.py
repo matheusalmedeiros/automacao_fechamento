@@ -8,7 +8,7 @@ import plotly.express as px
 import streamlit as st
 
 from ui.caixa_metrics import df_dre_mes, grupo_macro, totais_mes, totais_operacionais_mes
-from ui.components import ef_card, kpi_card, section_header
+from ui.components import _esc_md, ef_card, kpi_card, section_header
 from ui.export_excel import download_excel_button
 from ui.theme import ACCENT, DANGER, FOREST, MINT, aplicar_tema_plotly
 
@@ -28,11 +28,6 @@ TIP_SALDO = (
 OPCAO_SEM_CMP = "— (somente mês base)"
 TOP_N_ENTRADAS = 12
 _ORDEM_GRUPO = {"Operacional": 0, "Abaixo do EBITDA": 1, "Não operacional": 2}
-
-
-def _esc_md(texto: str) -> str:
-    """Escapa cifrões para evitar interpretação como LaTeX/KaTeX no Streamlit."""
-    return texto.replace("$", r"\$")
 
 
 def _split_ent_desp(df_dre: pd.DataFrame) -> Tuple[pd.DataFrame, pd.DataFrame]:
@@ -55,7 +50,12 @@ def _agrupar_entradas(df_ent: pd.DataFrame, top_n: int = TOP_N_ENTRADAS) -> pd.D
     if df_ent.empty:
         return df_ent
     df = df_ent.sort_values("Valor (R$)", ascending=False).copy()
-    df["Grupo"] = df["Macro_Categoria"].apply(grupo_macro)
+    df["Grupo"] = df["Macro_Categoria"].apply(
+        lambda c: "Ajuste/Estorno" if c == "DEVOLUCOES" else grupo_macro(c)
+    )
+    df["Macro_Categoria"] = df["Macro_Categoria"].apply(
+        lambda c: "DEVOLUCOES (Ajuste/Estorno líquido)" if c == "DEVOLUCOES" else c
+    )
     if len(df) <= top_n:
         return df
     head = df.iloc[:top_n]
@@ -77,7 +77,7 @@ def render_caixa(
     )
 
     if df_caixa is None or df_caixa.empty:
-        st.info("Nenhum dado de caixa encontrado. Execute o pipeline Conta Azul via main.py.")
+        st.info("Sem dados de caixa sincronizados para este período. Verifique o status do sync automático do Conta Azul.")
         return
 
     meses_caixa = sorted(
@@ -263,6 +263,7 @@ def render_caixa(
                     "Operacional": ACCENT,
                     "Abaixo do EBITDA": "#D97706",
                     "Não operacional": "#2563EB",
+                    "Ajuste/Estorno": "#6B7280",
                 },
             )
             fig_ent.update_traces(textposition="outside", cliponaxis=False)

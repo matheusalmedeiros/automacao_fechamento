@@ -98,5 +98,16 @@ def kpi_card(
     )
 
 
+def esc_md(texto: str) -> str:
+    """Escapa cifrões ($) para evitar interpretação indevida como LaTeX/KaTeX no Streamlit."""
+    if not texto:
+        return ""
+    s = str(texto)
+    return s.replace(r"\$", "$").replace("$", r"\$")
+
+
+_esc_md = esc_md
+
+
 def pill(text: str) -> str:
     return f'<span class="ef-pill">{html.escape(text)}</span>'

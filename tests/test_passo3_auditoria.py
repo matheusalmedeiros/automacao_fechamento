@@ -132,8 +132,9 @@ def test_escaping_cifrao_markdown_dashboard_e_forecast():
     dash_src = (raiz / "dashboard.py").read_text(encoding="utf-8")
     fc_src = (raiz / "ui" / "pages" / "forecast.py").read_text(encoding="utf-8")
     assert r"Flutuações críticas (|Δ%| > 30% e |ΔR\$| > R\$ 2.000)" in dash_src
-    assert 'cap_ant.replace("$", r"\\$")' in fc_src
-    assert 'cap_nao_op.replace("$", r"\\$")' in fc_src
+    assert "_esc_md(" in dash_src
+    assert "_esc_md(cap_ant)" in fc_src
+    assert "_esc_md(cap_nao_op)" in fc_src
 
 
 def test_processador_check2_usa_cmv_final_e_semana_data_fim():

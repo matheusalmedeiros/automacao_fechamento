@@ -325,3 +325,96 @@ def test_dashboard_sincronizar_modulos_pos_deploy(monkeypatch: pytest.MonkeyPatc
             sys._ef_code_sig = old_sig  # type: ignore[attr-defined]
         elif hasattr(sys, "_ef_code_sig"):
             delattr(sys, "_ef_code_sig")
+
+
+def test_sidebar_confirmacao_smtp_limpa_apos_envio_e_css_quebra(monkeypatch: pytest.MonkeyPatch):
+    from contextlib import nullcontext
+    from ui import filters_panel
+
+    fake_state: dict[str, object] = {
+        filters_panel.KEY_EMAIL_CONFIRM: True,
+        filters_panel.KEY_EMAIL_CTX: ("Toda a Rede", "26/12/2026", "26/11/2026"),
+    }
+    chamadas_envio: list[dict[str, object]] = []
+    avisos: list[str] = []
+    sucessos: list[str] = []
+    erros: list[str] = []
+    reruns = {"count": 0}
+    cliques = {"ef_email_confirm_yes": True}
+
+    class _RerunSignal(Exception):
+        pass
+
+    def fake_button(_label, key=None, **_kwargs):
+        return bool(cliques.get(key, False))
+
+    def fake_rerun():
+        reruns["count"] += 1
+        raise _RerunSignal()
+
+    monkeypatch.setattr(filters_panel.st, "session_state", fake_state)
+    monkeypatch.setattr(filters_panel.st, "markdown", lambda *a, **k: None)
+    monkeypatch.setattr(filters_panel.st, "caption", lambda *a, **k: None)
+    monkeypatch.setattr(filters_panel.st, "button", fake_button)
+    monkeypatch.setattr(filters_panel.st, "columns", lambda n: [nullcontext() for _ in range(n)])
+    monkeypatch.setattr(filters_panel.st, "spinner", lambda *a, **k: nullcontext())
+    monkeypatch.setattr(filters_panel.st, "warning", lambda m: avisos.append(str(m)))
+    monkeypatch.setattr(filters_panel.st, "success", lambda m: sucessos.append(str(m)))
+    monkeypatch.setattr(filters_panel.st, "error", lambda m: erros.append(str(m)))
+    monkeypatch.setattr(filters_panel.st, "rerun", fake_rerun)
+
+    df_dummy = pd.DataFrame(
+        {
+            "Nome da Loja": ["Brasil"],
+            "Qtde Dias Uteis": [17.8],
+            "Venda Total": [100.0],
+            "CMV Requisicao Final": [20.0],
+            "CMV Revenda": [5.0],
+        }
+    )
+    filtros = {
+        "df_atual": df_dummy,
+        "df_ant": df_dummy,
+        "loja_selecionada": "Toda a Rede",
+        "periodo_selecionado": "26/12/2026",
+        "periodo_anterior": "26/11/2026",
+        "df_historico": df_dummy,
+    }
+
+    def fake_enviar(*args, **kwargs):
+        chamadas_envio.append({"args": args, "kwargs": kwargs})
+        return True, "Report enviado!"
+
+    with pytest.raises(_RerunSignal):
+        filters_panel.render_sidebar_resumo(
+            filtros,
+            lambda v, precision=2: f"{v:.{precision}f}",
+            fake_enviar,
+            destino_preview="matheus@farmaciaeficacia.com.br",
+        )
+
+    assert len(chamadas_envio) == 1
+    assert chamadas_envio[0]["kwargs"]["confirmado"] is True
+    assert fake_state[filters_panel.KEY_EMAIL_CONFIRM] is False
+    assert fake_state[filters_panel.KEY_EMAIL_FEEDBACK] == ("success", "Report enviado!")
+    assert reruns["count"] == 1
+
+    # No rerun seguinte: bloco de confirmacao desaparece e feedback e exibido e consumido
+    cliques.clear()
+    avisos.clear()
+    filters_panel.render_sidebar_resumo(
+        filtros,
+        lambda v, precision=2: f"{v:.{precision}f}",
+        fake_enviar,
+        destino_preview="matheus@farmaciaeficacia.com.br",
+    )
+    assert avisos == []
+    assert sucessos == ["Report enviado!"]
+    assert erros == []
+    assert filters_panel.KEY_EMAIL_FEEDBACK not in fake_state
+
+    # Confirma regra CSS de quebra segura na sidebar
+    theme_src = (Path(__file__).resolve().parents[1] / "ui" / "theme.py").read_text(encoding="utf-8")
+    assert '[data-testid="stSidebar"] [data-testid="stAlert"] code' in theme_src
+    assert "overflow-wrap: anywhere" in theme_src
+    assert "word-break: break-word" in theme_src

@@ -713,6 +713,15 @@ def inject_styles() -> None:
     color: {MUTED} !important;
     -webkit-text-fill-color: {MUTED} !important;
   }}
+  [data-testid="stSidebar"] [data-testid="stAlert"],
+  [data-testid="stSidebar"] [data-testid="stAlert"] p,
+  [data-testid="stSidebar"] [data-testid="stAlert"] li,
+  [data-testid="stSidebar"] [data-testid="stAlert"] code {{
+    overflow-wrap: anywhere !important;
+    word-break: break-word !important;
+    white-space: normal !important;
+    max-width: 100% !important;
+  }}
 
   .ef-card {{
     background: var(--ef-card);

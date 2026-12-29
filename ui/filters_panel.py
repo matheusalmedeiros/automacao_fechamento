@@ -18,6 +18,7 @@ KEY_ANT = "ef_filtro_periodo_ant"
 KEY_AUD = "ef_modo_auditoria"
 KEY_EMAIL_CONFIRM = "ef_email_confirm_pending"
 KEY_EMAIL_CTX = "ef_email_confirm_ctx"
+KEY_EMAIL_FEEDBACK = "ef_email_feedback"
 
 # Espelhos persistentes (não ligados a widget — sobrevivem se a topbar falhar um frame)
 PERSIST_LOJA = "ef_persist_loja"
@@ -322,8 +323,10 @@ def render_sidebar_resumo(
     if st.session_state.get(KEY_EMAIL_CTX) != ctx_atual:
         st.session_state[KEY_EMAIL_CONFIRM] = False
         st.session_state[KEY_EMAIL_CTX] = ctx_atual
+        st.session_state.pop(KEY_EMAIL_FEEDBACK, None)
 
     if st.button("Enviar Report Rápido", use_container_width=True, type="primary", key="ef_email_report"):
+        st.session_state.pop(KEY_EMAIL_FEEDBACK, None)
         if not periodo_ant:
             st.error("Período de comparação inválido.")
             st.session_state[KEY_EMAIL_CONFIRM] = False
@@ -355,6 +358,7 @@ def render_sidebar_resumo(
             )
         if cancelar_click:
             st.session_state[KEY_EMAIL_CONFIRM] = False
+            st.session_state.pop(KEY_EMAIL_FEEDBACK, None)
             st.rerun()
         elif confirmar_click:
             st.session_state[KEY_EMAIL_CONFIRM] = False
@@ -368,10 +372,16 @@ def render_sidebar_resumo(
                     df_historico=filtros.get("df_historico"),
                     confirmado=True,
                 )
-                if sucesso:
-                    st.success(msg)
-                else:
-                    st.error(msg)
+            st.session_state[KEY_EMAIL_FEEDBACK] = ("success" if sucesso else "error", msg)
+            st.rerun()
+
+    feedback = st.session_state.pop(KEY_EMAIL_FEEDBACK, None)
+    if feedback:
+        nivel, fb_msg = feedback
+        if nivel == "success":
+            st.success(fb_msg)
+        else:
+            st.error(fb_msg)
 
 
 def render_sidebar_filters(

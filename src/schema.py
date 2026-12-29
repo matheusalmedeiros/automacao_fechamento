@@ -2,10 +2,12 @@
 Schema e migrations do banco SQLite.
 Responsabilidade: DDL explícito, versionamento de schema e índices.
 """
+import datetime as dt
 import sqlite3
 from pathlib import Path
+from urllib.parse import quote
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 DDL_RESULTADOS = '''
 CREATE TABLE IF NOT EXISTS resultados_consolidados (
@@ -127,6 +129,123 @@ def obter_versao_atual(conn: sqlite3.Connection) -> int:
     return row[0] if row and row[0] is not None else 0
 
 
+def conectar_sqlite(
+    caminho_db: Path | str,
+    *,
+    readonly: bool = False,
+    timeout: float = 15.0,
+) -> sqlite3.Connection:
+    """Abre conexão SQLite padronizada (WAL, busy_timeout e FK)."""
+    path = Path(caminho_db)
+    if readonly:
+        uri = f"file:{quote(path.resolve().as_posix(), safe='/:')}?mode=ro"
+        conn = sqlite3.connect(uri, uri=True, timeout=timeout)
+        conn.execute("PRAGMA busy_timeout = 15000")
+        return conn
+    path.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(path, timeout=timeout)
+    conn.execute("PRAGMA busy_timeout = 15000")
+    conn.execute("PRAGMA foreign_keys = ON")
+    conn.execute("PRAGMA journal_mode = WAL")
+    return conn
+
+
+def backup_sqlite(
+    caminho_db: Path | str,
+    *,
+    destino_dir: Path | str | None = None,
+    prefixo: str = "",
+    manter_ultimos: int = 10,
+) -> Path | None:
+    """Cria backup consistente via sqlite3.Connection.backup() e aplica rotação."""
+    path = Path(caminho_db)
+    if not path.exists():
+        return None
+    bkp_dir = Path(destino_dir) if destino_dir else (path.parent / "backups")
+    bkp_dir.mkdir(parents=True, exist_ok=True)
+    ts = dt.datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+    tag = f"_{prefixo}" if prefixo else ""
+    destino = bkp_dir / f"{path.stem}{tag}_{ts}.db"
+
+    src_conn = conectar_sqlite(path, readonly=True)
+    try:
+        dst_conn = sqlite3.connect(destino)
+        try:
+            src_conn.backup(dst_conn)
+        finally:
+            dst_conn.close()
+    finally:
+        src_conn.close()
+
+    if manter_ultimos > 0:
+        padrao = f"{path.stem}{tag}_*.db" if tag else f"{path.stem}_*.db"
+        existentes = sorted(bkp_dir.glob(padrao), key=lambda p: p.stat().st_mtime, reverse=True)
+        for antigo in existentes[manter_ultimos:]:
+            try:
+                antigo.unlink()
+            except OSError:
+                pass
+    return destino
+
+
+def _migrar_indices_unique_v4(conn: sqlite3.Connection) -> None:
+    """Migration v4: remove eventuais duplicatas exatas e cria índices UNIQUE."""
+    cursor = conn.cursor()
+    # Deduplica tabelas legadas mantendo o registro mais recente (maior rowid)
+    cursor.execute(
+        '''
+        DELETE FROM resultados_consolidados
+        WHERE rowid NOT IN (
+            SELECT MAX(rowid) FROM resultados_consolidados
+            GROUP BY "Data Fim", "Filial de Origem"
+        )
+        '''
+    )
+    cursor.execute(
+        '''
+        DELETE FROM fluxo_caixa_consolidado
+        WHERE rowid NOT IN (
+            SELECT MAX(rowid) FROM fluxo_caixa_consolidado
+            GROUP BY "Mês/Ano", "Macro_Categoria"
+        )
+        '''
+    )
+    cursor.execute(
+        '''
+        DELETE FROM caixa_auditorias
+        WHERE rowid NOT IN (
+            SELECT MAX(rowid) FROM caixa_auditorias
+            GROUP BY mes_ano, regra, detalhe
+        )
+        '''
+    )
+    cursor.execute(
+        '''
+        CREATE UNIQUE INDEX IF NOT EXISTS ux_resultados_data_filial
+        ON resultados_consolidados("Data Fim", "Filial de Origem")
+        '''
+    )
+    cursor.execute(
+        '''
+        CREATE UNIQUE INDEX IF NOT EXISTS ux_fluxo_mes_macro
+        ON fluxo_caixa_consolidado("Mês/Ano", "Macro_Categoria")
+        '''
+    )
+    cursor.execute(
+        '''
+        CREATE UNIQUE INDEX IF NOT EXISTS ux_caixa_aud_mes_regra_det
+        ON caixa_auditorias(mes_ano, regra, detalhe)
+        '''
+    )
+    cursor.execute(
+        '''
+        CREATE UNIQUE INDEX IF NOT EXISTS ux_caixa_lanc_mes_hash
+        ON caixa_lancamentos(mes_ano, row_hash)
+        WHERE row_hash IS NOT NULL AND row_hash != ''
+        '''
+    )
+
+
 def inicializar_schema(conn: sqlite3.Connection) -> None:
     """Cria tabelas, índices e registra versão do schema."""
     cursor = conn.cursor()
@@ -140,6 +259,8 @@ def inicializar_schema(conn: sqlite3.Connection) -> None:
     for idx_sql in INDEXES:
         cursor.execute(idx_sql)
     versao_atual = obter_versao_atual(conn)
+    if versao_atual < 4:
+        _migrar_indices_unique_v4(conn)
     if versao_atual < SCHEMA_VERSION:
         cursor.execute(
             "INSERT INTO _schema_version (version) VALUES (?)",
@@ -151,16 +272,19 @@ def inicializar_schema(conn: sqlite3.Connection) -> None:
 def garantir_schema(caminho_db: Path) -> None:
     """Garante que o banco existe com schema atualizado."""
     caminho_db.parent.mkdir(parents=True, exist_ok=True)
-    with sqlite3.connect(caminho_db) as conn:
+    with conectar_sqlite(caminho_db, readonly=False) as conn:
         inicializar_schema(conn)
 
 
 def verificar_integridade(caminho_db: Path) -> tuple[bool, str]:
-    """Executa PRAGMA integrity_check e retorna resultado."""
+    """Executa PRAGMA integrity_check (somente leitura) e retorna resultado."""
     if not caminho_db.exists():
         return False, "Banco de dados não encontrado."
-    with sqlite3.connect(caminho_db) as conn:
+    conn = conectar_sqlite(caminho_db, readonly=True)
+    try:
         cursor = conn.cursor()
         cursor.execute("PRAGMA integrity_check")
         resultado = cursor.fetchone()[0]
         return resultado == "ok", resultado
+    finally:
+        conn.close()

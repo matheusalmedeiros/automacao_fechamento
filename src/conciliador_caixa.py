@@ -21,6 +21,7 @@ from src.plano_contas import (
     LIMITE_IMOBILIZADO,
     MARCADORES_TRANSFERENCIA,
     TOLERANCIA_ZERAMENTO,
+    gerar_row_hash,
     resolver_conta_analitica,
 )
 from src.utils import configurar_logger
@@ -36,16 +37,17 @@ class ConciliacaoResultado:
     mes_ano: str
 
 
-def _row_hash(row: pd.Series) -> str:
-    payload = "|".join([
-        str(row.get("mes_ano", "")),
-        str(row.get("origem", "")),
-        str(row.get("data_pagamento", "")),
-        str(row.get("codigo_conta", "")),
-        str(row.get("centro_custo", "")),
-        f"{float(row.get('valor', 0)):.2f}",
-    ])
-    return hashlib.md5(payload.encode("utf-8")).hexdigest()
+def _row_hash(row: pd.Series, seq: int = 0) -> str:
+    return gerar_row_hash(
+        mes_ano=str(row.get("mes_ano", "")),
+        origem=str(row.get("origem", "")),
+        data_pagamento=str(row.get("data_pagamento", "")),
+        codigo_conta=str(row.get("codigo_conta", "")),
+        centro_custo=str(row.get("centro_custo", "")),
+        valor=float(row.get("valor", 0) or 0.0),
+        seq=seq,
+        ref_id=str(row.get("ref_id", "") or ""),
+    )
 
 
 def _eh_transferencia(row: pd.Series) -> bool:
@@ -149,7 +151,14 @@ def _preparar_lancamentos(
             flags["estorno"] = True
         flags_list.append(json.dumps(flags, ensure_ascii=False) if flags else None)
     df_mes["flags"] = flags_list
-    df_mes["row_hash"] = df_mes.apply(_row_hash, axis=1)
+    contagem_base: Dict[str, int] = {}
+    hashes: List[str] = []
+    for _, row in df_mes.iterrows():
+        base_key = _row_hash(row, seq=0)
+        seq = contagem_base.get(base_key, 0)
+        contagem_base[base_key] = seq + 1
+        hashes.append(_row_hash(row, seq=seq))
+    df_mes["row_hash"] = hashes
     return df_mes.reset_index(drop=True)
 
 

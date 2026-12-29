@@ -23,7 +23,7 @@ from src.extrator import (
 )
 from src.processador import reconciliar_anomalias_custo, processar_fluxo_caixa_conta_azul
 from src.database import salvar_no_banco_sql, salvar_caixa_conta_azul
-from src.schema import obter_caminho_db, verificar_integridade
+from src.schema import backup_sqlite, obter_caminho_db, verificar_integridade
 from src.config import PATHS
 
 load_dotenv()
@@ -240,6 +240,11 @@ def executar_pipeline(args: argparse.Namespace | None = None) -> int:
     sucesso = True
 
     try:
+        caminho_db = obter_caminho_db(PATHS["PROCESSED"])
+        if caminho_db.exists():
+            bkp = backup_sqlite(caminho_db, prefixo="etl_main", manter_ultimos=10)
+            if bkp:
+                logger.info(f"Backup SQLite pré-ETL criado: {bkp}")
         if executar_fcerta:
             if not executar_pipeline_fcerta(ano_referencia):
                 sucesso = False

@@ -33,6 +33,7 @@ from src.database import (
     carregar_conciliacao_faturamento,
     listar_meses_caixa,
 )
+from src.schema import backup_sqlite, conectar_sqlite
 from src.plano_contas import LIMITE_ALTO_RISCO
 import importlib
 import src.extrator as _extrator_mod
@@ -66,9 +67,11 @@ DB_PATH = Path(__file__).resolve().parent / "data" / "processed" / "base_fechame
 
 def carregar_dados():
     if not DB_PATH.exists(): return pd.DataFrame()
-    conn = sqlite3.connect(DB_PATH)
-    df = pd.read_sql("SELECT * FROM resultados_consolidados", conn)
-    conn.close()
+    conn = conectar_sqlite(DB_PATH, readonly=True)
+    try:
+        df = pd.read_sql("SELECT * FROM resultados_consolidados", conn)
+    finally:
+        conn.close()
     
     colunas_texto = ['Data inicial', 'Data Fim', 'Filial de Origem', 'Nome da Loja', 'CHECK1', 'CHECK2']
     for col in df.columns:
@@ -85,7 +88,7 @@ def carregar_dados():
 def carregar_dados_caixa():
     if not DB_PATH.exists():
         return pd.DataFrame()
-    conn = sqlite3.connect(DB_PATH)
+    conn = conectar_sqlite(DB_PATH, readonly=True)
     try:
         df = pd.read_sql("SELECT * FROM fluxo_caixa_consolidado", conn)
     except Exception:
@@ -577,6 +580,8 @@ def render_aba_conciliacao_fpna():
                     )
 
                 meses_ok = []
+                if DB_PATH.exists():
+                    backup_sqlite(DB_PATH, prefixo="fpna", manter_ultimos=10)
                 # Processa em ordem cronológica para VARIACAO ter mês anterior
                 for m in meses_lote:
                     df_mes_lote = filtrar_lote_por_mes(df_lote, m)

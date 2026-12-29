@@ -739,7 +739,7 @@ def render_operacional(
                     else pd.DataFrame()
                 )
                 df_e2 = (
-                    df_atual[df_atual["CHECK2"] == "ERRO"][["Nome da Loja", "Venda Requisição", "CMV Requisição"]]
+                    df_atual[df_atual["CHECK2"] == "ERRO"][["Nome da Loja", "Venda Requisição", "CMV Requisição", "CMV Requisicao Final"]]
                     if n_err2
                     else pd.DataFrame()
                 )

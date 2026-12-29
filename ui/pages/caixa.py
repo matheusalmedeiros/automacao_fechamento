@@ -7,7 +7,7 @@ import pandas as pd
 import plotly.express as px
 import streamlit as st
 
-from ui.caixa_metrics import df_dre_mes, totais_mes
+from ui.caixa_metrics import df_dre_mes, grupo_macro, totais_mes, totais_operacionais_mes
 from ui.components import ef_card, kpi_card, section_header
 from ui.export_excel import download_excel_button
 from ui.theme import ACCENT, DANGER, FOREST, MINT, aplicar_tema_plotly
@@ -97,6 +97,7 @@ def render_caixa(
 
     df_dre = df_dre_mes(df_caixa, mes_caixa)
     receitas, despesas, saldo = totais_mes(df_caixa, mes_caixa)
+    op_info = totais_operacionais_mes(df_caixa, mes_caixa)
     df_ent, df_desp = _split_ent_desp(df_dre)
 
     r2 = d2 = s2 = None
@@ -140,6 +141,13 @@ def render_caixa(
         st.caption(
             f"Transferências internas excluídas dos totais "
             f"(líquido no mês: {fmt_br(net_transf, prefix='R$', precision=2)})."
+        )
+    if abs(op_info["nao_op_entradas"]) > 0.01 or abs(op_info["nao_op_saidas"]) > 0.01:
+        st.caption(
+            "Movimentações não operacionais (Empréstimos/Retiradas, fora do EBITDA): "
+            f"entradas {fmt_br(op_info['nao_op_entradas'], prefix='R$', precision=2)} · "
+            f"saídas {fmt_br(op_info['nao_op_saidas'], prefix='R$', precision=2)} · "
+            f"saldo operacional (sem não op.) {fmt_br(op_info['saldo_op'], prefix='R$', precision=2)}."
         )
 
     # --- 1) Despesas (mês base) ---
@@ -223,11 +231,12 @@ def render_caixa(
     with ef_card():
         st.markdown(f"#### Detalhamento — {mes_caixa}")
         df_listagem = df_dre[["Macro_Categoria", "Valor (R$)"]].copy()
+        df_listagem["Grupo"] = df_listagem["Macro_Categoria"].apply(grupo_macro)
         df_listagem["Valor"] = df_listagem["Valor (R$)"].apply(
             lambda x: fmt_br(x, prefix="R$", precision=2)
         )
         st.dataframe(
-            df_listagem[["Macro_Categoria", "Valor"]],
+            df_listagem[["Macro_Categoria", "Grupo", "Valor"]],
             use_container_width=True,
             hide_index=True,
         )

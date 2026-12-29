@@ -8,7 +8,7 @@ import pandas as pd
 from pathlib import Path
 
 from src.config import PATHS
-from src.schema import garantir_schema, obter_caminho_db
+from src.schema import conectar_sqlite, garantir_schema, obter_caminho_db
 from src.utils import configurar_logger
 
 logger = configurar_logger("database")
@@ -26,6 +26,11 @@ def _obter_db() -> Path:
     caminho = obter_caminho_db(PATHS["PROCESSED"])
     garantir_schema(caminho)
     return caminho
+
+
+def _obter_db_ro() -> Path | None:
+    caminho = obter_caminho_db(PATHS["PROCESSED"])
+    return caminho if caminho.exists() else None
 
 
 def salvar_no_banco_sql(df: pd.DataFrame) -> bool:
@@ -49,7 +54,8 @@ def salvar_no_banco_sql(df: pd.DataFrame) -> bool:
     periodos_atuais = df_carga["Data Fim"].unique().tolist()
 
     try:
-        with sqlite3.connect(caminho_db) as conn:
+        conn = conectar_sqlite(caminho_db, readonly=False)
+        try:
             cursor = conn.cursor()
             cursor.execute("BEGIN IMMEDIATE")
             try:
@@ -68,6 +74,8 @@ def salvar_no_banco_sql(df: pd.DataFrame) -> bool:
             except Exception:
                 conn.rollback()
                 raise
+        finally:
+            conn.close()
 
         logger.info(f"Carga FCERTA salva com sucesso. Histórico atualizado para: {periodos_atuais}")
         return True
@@ -91,7 +99,8 @@ def salvar_caixa_conta_azul(df: pd.DataFrame) -> bool:
     meses_atuais = df["Mês/Ano"].unique().tolist()
 
     try:
-        with sqlite3.connect(caminho_db) as conn:
+        conn = conectar_sqlite(caminho_db, readonly=False)
+        try:
             cursor = conn.cursor()
             cursor.execute("BEGIN IMMEDIATE")
             try:
@@ -110,6 +119,8 @@ def salvar_caixa_conta_azul(df: pd.DataFrame) -> bool:
             except Exception:
                 conn.rollback()
                 raise
+        finally:
+            conn.close()
 
         logger.info(f"Carga do Conta Azul salva com sucesso para os meses: {meses_atuais}")
         return True
@@ -132,7 +143,16 @@ COLUNAS_CONCILIACAO = [
 ]
 
 
+TABELAS_UPSERT_ALLOWLIST = frozenset({
+    "caixa_lancamentos",
+    "caixa_auditorias",
+    "caixa_conciliacao_faturamento",
+})
+
+
 def _upsert_por_mes_ano(tabela: str, df: pd.DataFrame, colunas: list[str]) -> bool:
+    if tabela not in TABELAS_UPSERT_ALLOWLIST:
+        raise ValueError(f"Tabela nao permitida em _upsert_por_mes_ano: {tabela}")
     if df is None or df.empty:
         logger.warning(f"DataFrame vazio para {tabela}. Carga abortada.")
         return False
@@ -147,7 +167,8 @@ def _upsert_por_mes_ano(tabela: str, df: pd.DataFrame, colunas: list[str]) -> bo
     meses = df_carga["mes_ano"].unique().tolist()
 
     try:
-        with sqlite3.connect(caminho_db) as conn:
+        conn = conectar_sqlite(caminho_db, readonly=False)
+        try:
             cursor = conn.cursor()
             cursor.execute("BEGIN IMMEDIATE")
             try:
@@ -158,6 +179,8 @@ def _upsert_por_mes_ano(tabela: str, df: pd.DataFrame, colunas: list[str]) -> bo
             except Exception:
                 conn.rollback()
                 raise
+        finally:
+            conn.close()
         logger.info(f"Carga {tabela} salva para: {meses}")
         return True
     except Exception as e:
@@ -181,8 +204,11 @@ def salvar_conciliacao_faturamento(df: pd.DataFrame) -> bool:
 
 
 def carregar_lancamentos_caixa(mes_ano: str | None = None) -> pd.DataFrame:
-    caminho_db = _obter_db()
-    with sqlite3.connect(caminho_db) as conn:
+    caminho_db = _obter_db_ro()
+    if caminho_db is None:
+        return pd.DataFrame()
+    conn = conectar_sqlite(caminho_db, readonly=True)
+    try:
         if mes_ano:
             return pd.read_sql(
                 "SELECT * FROM caixa_lancamentos WHERE mes_ano = ?",
@@ -190,11 +216,18 @@ def carregar_lancamentos_caixa(mes_ano: str | None = None) -> pd.DataFrame:
                 params=(mes_ano,),
             )
         return pd.read_sql("SELECT * FROM caixa_lancamentos", conn)
+    except Exception:
+        return pd.DataFrame()
+    finally:
+        conn.close()
 
 
 def carregar_auditorias_caixa(mes_ano: str | None = None) -> pd.DataFrame:
-    caminho_db = _obter_db()
-    with sqlite3.connect(caminho_db) as conn:
+    caminho_db = _obter_db_ro()
+    if caminho_db is None:
+        return pd.DataFrame()
+    conn = conectar_sqlite(caminho_db, readonly=True)
+    try:
         if mes_ano:
             return pd.read_sql(
                 "SELECT * FROM caixa_auditorias WHERE mes_ano = ?",
@@ -202,11 +235,18 @@ def carregar_auditorias_caixa(mes_ano: str | None = None) -> pd.DataFrame:
                 params=(mes_ano,),
             )
         return pd.read_sql("SELECT * FROM caixa_auditorias", conn)
+    except Exception:
+        return pd.DataFrame()
+    finally:
+        conn.close()
 
 
 def carregar_conciliacao_faturamento(mes_ano: str | None = None) -> pd.DataFrame:
-    caminho_db = _obter_db()
-    with sqlite3.connect(caminho_db) as conn:
+    caminho_db = _obter_db_ro()
+    if caminho_db is None:
+        return pd.DataFrame()
+    conn = conectar_sqlite(caminho_db, readonly=True)
+    try:
         if mes_ano:
             return pd.read_sql(
                 "SELECT * FROM caixa_conciliacao_faturamento WHERE mes_ano = ?",
@@ -214,16 +254,27 @@ def carregar_conciliacao_faturamento(mes_ano: str | None = None) -> pd.DataFrame
                 params=(mes_ano,),
             )
         return pd.read_sql("SELECT * FROM caixa_conciliacao_faturamento", conn)
+    except Exception:
+        return pd.DataFrame()
+    finally:
+        conn.close()
 
 
 def listar_meses_caixa() -> list[str]:
     """Lista meses (MM/AAAA) com lançamentos de caixa, mais recentes primeiro."""
-    caminho_db = _obter_db()
-    with sqlite3.connect(caminho_db) as conn:
+    caminho_db = _obter_db_ro()
+    if caminho_db is None:
+        return []
+    conn = conectar_sqlite(caminho_db, readonly=True)
+    try:
         df = pd.read_sql(
             "SELECT DISTINCT mes_ano FROM caixa_lancamentos WHERE mes_ano IS NOT NULL",
             conn,
         )
+    except Exception:
+        return []
+    finally:
+        conn.close()
     if df.empty:
         return []
     meses = df["mes_ano"].dropna().astype(str).unique().tolist()

@@ -69,38 +69,93 @@ CHAVES_TRANSFERENCIA: List[str] = [
 # --- DE-PARA DE CATEGORIAS CONTA AZUL PARA DRE GERENCIAL (Mapeamento Padrão Ouro) ---
 MAPA_CONTA_AZUL: Dict[str, List[str]] = {
     # 1. RECEITAS
-    "RECEITA_OPERACIONAL_BRUTA": ["10404", "10405"],
+    "RECEITA_OPERACIONAL_BRUTA": ["10401", "10402", "10403", "10404", "10405"],
 
     # 2. GASTOS VARIÁVEIS MATERIAIS
     "CMV_MATERIAIS": ["10601"],
-    "CSP_MATERIAIS": ["10901", "10902"],
+    "CSP_MATERIAIS": ["10901", "10902", "10903"],
 
     # 3. DESPESAS VARIÁVEIS
-    "MARKETING_DIGITAL": ["41607", "41608", "41612", "41613", "41614", "41618", "41619"],
-    "IMPOSTOS_SOBRE_VENDA": ["20402", "20407", "20409", "20410", "20412", "20413", "20608", "41047", "41806", "41811"],
+    "MARKETING_DIGITAL": ["41607", "41608", "41612", "41613", "41614", "41615", "41618", "41619"],
+    "IMPOSTOS_SOBRE_VENDA": ["20402", "20407", "20409", "20410", "20412", "20413", "20604", "20605", "20608", "41047", "41806", "41811"],
     "DESPESAS_POSTAIS": ["41046", "41419"],
     "COMISSAO_SOBRE_VENDAS": ["41602"],
     "TAXA_CARTAO_CREDITO": ["41713", "41516"],
-    "MARKETING_PARCEIROS": ["41605", "41621"],
-    "DEVOLUCOES": ["41517"],
+    "MARKETING_PARCEIROS": ["41603", "41605", "41621"],
+    "DEVOLUCOES": ["00023", "41517"],
 
     # 4. GASTOS FIXOS
-    "DESPESAS_PESSOAL": ["20001", "20101", "41201", "41219", "41237", "90064"],
-    "ENCARGOS_PESSOAL": ["20003", "20004", "20005", "41216", "41218", "41220", "41221", "41222", "41224"],
-    "SERVICOS_TERCEIROS": ["41044", "41232", "41234", "41404", "41405", "41406", "41420", "41424", "41440"],
+    "DESPESAS_PESSOAL": ["20001", "20101", "20201", "20301", "41201", "41215", "41219", "41231", "41237", "41413", "41511", "90031", "90049", "90064"],
+    "ENCARGOS_PESSOAL": ["20003", "20004", "20005", "20202", "20203", "20609", "41216", "41217", "41218", "41220", "41221", "41222", "41224", "41227", "41235"],
+    "SERVICOS_TERCEIROS": ["41044", "41232", "41234", "41404", "41405", "41406", "41420", "41423", "41424", "41438", "41440", "41443", "41514", "41515"],
     "ALUGUEL_AGUA_LUZ_TELEFONE": ["41401", "41402", "41403", "41502", "41503", "41504", "41505", "41506"],
     "PROVISAO_SALARIO_FGTS_INSS": ["20102", "20103"],
-    "DESPESAS_TRANSPORTE": ["41408", "41409", "41411", "41412", "41428", "41429", "41617", "41622"],
-    "DESPESAS_GERAIS": ["41415", "41425", "41426", "41432", "41435", "41436", "41442", "41501", "41507", "41509", "41512", "41513", "41498", "41499", "90065"],
-    "COMPRA_BENS_PEQUENO_VALOR": ["41497", "12901", "13001", "13401"],
+    "DESPESAS_TRANSPORTE": ["40934", "41236", "41408", "41409", "41411", "41412", "41428", "41429", "41617", "41622"],
+    "DESPESAS_GERAIS": ["41414", "41415", "41425", "41426", "41432", "41433", "41434", "41435", "41436", "41439", "41441", "41442", "41501", "41507", "41509", "41512", "41513", "41498", "41499", "90065"],
+    "COMPRA_BENS_PEQUENO_VALOR": ["41497", "12901", "13001", "13201", "13401"],
     "MARKETING_SAZONAL": ["41604"],
-    "TARIFAS_BANCARIAS": ["41416"],
+    "TARIFAS_BANCARIAS": ["41416", "41417"],
 
-    # 5. EBITDA E RESULTADO LÍQUIDO
+    # 5. EBITDA E RESULTADO LÍQUIDO (ABAIXO DO EBITDA)
+    "IMPOSTOS_SOBRE_LUCRO": ["11201", "11801"],
     "RECEITA_APLICACAO_FINANCEIRA": ["40401", "40403"],
-    "DESPESAS_FINANCEIRAS": ["41701", "41703", "21002", "21003", "21501"],
+    "DESPESAS_FINANCEIRAS": ["41701", "41702", "41703", "21002", "21003", "21501"],
     "JUROS_ANTECIPACAO": ["41709"],
+
+    # 6. MOVIMENTAÇÕES NÃO OPERACIONAIS DE CAIXA (FORA DO EBITDA)
+    "EMPRESTIMOS_FINANCIAMENTOS": ["21001", "21004"],
+    "RETIRADAS_SOCIOS": ["11001"],
 }
+
+MACROS_NAO_OPERACIONAIS = frozenset({
+    "EMPRESTIMOS_FINANCIAMENTOS",
+    "RETIRADAS_SOCIOS",
+})
+
+MACROS_ABAIXO_EBITDA = frozenset({
+    "IMPOSTOS_SOBRE_LUCRO",
+    "RECEITA_APLICACAO_FINANCEIRA",
+    "DESPESAS_FINANCEIRAS",
+    "JUROS_ANTECIPACAO",
+    "EMPRESTIMOS_FINANCIAMENTOS",
+    "RETIRADAS_SOCIOS",
+})
+
+CODIGO_PARA_MACRO: Dict[str, str] = {}
+for _macro, _codigos in MAPA_CONTA_AZUL.items():
+    for _cod in _codigos:
+        _cod_limpo = str(_cod).strip()
+        if _cod_limpo in CODIGO_PARA_MACRO and CODIGO_PARA_MACRO[_cod_limpo] != _macro:
+            raise ValueError(
+                f"Código duplicado em MAPA_CONTA_AZUL: {_cod_limpo} "
+                f"({CODIGO_PARA_MACRO[_cod_limpo]} vs {_macro})"
+            )
+        CODIGO_PARA_MACRO[_cod_limpo] = _macro
+
+
+def mapear_macro_por_categoria(categoria_bruta: object) -> str:
+    """Mapeia categoria Conta Azul por código exato de 5 dígitos (sem substring solta)."""
+    import re
+
+    if categoria_bruta is None:
+        return "NAO_CLASSIFICADO"
+    if isinstance(categoria_bruta, float) and categoria_bruta != categoria_bruta:
+        return "NAO_CLASSIFICADO"
+    texto = str(categoria_bruta).strip()
+    if not texto or texto.lower() == "nan":
+        return "NAO_CLASSIFICADO"
+    texto_cf = texto.casefold()
+    if (
+        any(chave.casefold() in texto_cf for chave in CHAVES_TRANSFERENCIA)
+        or "transferência" in texto_cf
+        or "transferencia" in texto_cf
+    ):
+        return "TRANSFERENCIAS"
+    m = re.match(r"^\s*(\d{5})\b", texto) or re.search(r"\b(\d{5})\b", texto)
+    if not m:
+        return "OUTROS_NAO_MAPEADOS"
+    return CODIGO_PARA_MACRO.get(m.group(1), "OUTROS_NAO_MAPEADOS")
+
 
 # Ordem de exibição das macro-categorias no dashboard de caixa
 ORDEM_MACRO_CATEGORIAS: List[str] = (

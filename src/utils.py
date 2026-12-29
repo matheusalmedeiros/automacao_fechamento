@@ -68,27 +68,55 @@ def inferir_ano_periodo(mes: int, dia: int, ano_referencia: Optional[int] = None
     return hoje.year
 
 
+def _data_pascoa(ano: int) -> date:
+    """Calcula a data da Páscoa gregoriana (algoritmo de Meeus/Jones/Butcher)."""
+    a = ano % 19
+    b = ano // 100
+    c = ano % 100
+    d = b // 4
+    e = b % 4
+    f = (b + 8) // 25
+    g = (b - f + 1) // 3
+    h = (19 * a + b - d - g + 15) % 30
+    i = c // 4
+    k = c % 4
+    l = (32 + 2 * e + 2 * i - h - k) % 7
+    m = (a + 11 * h + 22 * l) // 451
+    mes = (h + l - 7 * m + 114) // 31
+    dia = ((h + l - 7 * m + 114) % 31) + 1
+    return date(ano, mes, dia)
+
+
 def feriados_comerciais(anos: list[int]) -> Set[date]:
-    """Feriados nacionais/estaduais MG + municipais BH (15/08 e 08/12)."""
-    feriados_mg = holidays.Brazil(state="MG", years=anos)
+    """
+    Feriados comerciais de BH/MG (peso 0.0):
+    - Nacionais e estaduais MG (via holidays, subdiv='MG')
+    - Municipais BH: 15/08 (Assunção) e 08/12 (Imaculada Conceição)
+    - Corpus Christi (Páscoa + 60 dias)
+    Nota: Carnaval permanece dia útil comercial (peso 1.0) no calendário das lojas.
+    """
+    feriados_mg = holidays.Brazil(subdiv="MG", years=anos)
     out: Set[date] = set(feriados_mg)
     for ano in anos:
         out.add(date(ano, 8, 15))
         out.add(date(ano, 12, 8))
+        out.add(_data_pascoa(ano) + timedelta(days=60))
     return out
 
 
 def nome_feriado_comercial(d: date) -> Optional[str]:
     """
-    Nome do feriado comercial (MG + municipais BH), ou None se não for feriado.
-    Municipais BH: 15/08 e 08/12.
+    Nome do feriado comercial (MG + municipais BH + Corpus Christi), ou None se útil.
+    Municipais BH: 15/08 e 08/12. Carnaval permanece dia útil comercial (peso 1.0).
     """
     if (d.month, d.day) == (8, 15):
         return "Feriado municipal BH — Assunção de Nossa Senhora"
     if (d.month, d.day) == (12, 8):
         return "Feriado municipal BH — Imaculada Conceição"
+    if d == _data_pascoa(d.year) + timedelta(days=60):
+        return "Corpus Christi"
 
-    feriados_mg = holidays.Brazil(state="MG", years=[d.year])
+    feriados_mg = holidays.Brazil(subdiv="MG", years=[d.year])
     nome = feriados_mg.get(d)
     if nome:
         return str(nome)

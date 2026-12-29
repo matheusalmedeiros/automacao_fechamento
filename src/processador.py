@@ -104,7 +104,6 @@ def reconciliar_anomalias_custo(
                 )
 
             df_final = pd.merge(df_final, valor_deducao, on="Filial de Origem", how="left")
-            df_final.fillna(0.0, inplace=True)
 
             cols_esp = [
                 "Venda Revenda", "Venda Requisição", "DESC VER", "DESC REQ",
@@ -113,12 +112,14 @@ def reconciliar_anomalias_custo(
             for c in cols_esp:
                 if c not in df_final.columns:
                     df_final[c] = 0.0
+                else:
+                    df_final[c] = pd.to_numeric(df_final[c], errors="coerce").fillna(0.0)
 
             df_final["CMV Requisicao Final"] = df_final["CMV Requisição"] - df_final["Deducao CMV ANA"]
             df_final["Nome da Loja"] = df_final["Filial de Origem"].map(NOMES_FILIAIS)
             df_final["Semana do ano"] = pd.to_datetime(
-                df_final["Data inicial"], format="%d/%m/%Y"
-            ).dt.isocalendar().week
+                df_final["Data Fim"], format="%d/%m/%Y"
+            ).dt.isocalendar().week.astype(int)
 
             df_final["Venda Total"] = df_final["Venda Revenda"] + df_final["Venda Requisição"]
             df_final["Desconto Total"] = df_final["DESC VER"] + df_final["DESC REQ"]
@@ -146,7 +147,7 @@ def reconciliar_anomalias_custo(
                 lambda r: "ERRO" if r["CMV Revenda"] > r["Venda Revenda"] else "OK", axis=1
             )
             df_final["CHECK2"] = df_final.apply(
-                lambda r: "ERRO" if r["CMV Requisição"] > r["Venda Requisição"] else "OK", axis=1
+                lambda r: "ERRO" if r["CMV Requisicao Final"] > r["Venda Requisição"] else "OK", axis=1
             )
 
             colunas_numericas = df_final.select_dtypes(include=["float64", "float32"]).columns
@@ -185,13 +186,18 @@ def processar_fluxo_caixa_conta_azul(df_conta_azul: pd.DataFrame) -> Optional[pd
         df = df.dropna(subset=["Mês/Ano"])
 
         df_agrupado = df.groupby(["Mês/Ano", "Macro_Categoria"], as_index=False)["Valor (R$)"].sum()
+        df_agrupado["Valor (R$)"] = df_agrupado["Valor (R$)"].round(2).apply(
+            lambda v: 0.0 if abs(float(v)) < 0.005 else float(v)
+        )
 
         # Totais realizados (linha a linha), excluindo transferências internas
         totais = []
         for mes, g in df.groupby("Mês/Ano"):
             g_op = g[g["Macro_Categoria"] != "TRANSFERENCIAS"]
-            entradas = float(g_op.loc[g_op["Valor (R$)"] > 0, "Valor (R$)"].sum())
-            saidas = float(g_op.loc[g_op["Valor (R$)"] < 0, "Valor (R$)"].sum())
+            entradas = round(float(g_op.loc[g_op["Valor (R$)"] > 0, "Valor (R$)"].sum()), 2)
+            saidas = round(float(g_op.loc[g_op["Valor (R$)"] < 0, "Valor (R$)"].sum()), 2)
+            entradas = 0.0 if abs(entradas) < 0.005 else entradas
+            saidas = 0.0 if abs(saidas) < 0.005 else saidas
             totais.append({"Mês/Ano": mes, "Macro_Categoria": "_TOTAL_ENTRADAS", "Valor (R$)": entradas})
             totais.append({"Mês/Ano": mes, "Macro_Categoria": "_TOTAL_SAIDAS", "Valor (R$)": saidas})
 

@@ -7,6 +7,7 @@ Listas Ax / sementes de recorrência vêm de config/business_rules.local.json
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from pathlib import Path
@@ -15,8 +16,10 @@ from typing import Dict, List, Tuple
 PLANO_CONTAS_ANALITICO: Dict[str, str] = {
     "10901": "10901 - NF Estoque - Materia prima",
     "10902": "10902 - NF Estoque - Embalagens",
+    "10903": "10903 - Material de Laboratório / Vidrarias",
     "10601": "10601 - NF Estoque - Produtos revenda",
     "12901": "12901 - NF 1.200 Compra Máquinas e Equipamentos",
+    "13201": "13201 - Computadores e Periféricos",
     "10401": "10401 - Recebimento Clientes - Manipulação",
     "10404": "10404 - Recebimento Clientes - Manipulação e industrializado",
     "10405": "10405 - Recebimento Clientes - Não identificados",
@@ -80,10 +83,57 @@ PLANO_CONTAS_ANALITICO: Dict[str, str] = {
     "41505": "41505 - Seguros",
     "41604": "41604 - NF Marketing",
     "20201": "20201 - Salário a pagar 13°",
+    "20202": "20202 - INSS 13° a pagar",
+    "20203": "20203 - FGTS 13° a pagar",
+    "20609": "20609 - INSS Retido a Pagar",
+    "21001": "21001 - Empréstimos / Financiamentos (Entrada)",
+    "21004": "21004 - Empréstimos / Financiamentos (Amortização)",
+    "41217": "41217 - Medicina e Segurança do Trabalho",
+    "41227": "41227 - Seguro de Estagiários",
+    "41231": "41231 - Cursos e Treinamentos",
+    "41236": "41236 - Seguro Motoqueiros",
+    "41417": "41417 - Tarifa Bancária PIX",
+    "41423": "41423 - Associação / União Magistral",
+    "41433": "41433 - Manutenção Predial / Instalações",
+    "41438": "41438 - Serviços Técnicos / Análises (Limnos)",
+    "41439": "41439 - Anuidade CRF Empresarial",
+    "41441": "41441 - Taxa Polícia Federal (CLF / Antidrogas)",
+    "41443": "41443 - Plataforma Digital / Assinaturas",
+    "41511": "41511 - Confraternizações",
+    "90031": "90031 - Férias (Rescisão/Provisão)",
+    "90049": "90049 - Rescisões Trabalhistas",
     "00023": "00023 - NF Devoluções/Estornos de venda",
     "41607": "41607 - NF Marketing digital - Google",
     "41608": "41608 - NF Marketing digital - Facebook",
 }
+
+
+def gerar_row_hash(
+    mes_ano: str,
+    origem: str,
+    data_pagamento: str,
+    codigo_conta: str,
+    centro_custo: str,
+    valor: float,
+    *,
+    seq: int = 0,
+    ref_id: str = "",
+) -> str:
+    """Hash determinístico SHA-256 (24 hex chars) padronizado para Excel e API."""
+    val_num = round(float(valor or 0.0), 2)
+    if abs(val_num) < 0.005:
+        val_num = 0.0
+    payload = "|".join([
+        str(mes_ano or "").strip(),
+        str(origem or "").strip(),
+        str(data_pagamento or "").strip()[:10],
+        str(codigo_conta or "").strip(),
+        str(centro_custo or "").strip(),
+        f"{val_num:.2f}",
+        str(ref_id or "").strip(),
+        str(int(seq)),
+    ])
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:24]
 
 CONTAS_RECEBIMENTO: List[str] = ["10401", "10402", "10403", "10404", "10405"]
 # Recebimento de clientes de manipulação e de revenda (exclui outros e não identificados)

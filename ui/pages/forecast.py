@@ -14,8 +14,11 @@ from src.forecast_baseline import (
     CAT_CMV_IND,
     CAT_CSP_MANI,
     CAT_DESP_FIN,
+    CAT_EMPRESTIMOS,
+    CAT_IR_CSLL,
     CAT_JUROS,
     CAT_REC_FIN,
+    CAT_RETIRADAS,
     CAT_ROB,
     DEFAULT_PCT_VARIAVEIS,
     LINHAS_FIXAS,
@@ -447,6 +450,9 @@ def render_forecast(
         rec_fin_default = abs(media_mensal_trimestre(baseline, CAT_REC_FIN))
         desp_fin_default = abs(media_mensal_trimestre(baseline, CAT_DESP_FIN))
         p_juros_default = pct_sobre_rob(baseline, CAT_JUROS, 1.5)
+        p_ir_default = pct_sobre_rob(baseline, CAT_IR_CSLL, 4.0) if CAT_IR_CSLL in baseline else 4.0
+        emprestimos_media = media_mensal_trimestre(baseline, CAT_EMPRESTIMOS)
+        retiradas_media = media_mensal_trimestre(baseline, CAT_RETIRADAS)
 
         st.markdown("#### Painel de controle")
         st.caption(
@@ -505,7 +511,14 @@ def render_forecast(
                 )
             st.markdown("**Outros (manuais)**")
             depreciacao = st.number_input("Depreciação (R$):", value=0.0, key=f"fc_dep_{pk}")
-            p_ir_csll = st.number_input("% IR e CSLL:", value=4.0, key=f"fc_ir_{pk}") / 100.0
+            p_ir_csll = (
+                st.number_input(
+                    "% IR e CSLL:",
+                    value=float(round(p_ir_default, 4)),
+                    key=f"fc_ir_{pk}",
+                )
+                / 100.0
+            )
             rec_fin = st.number_input(
                 "Receita Financeira (R$):",
                 value=float(round(rec_fin_default, 2)),
@@ -649,6 +662,13 @@ def render_forecast(
                     use_container_width=True,
                     hide_index=True,
                 )
+
+                if abs(emprestimos_media) > 0.01 or abs(retiradas_media) > 0.01:
+                    st.caption(
+                        "Itens não operacionais de caixa (fora do EBITDA e do Lucro Líquido — média mensal do último trimestre): "
+                        f"Empréstimos/Financiamentos {fmt_br(emprestimos_media, prefix='R$', precision=2)} · "
+                        f"Retiradas de Sócios {fmt_br(retiradas_media, prefix='R$', precision=2)}."
+                    )
 
                 df_baseline_export = pd.DataFrame(
                     [{"Macro_Categoria": k, "Valor Trimestre (R$)": v, "Média Mensal (R$)": v / 3.0} for k, v in sorted(baseline.items())]

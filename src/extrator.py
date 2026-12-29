@@ -10,7 +10,7 @@ import pandas as pd
 from pathlib import Path
 from typing import Dict, Optional, List
 
-from src.config import PATHS, MAPA_CONTA_AZUL, CHAVES_TRANSFERENCIA
+from src.config import PATHS, MAPA_CONTA_AZUL, CHAVES_TRANSFERENCIA, mapear_macro_por_categoria
 from src.plano_contas import extrair_codigo_conta
 from src.utils import configurar_logger
 
@@ -30,7 +30,7 @@ _RE_FAIXA_CABECALHO = re.compile(
 _RE_DATA_4DIG = re.compile(r"\b(\d{2})/(\d{2})/(\d{4})\b")
 _RE_DATA_ANALITICA_2DIG = re.compile(r"^\s*\d{2}/\d{2}/(\d{2})\b")
 # Nome típico: extrato_financeiro 08-26.xls → mês de apuração 08/2026
-_RE_MES_EXTRATO = re.compile(r"(\d{2})-(\d{2})")
+_RE_MES_EXTRATO = re.compile(r"(?<!\d)(0[1-9]|1[0-2])-(\d{2})(?!\d)")
 
 
 def classificar_arquivo_fcerta(nome: str) -> Optional[tuple[str, str]]:
@@ -269,15 +269,7 @@ def processar_lote_conta_azul(diretorio_raw: str) -> Optional[pd.DataFrame]:
         lista_dfs = []
 
         def mapear_categoria(categoria_bruta: str) -> str:
-            if pd.isna(categoria_bruta):
-                return "NAO_CLASSIFICADO"
-            categoria_str = str(categoria_bruta).strip()
-            if _eh_transferencia(categoria_str):
-                return "TRANSFERENCIAS"
-            for macro_categoria, lista_chaves in MAPA_CONTA_AZUL.items():
-                if any(chave in categoria_str for chave in lista_chaves):
-                    return macro_categoria
-            return "OUTROS_NAO_MAPEADOS"
+            return mapear_macro_por_categoria(categoria_bruta)
 
         # Varre e processa cada arquivo Excel encontrado
         for arquivo_path in arquivos_excel:
@@ -424,24 +416,24 @@ def localizar_extratos_conta_azul(diretorio_raw: Optional[str] = None) -> List[P
     arquivos = list(caminho.glob("*.xls")) + list(caminho.glob("*.xlsx"))
     return sorted(
         [a for a in arquivos if not a.name.upper().startswith("AX_")],
-        key=lambda p: p.stat().st_mtime,
+        key=lambda p: (p.stat().st_mtime, p.name),
         reverse=True,
     )
 
 
 def meses_apuracao_extratos(diretorio_raw: Optional[str] = None) -> List[str]:
-    """Meses MM/AAAA sugeridos pelo nome do arquivo (08-26 → 08/2026)."""
-    meses: List[str] = []
+    """Meses MM/AAAA sugeridos pelo nome do arquivo (08-26 → 08/2026), mais recentes primeiro."""
     vistos: set[str] = set()
     for path in localizar_extratos_conta_azul(diretorio_raw):
         m = _RE_MES_EXTRATO.search(path.stem)
         if not m:
             continue
-        mes = f"{m.group(1)}/20{m.group(2)}"
-        if mes not in vistos:
-            vistos.add(mes)
-            meses.append(mes)
-    return meses
+        vistos.add(f"{m.group(1)}/20{m.group(2)}")
+    return sorted(
+        vistos,
+        key=lambda mes: pd.to_datetime(mes, format="%m/%Y", errors="coerce"),
+        reverse=True,
+    )
 
 
 def consolidar_lote_extratos_fpna(lista_dfs: List[pd.DataFrame]) -> pd.DataFrame:

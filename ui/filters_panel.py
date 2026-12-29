@@ -16,6 +16,8 @@ KEY_LOJA = "ef_filtro_loja"
 KEY_PER = "ef_filtro_periodo"
 KEY_ANT = "ef_filtro_periodo_ant"
 KEY_AUD = "ef_modo_auditoria"
+KEY_EMAIL_CONFIRM = "ef_email_confirm_pending"
+KEY_EMAIL_CTX = "ef_email_confirm_ctx"
 
 # Espelhos persistentes (não ligados a widget — sobrevivem se a topbar falhar um frame)
 PERSIST_LOJA = "ef_persist_loja"
@@ -285,6 +287,7 @@ def render_sidebar_resumo(
     filtros: Dict[str, Any],
     fmt_br: Callable,
     enviar_email_fn: Callable,
+    destino_preview: str = "",
 ) -> None:
     """Resumo lateral sempre visível (sem expander)."""
     df_atual = filtros["df_atual"]
@@ -315,10 +318,46 @@ def render_sidebar_resumo(
     else:
         st.caption("Sem dados no período de comparação.")
 
+    ctx_atual = (str(loja), str(periodo), str(periodo_ant))
+    if st.session_state.get(KEY_EMAIL_CTX) != ctx_atual:
+        st.session_state[KEY_EMAIL_CONFIRM] = False
+        st.session_state[KEY_EMAIL_CTX] = ctx_atual
+
     if st.button("Enviar Report Rápido", use_container_width=True, type="primary", key="ef_email_report"):
         if not periodo_ant:
             st.error("Período de comparação inválido.")
+            st.session_state[KEY_EMAIL_CONFIRM] = False
         else:
+            st.session_state[KEY_EMAIL_CONFIRM] = True
+            st.session_state[KEY_EMAIL_CTX] = ctx_atual
+
+    if st.session_state.get(KEY_EMAIL_CONFIRM):
+        dest_txt = destino_preview.strip() if destino_preview else "configurado no .env"
+        st.warning(
+            f"Confirmar envio de e-mail SMTP?\n\n"
+            f"- **Para:** `{dest_txt}`\n"
+            f"- **Unidade:** {loja}\n"
+            f"- **Período:** {periodo} vs {periodo_ant}"
+        )
+        c_ok, c_cancel = st.columns(2)
+        with c_ok:
+            confirmar_click = st.button(
+                "Confirmar envio",
+                use_container_width=True,
+                type="primary",
+                key="ef_email_confirm_yes",
+            )
+        with c_cancel:
+            cancelar_click = st.button(
+                "Cancelar",
+                use_container_width=True,
+                key="ef_email_confirm_no",
+            )
+        if cancelar_click:
+            st.session_state[KEY_EMAIL_CONFIRM] = False
+            st.rerun()
+        elif confirmar_click:
+            st.session_state[KEY_EMAIL_CONFIRM] = False
             with st.spinner("Gerando e-mail..."):
                 sucesso, msg = enviar_email_fn(
                     df_atual,
@@ -327,6 +366,7 @@ def render_sidebar_resumo(
                     periodo_ant,
                     loja,
                     df_historico=filtros.get("df_historico"),
+                    confirmado=True,
                 )
                 if sucesso:
                     st.success(msg)

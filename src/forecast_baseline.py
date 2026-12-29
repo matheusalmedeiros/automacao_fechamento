@@ -8,6 +8,7 @@ from typing import Dict, List, Tuple, Union
 import pandas as pd
 from dateutil.relativedelta import relativedelta
 
+from src.plano_contas import CONTAS_RECEBIMENTO_MANIPULACAO_REVENDA
 from src.utils import apurar_calendario_comercial
 
 EXCLUDE_MACROS = ("_TOTAL_ENTRADAS", "_TOTAL_SAIDAS", "TRANSFERENCIAS")
@@ -109,6 +110,105 @@ def pct_sobre_rob(
         return float(default_pct)
     valor = float(baseline.get(categoria, 0.0))
     return abs(valor / rob) * 100.0
+
+
+def _preparar_historico(df: pd.DataFrame) -> pd.DataFrame:
+    if df is None or df.empty:
+        return pd.DataFrame()
+    out = df.copy()
+    if "Data Fim DT" in out.columns:
+        out["Data Fim DT"] = pd.to_datetime(out["Data Fim DT"], errors="coerce")
+    elif "Data Fim" in out.columns:
+        out["Data Fim DT"] = pd.to_datetime(out["Data Fim"], dayfirst=True, errors="coerce")
+    else:
+        return pd.DataFrame()
+    out = out.dropna(subset=["Data Fim DT"])
+    if out.empty:
+        return out
+    if "Mês/Ano" not in out.columns:
+        out["Mês/Ano"] = out["Data Fim DT"].dt.strftime("%m/%Y")
+    if "Nome da Loja" not in out.columns:
+        if "Filial de Origem" in out.columns:
+            out["Nome da Loja"] = out["Filial de Origem"].astype(str)
+        else:
+            out["Nome da Loja"] = out.groupby("Mês/Ano").cumcount().astype(str)
+    return out
+
+
+def _eh_ultimo_dia_mes(dt: Union[date, pd.Timestamp]) -> bool:
+    marca = pd.Timestamp(dt)
+    return int(marca.day) == calendar.monthrange(int(marca.year), int(marca.month))[1]
+
+
+def meses_fechados_fcerta(df: pd.DataFrame) -> List[str]:
+    """Meses cujo fechamento mais recente cai no último dia do calendário."""
+    base = _preparar_historico(df)
+    if base.empty:
+        return []
+    ultimo = base.groupby("Mês/Ano")["Data Fim DT"].max()
+    pares = [
+        (pd.Timestamp(dt), str(mes))
+        for mes, dt in ultimo.items()
+        if _eh_ultimo_dia_mes(dt)
+    ]
+    pares.sort(key=lambda item: item[0])
+    return [mes for _, mes in pares]
+
+
+def trimestre_fechado(meses: List[str], n: int = 3) -> List[str]:
+    """Os n meses mais recentes, em ordem cronológica."""
+    ordenados = sorted(
+        {str(m) for m in meses if m},
+        key=lambda m: pd.to_datetime(m, format="%m/%Y", errors="coerce"),
+    )
+    return ordenados[-n:]
+
+
+def totais_cmv_trimestre_fechado(df: pd.DataFrame) -> Dict[str, object]:
+    """
+    CMV de manipulação e de revenda no último trimestre fechado.
+
+    Um mês entra só quando existe fechamento no último dia do calendário.
+    Cortes parciais (ex.: dia 05) ficam de fora. Usa o snapshot desse dia.
+    """
+    vazio: Dict[str, object] = {"meses": [], "cmv_manipulacao": 0.0, "cmv_revenda": 0.0}
+    base = _preparar_historico(df)
+    if base.empty:
+        return vazio
+    meses = trimestre_fechado(meses_fechados_fcerta(base))
+    if not meses:
+        return vazio
+    idx = base.groupby(["Nome da Loja", "Mês/Ano"])["Data Fim DT"].idxmax()
+    snap = base.loc[idx]
+    snap = snap[snap["Mês/Ano"].astype(str).isin(meses)]
+    snap = snap[snap["Data Fim DT"].map(_eh_ultimo_dia_mes)]
+
+    def _soma(col: str) -> float:
+        if col not in snap.columns or snap.empty:
+            return 0.0
+        return float(pd.to_numeric(snap[col], errors="coerce").fillna(0).sum())
+
+    return {
+        "meses": meses,
+        "cmv_manipulacao": _soma("CMV Requisicao Final"),
+        "cmv_revenda": _soma("CMV Revenda"),
+    }
+
+
+def recebimento_manipulacao_revenda(df_lanc: pd.DataFrame, meses: List[str]) -> float:
+    """Soma 10401 + 10402 + 10404 nos meses informados."""
+    if df_lanc is None or df_lanc.empty or not meses:
+        return 0.0
+    if "codigo_conta" not in df_lanc.columns or "valor" not in df_lanc.columns or "mes_ano" not in df_lanc.columns:
+        return 0.0
+    codigo = (
+        df_lanc["codigo_conta"]
+        .astype(str)
+        .str.replace(r"\.0$", "", regex=True)
+        .str.extract(r"(\d{5})", expand=False)
+    )
+    mask = df_lanc["mes_ano"].astype(str).isin(set(meses)) & codigo.isin(CONTAS_RECEBIMENTO_MANIPULACAO_REVENDA)
+    return float(pd.to_numeric(df_lanc.loc[mask, "valor"], errors="coerce").fillna(0).sum())
 
 
 def dias_uteis_mes_cheio(dt_base: Union[date, pd.Timestamp]) -> float:

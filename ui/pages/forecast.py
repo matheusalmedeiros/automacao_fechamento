@@ -9,6 +9,7 @@ import streamlit as st
 from dateutil.relativedelta import relativedelta
 from scipy.stats import linregress
 
+from src.database import carregar_lancamentos_caixa, listar_meses_caixa
 from src.forecast_baseline import (
     CAT_CMV_IND,
     CAT_CSP_MANI,
@@ -23,6 +24,9 @@ from src.forecast_baseline import (
     dias_uteis_mes_cheio,
     media_mensal_trimestre,
     pct_sobre_rob,
+    recebimento_manipulacao_revenda,
+    totais_cmv_trimestre_fechado,
+    trimestre_fechado,
 )
 from ui.components import ef_card, kpi_card, section_header, tooltip_label
 from ui.export_excel import download_excel_button
@@ -143,6 +147,58 @@ def _render_comparativo(
             )
 
 
+def _rotulo_meses(meses: List[str]) -> str:
+    if not meses:
+        return "nenhum mês fechado"
+    if len(meses) == 1:
+        return meses[0]
+    return ", ".join(meses[:-1]) + " e " + meses[-1]
+
+
+def _render_trimestre_fechado(df_historico: pd.DataFrame, loja: str, fmt_br: Callable) -> None:
+    """CMV e recebimento do último trimestre, só com meses já encerrados."""
+    totais = totais_cmv_trimestre_fechado(df_historico)
+    meses_cmv = list(totais["meses"])
+    try:
+        meses_caixa = trimestre_fechado(listar_meses_caixa())
+        lancamentos = carregar_lancamentos_caixa()
+    except Exception:
+        meses_caixa = []
+        lancamentos = pd.DataFrame()
+    recebimento = recebimento_manipulacao_revenda(lancamentos, meses_caixa)
+
+    with ef_card():
+        st.subheader("Último trimestre fechado")
+        recorte = ""
+        if loja and loja != "Toda a Rede":
+            recorte = f" CMV no recorte **{loja}**."
+        st.caption(
+            "Cortes parciais, como o dia 05, ficam de fora. "
+            f"CMV: {_rotulo_meses(meses_cmv)} (fechamento no último dia do mês). "
+            f"Recebimento de caixa: {_rotulo_meses(meses_caixa)} (extrato já conciliado, contas 10401, 10402 e 10404)."
+            + recorte
+        )
+        c1, c2, c3 = st.columns(3, gap="small")
+        with c1:
+            kpi_card(
+                "CMV Manipulação",
+                fmt_br(float(totais["cmv_manipulacao"]), precision=2),
+                tip="Soma do CMV de requisição no fechamento de cada mês encerrado do trimestre.",
+            )
+        with c2:
+            kpi_card(
+                "CMV Revenda",
+                fmt_br(float(totais["cmv_revenda"]), precision=2),
+                tip="Soma do CMV de revenda no fechamento de cada mês encerrado do trimestre.",
+            )
+        with c3:
+            kpi_card(
+                "Recebimento Total",
+                fmt_br(recebimento, precision=2),
+                tip="Recebimento de clientes no Conta Azul: manipulação (10401), revenda (10402) e os dois juntos (10404). Só meses com extrato conciliado.",
+            )
+
+
 def _estilo_dre(df: pd.DataFrame):
     """Negrito nas linhas de subtotal da DRE."""
 
@@ -231,6 +287,7 @@ def render_forecast(
     periodo_anterior: str = "",
     df_caixa: Optional[pd.DataFrame] = None,
     calcular_variacao_fn: Optional[Callable] = None,
+    loja_selecionada: str = "",
 ) -> None:
     section_header(
         "Simulador / Forecast",
@@ -252,6 +309,7 @@ def render_forecast(
         fmt_br,
         calcular_variacao_fn,
     )
+    _render_trimestre_fechado(df_historico, loja_selecionada, fmt_br)
 
     with ef_card():
         st.subheader("1. Análise Estatística (Histórico Oficial)")

@@ -16,6 +16,7 @@ from src.utils import (
     nome_feriado_comercial,
     peso_comercial_dia,
 )
+from src.config import LOJAS_OCULTAS_GRAFICOS
 from src.forecast_baseline import dias_uteis_mes_cheio
 from ui.caixa_metrics import totais_mes
 from ui.components import ef_card, kpi_card, tooltip_icon, tooltip_label
@@ -92,7 +93,7 @@ def _ranking_delta(ctx: HubCtx, col: str) -> pd.DataFrame:
     m = a.merge(b, on="Nome da Loja", how="outer", suffixes=("_at", "_ant")).fillna(0)
     m["Delta"] = m[f"{col}_at"] - m[f"{col}_ant"]
     if ctx.loja_selecionada == "Toda a Rede":
-        m = m[m["Nome da Loja"] != "Drogaria"]
+        m = m[~m["Nome da Loja"].isin(LOJAS_OCULTAS_GRAFICOS)]
     return m.sort_values("Delta")
 
 

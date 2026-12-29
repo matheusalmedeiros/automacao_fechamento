@@ -11,7 +11,7 @@ from dotenv import load_dotenv
 import smtplib
 from email.message import EmailMessage
 
-from src.config import APP_BRAND_NAME, ORDEM_MACRO_CATEGORIAS, PATHS
+from src.config import APP_BRAND_NAME, LOJAS_OCULTAS_GRAFICOS, ORDEM_MACRO_CATEGORIAS, PATHS
 from src.extrator import (
     extrair_lote_extratos_caixa_fpna,
     filtrar_lote_por_mes,
@@ -98,7 +98,8 @@ def carregar_dados_caixa():
     df['_ordem'] = df['Macro_Categoria'].apply(
         lambda c: ORDEM_MACRO_CATEGORIAS.index(c) if c in ORDEM_MACRO_CATEGORIAS else 999
     )
-    return df.sort_values(['Mês/Ano', '_ordem']).drop(columns=['_ordem'])
+    df['_mes_dt'] = pd.to_datetime(df['Mês/Ano'], format='%m/%Y', errors='coerce')
+    return df.sort_values(['_mes_dt', '_ordem']).drop(columns=['_mes_dt', '_ordem'])
 
 
 def _status_icon(status: str) -> str:
@@ -456,6 +457,14 @@ def render_aba_conciliacao_fpna():
         st.info(f"{len(extratos)} extrato(s) em data/raw/: {nomes}")
 
     meses_persistidos = listar_meses_caixa()
+    for mes_arq in _extrator_mod.meses_apuracao_extratos(PATHS["RAW"]):
+        if mes_arq not in meses_persistidos:
+            meses_persistidos.append(mes_arq)
+    meses_persistidos = sorted(
+        meses_persistidos,
+        key=lambda m: pd.to_datetime(m, format="%m/%Y", errors="coerce"),
+        reverse=True,
+    )
     opcao_novo = "Novo mês…"
     opcoes_mes = ([opcao_novo] + meses_persistidos) if meses_persistidos else [opcao_novo]
     default_idx = 1 if meses_persistidos else 0
@@ -868,7 +877,7 @@ def construir_graficos_tela(df_historico, df_atual, df_anterior, periodo_selecio
     df_comp = pd.merge(df_atual, df_anterior, on="Nome da Loja", how="outer", suffixes=("_AT", "_ANT")).fillna(0)
 
     if loja_selecionada == "Toda a Rede":
-        df_comp_charts = df_comp[df_comp["Nome da Loja"] != "Drogaria"].copy()
+        df_comp_charts = df_comp[~df_comp["Nome da Loja"].isin(LOJAS_OCULTAS_GRAFICOS)].copy()
     else:
         df_comp_charts = df_comp.copy()
 
@@ -1143,7 +1152,11 @@ def enviar_email_executivo_html(
     periodo_anterior,
     loja_selecionada,
     df_historico=None,
+    confirmado: bool = False,
 ):
+    if not confirmado:
+        return False, "Envio bloqueado: confirme o disparo na barra lateral antes de enviar."
+
     remetente = os.getenv("EMAIL_REMETENTE")
     senha = os.getenv("EMAIL_SENHA")
     destino = os.getenv("EMAIL_DESTINO_FIXO")
@@ -1180,7 +1193,7 @@ def enviar_email_executivo_html(
 
         df_comp = pd.merge(df_mes, df_anterior, on="Nome da Loja", how="outer", suffixes=("_AT", "_ANT")).fillna(0)
         if loja_selecionada == "Toda a Rede":
-            df_comp_charts = df_comp[df_comp["Nome da Loja"] != "Drogaria"].copy()
+            df_comp_charts = df_comp[~df_comp["Nome da Loja"].isin(LOJAS_OCULTAS_GRAFICOS)].copy()
         else:
             df_comp_charts = df_comp.copy()
 
@@ -1320,7 +1333,12 @@ else:
     filtros = render_topbar_filters(df_geral, pagina_label=pagina_label)
 
     with st.sidebar:
-        render_sidebar_resumo(filtros, fmt_br, enviar_email_executivo_html)
+        render_sidebar_resumo(
+            filtros,
+            fmt_br,
+            enviar_email_executivo_html,
+            destino_preview=os.getenv("EMAIL_DESTINO_FIXO") or "",
+        )
 
     loja_selecionada = filtros["loja_selecionada"]
     periodo_selecionado = filtros["periodo_selecionado"]
@@ -1373,5 +1391,6 @@ else:
             periodo_anterior=periodo_anterior,
             df_caixa=df_caixa_global,
             calcular_variacao_fn=calcular_variacao,
+            loja_selecionada=loja_selecionada,
         )
 

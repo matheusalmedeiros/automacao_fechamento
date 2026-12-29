@@ -43,6 +43,9 @@ NOMES_FILIAIS: Dict[int, str] = {
 # Filiais ativas na matriz de fechamento (exclui filiais administrativas/inativas)
 FILIAIS_PROCESSAMENTO: List[int] = [f for f in FILIAIS_VALIDAS if f in NOMES_FILIAIS and f not in (12, 35)]
 
+# Lojas internas/técnicas: ficam no CMV/matriz, não nos gráficos de comparação da rede
+LOJAS_OCULTAS_GRAFICOS = frozenset({"Drogaria", "Amostras", "Entrega"})
+
 # Taxa de impostos sobre venda (configurável via .env)
 TAXA_IMPOSTO_VENDA: float = float(os.getenv("TAXA_IMPOSTO_VENDA", "0.1753"))
 

@@ -86,6 +86,8 @@ PLANO_CONTAS_ANALITICO: Dict[str, str] = {
 }
 
 CONTAS_RECEBIMENTO: List[str] = ["10401", "10402", "10403", "10404", "10405"]
+# Recebimento de clientes de manipulação e de revenda (exclui outros e não identificados)
+CONTAS_RECEBIMENTO_MANIPULACAO_REVENDA: List[str] = ["10401", "10402", "10404"]
 CONTAS_ESTORNO: List[str] = ["41517", "00023"]
 CONTAS_IMOBILIZADO: List[str] = ["12901"]
 CONTA_BPV: str = "41497"

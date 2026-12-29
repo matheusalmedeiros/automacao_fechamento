@@ -12,5 +12,8 @@ watchdog>=4.0
 scipy>=1.11
 Pillow>=10.0
 
+# Opcional: exportação PNG de gráficos no e-mail executivo (dashboard.py)
+# kaleido>=0.2.1
+
 # Dev / CI (opcional no servidor da diretoria)
 pytest>=8.0

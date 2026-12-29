@@ -7,6 +7,8 @@ import sqlite3
 from pathlib import Path
 from urllib.parse import quote
 
+from src.plano_contas import gerar_row_hash
+
 SCHEMA_VERSION = 4
 
 DDL_RESULTADOS = '''
@@ -188,8 +190,48 @@ def backup_sqlite(
     return destino
 
 
+def _backfill_row_hash_caixa_lancamentos(conn: sqlite3.Connection) -> int:
+    """Recomputa row_hash com SHA-256 + seq intragrupo (lossless, zero perda de linhas)."""
+    cursor = conn.cursor()
+    rows = cursor.execute(
+        """
+        SELECT id, mes_ano, origem, data_pagamento, codigo_conta, centro_custo, valor
+        FROM caixa_lancamentos
+        ORDER BY id ASC
+        """
+    ).fetchall()
+    if not rows:
+        return 0
+    contagem: dict[str, int] = {}
+    updates: list[tuple[str, int]] = []
+    for row_id, mes_ano, origem, data_pag, cod_conta, centro_custo, valor in rows:
+        base_key = gerar_row_hash(
+            mes_ano=str(mes_ano or ""),
+            origem=str(origem or ""),
+            data_pagamento=str(data_pag or ""),
+            codigo_conta=str(cod_conta or ""),
+            centro_custo=str(centro_custo or ""),
+            valor=float(valor or 0.0),
+            seq=0,
+        )
+        seq = contagem.get(base_key, 0)
+        contagem[base_key] = seq + 1
+        novo_hash = gerar_row_hash(
+            mes_ano=str(mes_ano or ""),
+            origem=str(origem or ""),
+            data_pagamento=str(data_pag or ""),
+            codigo_conta=str(cod_conta or ""),
+            centro_custo=str(centro_custo or ""),
+            valor=float(valor or 0.0),
+            seq=seq,
+        )
+        updates.append((novo_hash, int(row_id)))
+    cursor.executemany("UPDATE caixa_lancamentos SET row_hash = ? WHERE id = ?", updates)
+    return len(updates)
+
+
 def _migrar_indices_unique_v4(conn: sqlite3.Connection) -> None:
-    """Migration v4: remove eventuais duplicatas exatas e cria índices UNIQUE."""
+    """Migration v4: backfill lossless de row_hash, deduplicação de legados e índices UNIQUE."""
     cursor = conn.cursor()
     # Deduplica tabelas legadas mantendo o registro mais recente (maior rowid)
     cursor.execute(
@@ -219,6 +261,8 @@ def _migrar_indices_unique_v4(conn: sqlite3.Connection) -> None:
         )
         '''
     )
+    # Recomputa row_hash com seq intragrupo antes do índice único (evita erro em duplicatas MD5 legadas)
+    _backfill_row_hash_caixa_lancamentos(conn)
     cursor.execute(
         '''
         CREATE UNIQUE INDEX IF NOT EXISTS ux_resultados_data_filial
@@ -272,8 +316,11 @@ def inicializar_schema(conn: sqlite3.Connection) -> None:
 def garantir_schema(caminho_db: Path) -> None:
     """Garante que o banco existe com schema atualizado."""
     caminho_db.parent.mkdir(parents=True, exist_ok=True)
-    with conectar_sqlite(caminho_db, readonly=False) as conn:
+    conn = conectar_sqlite(caminho_db, readonly=False)
+    try:
         inicializar_schema(conn)
+    finally:
+        conn.close()
 
 
 def verificar_integridade(caminho_db: Path) -> tuple[bool, str]:

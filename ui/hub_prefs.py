@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import json
+import os
+import tempfile
 from pathlib import Path
 from typing import Any, Dict, List
 
@@ -50,14 +52,33 @@ def load_layout() -> Dict[str, List[str]]:
 
 
 def save_layout(pinned_kpis: List[str], pinned_widgets: List[str]) -> bool:
+    tmp_path: Path | None = None
     try:
         LAYOUT_PATH.parent.mkdir(parents=True, exist_ok=True)
-        payload = {
-            "pinned_kpis": list(pinned_kpis),
-            "pinned_widgets": list(pinned_widgets),
-        }
-        with LAYOUT_PATH.open("w", encoding="utf-8") as f:
-            json.dump(payload, f, ensure_ascii=False, indent=2)
+        payload = json.dumps(
+            {
+                "pinned_kpis": list(pinned_kpis),
+                "pinned_widgets": list(pinned_widgets),
+            },
+            ensure_ascii=False,
+            indent=2,
+        )
+        fd, tmp_name = tempfile.mkstemp(
+            dir=str(LAYOUT_PATH.parent),
+            prefix=".hub_layout.",
+            suffix=".tmp",
+        )
+        tmp_path = Path(tmp_name)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(payload)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp_path, LAYOUT_PATH)
         return True
     except Exception:
+        if tmp_path is not None:
+            try:
+                tmp_path.unlink(missing_ok=True)
+            except OSError:
+                pass
         return False

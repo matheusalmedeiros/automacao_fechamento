@@ -8,9 +8,18 @@ def test_inferir_ano_periodo_explicito():
     assert inferir_ano_periodo(1, 15, ano_referencia=2025) == 2025
 
 
-def test_inferir_ano_cross_year():
-    # Dezembro quando estamos em janeiro → ano anterior
-    assert inferir_ano_periodo(12, 31, ano_referencia=None) == date.today().year - 1 or date.today().year
+def test_inferir_ano_cross_year(monkeypatch):
+    # Simula execução em janeiro (data 31/12 ainda não ocorreu → ano anterior; 10/01 já ocorreu → ano atual)
+    class _FakeDate(date):
+        @classmethod
+        def today(cls):
+            return cls(2027, 1, 15)
+
+    monkeypatch.setattr("src.utils.date", _FakeDate)
+    assert inferir_ano_periodo(12, 31, ano_referencia=None) == 2026
+    assert inferir_ano_periodo(1, 16, ano_referencia=None) == 2026
+    assert inferir_ano_periodo(1, 15, ano_referencia=None) == 2027
+    assert inferir_ano_periodo(1, 10, ano_referencia=None) == 2027
 
 
 def test_apurar_calendario_semana_util():

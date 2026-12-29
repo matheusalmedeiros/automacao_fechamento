@@ -86,16 +86,19 @@ streamlit run dashboard.py \
   --server.address 127.0.0.1 \
   --server.port 8501 \
   --server.headless true \
+  --server.runOnSave false \
+  --server.fileWatcherType none \
   --browser.gatherUsageStats false
 ```
 
 - Preferir `127.0.0.1` se o proxy estiver no mesmo host (mais seguro).
 - Usar `0.0.0.0` só se o proxy/balanceador precisar alcançar outra interface.
+- **Em produção**, mantenha `runOnSave = false` e `fileWatcherType = "none"` (no `.streamlit/config.toml` do servidor ou via flags acima) para evitar polling contínuo de disco e CPU ociosa.
 - Manter o processo com **systemd** (ou equivalente).
 
 Proxy HTTPS (443) → `http://127.0.0.1:8501`.
 
-### Exemplo mínimo Nginx
+### Exemplo mínimo Nginx (com blindagem anti-tradução primária)
 
 ```nginx
 server {
@@ -105,6 +108,8 @@ server {
     # ssl_certificate / ...;
     # ssl_certificate_key / ...;
 
+    add_header Content-Language "pt-BR" always;
+
     location / {
         proxy_pass http://127.0.0.1:8501;
         proxy_http_version 1.1;
@@ -113,10 +118,17 @@ server {
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection "upgrade";
+        proxy_set_header Accept-Encoding "";
         proxy_read_timeout 86400;
+
+        # Blindagem anti-tradução na camada proxy (evita patch manual em index.html do Streamlit após updates)
+        sub_filter_once on;
+        sub_filter '<html' '<html lang="pt-BR" translate="no" class="notranslate"';
+        sub_filter '</head>' '<meta name="google" content="notranslate"><meta http-equiv="Content-Language" content="pt-BR"></head>';
     }
 }
 ```
+> *Nota:* a blindagem no Nginx é a camada primária recomendada; o JS em `ui/theme.py` atua apenas como reforço complementar no navegador.
 
 ## Dados / persistência (importante)
 

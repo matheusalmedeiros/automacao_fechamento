@@ -1,5 +1,6 @@
 import streamlit as st
 import pandas as pd
+import html
 import sqlite3
 from pathlib import Path
 import io
@@ -16,6 +17,7 @@ from src.extrator import (
     extrair_lote_extratos_caixa_fpna,
     filtrar_lote_por_mes,
     localizar_extratos_conta_azul,
+    meses_apuracao_extratos,
 )
 from src.parsers_ajustes import TIPOS_UPLOAD_UI, parse_ajuste_ax, parse_saldo_receber
 from src.conciliador_caixa import executar_conciliacao_caixa, mes_anterior
@@ -35,10 +37,6 @@ from src.database import (
 )
 from src.schema import backup_sqlite, conectar_sqlite
 from src.plano_contas import LIMITE_ALTO_RISCO
-import importlib
-import src.extrator as _extrator_mod
-
-importlib.reload(_extrator_mod)
 from ui.theme import (
     inject_styles,
     aplicar_tema_plotly,
@@ -49,9 +47,6 @@ from ui.theme import (
 from ui.sidebar import PAGINA_TITULOS, maybe_scroll_to_top, render_sidebar_nav
 from ui.filters_panel import render_context_bar, render_sidebar_resumo, render_topbar_filters
 from ui.pages.hub import render_hub
-from ui.pages import operacional as operacional_mod
-
-importlib.reload(operacional_mod)
 from ui.pages.operacional import render_operacional
 from ui.pages.caixa import render_caixa
 from ui.pages.fpna import render_fpna
@@ -65,28 +60,47 @@ st.set_page_config(page_title=APP_BRAND_NAME, layout="wide", page_icon="💊")
 inject_styles()
 DB_PATH = Path(__file__).resolve().parent / "data" / "processed" / "base_fechamentos.db"
 
-def carregar_dados():
-    if not DB_PATH.exists(): return pd.DataFrame()
+def _sqlite_cache_key(db_path: Path) -> tuple[int, int, int, int]:
+    """Chave de cache invalidada imediatamente quando o .db ou .db-wal mudam."""
+    if not db_path.exists():
+        return (0, 0, 0, 0)
+    st_db = db_path.stat()
+    wal_path = Path(f"{db_path}-wal")
+    if wal_path.exists():
+        st_wal = wal_path.stat()
+        return (st_db.st_mtime_ns, st_db.st_size, st_wal.st_mtime_ns, st_wal.st_size)
+    return (st_db.st_mtime_ns, st_db.st_size, 0, 0)
+
+
+@st.cache_data(show_spinner=False)
+def _carregar_dados_cached(cache_key: tuple[int, int, int, int]) -> pd.DataFrame:
+    if cache_key == (0, 0, 0, 0) or not DB_PATH.exists():
+        return pd.DataFrame()
     conn = conectar_sqlite(DB_PATH, readonly=True)
     try:
         df = pd.read_sql("SELECT * FROM resultados_consolidados", conn)
     finally:
         conn.close()
-    
+
     colunas_texto = ['Data inicial', 'Data Fim', 'Filial de Origem', 'Nome da Loja', 'CHECK1', 'CHECK2']
     for col in df.columns:
         if col not in colunas_texto:
             df[col] = pd.to_numeric(df[col], errors='coerce').fillna(0.0)
-            
+
     df['Data Fim DT'] = pd.to_datetime(df['Data Fim'], format='%d/%m/%Y', errors='coerce')
     df = df.sort_values(by=['Data Fim DT', 'Filial de Origem'])
     df['CMV Total'] = df['CMV Revenda'] + df['CMV Requisicao Final']
-    
     df['Mês/Ano'] = df['Data Fim DT'].dt.strftime('%m/%Y')
     return df
 
-def carregar_dados_caixa():
-    if not DB_PATH.exists():
+
+def carregar_dados():
+    return _carregar_dados_cached(_sqlite_cache_key(DB_PATH)).copy()
+
+
+@st.cache_data(show_spinner=False)
+def _carregar_dados_caixa_cached(cache_key: tuple[int, int, int, int]) -> pd.DataFrame:
+    if cache_key == (0, 0, 0, 0) or not DB_PATH.exists():
         return pd.DataFrame()
     conn = conectar_sqlite(DB_PATH, readonly=True)
     try:
@@ -103,6 +117,10 @@ def carregar_dados_caixa():
     )
     df['_mes_dt'] = pd.to_datetime(df['Mês/Ano'], format='%m/%Y', errors='coerce')
     return df.sort_values(['_mes_dt', '_ordem']).drop(columns=['_mes_dt', '_ordem'])
+
+
+def carregar_dados_caixa():
+    return _carregar_dados_caixa_cached(_sqlite_cache_key(DB_PATH)).copy()
 
 
 def _status_icon(status: str) -> str:
@@ -460,7 +478,7 @@ def render_aba_conciliacao_fpna():
         st.info(f"{len(extratos)} extrato(s) em data/raw/: {nomes}")
 
     meses_persistidos = listar_meses_caixa()
-    for mes_arq in _extrator_mod.meses_apuracao_extratos(PATHS["RAW"]):
+    for mes_arq in meses_apuracao_extratos(PATHS["RAW"]):
         if mes_arq not in meses_persistidos:
             meses_persistidos.append(mes_arq)
     meses_persistidos = sorted(
@@ -1138,8 +1156,9 @@ def _montar_graficos_bi_email(df_historico, df_mes, df_anterior, periodo_selecio
             png = _fig_para_png(fig)
             imagens.append((cid, png))
             titulo = getattr(getattr(fig.layout, "title", None), "text", None) or f"Gráfico {i}"
+            titulo_safe = html.escape(str(titulo))
             blocos.append(
-                f"<p style='margin:18px 0 6px 0;font-weight:600;color:#2c3e50;'>{titulo}</p>"
+                f"<p style='margin:18px 0 6px 0;font-weight:600;color:#2c3e50;'>{titulo_safe}</p>"
                 f"<img src='cid:{cid}' alt='Gráfico {i}' "
                 f"style='width:100%;max-width:900px;height:auto;margin:0 0 16px 0;border:1px solid #e5e7eb;border-radius:8px;' />"
             )
@@ -1172,10 +1191,11 @@ def enviar_email_executivo_html(
     try:
         dt_inicial = df_mes["Data inicial"].iloc[0] if not df_mes.empty else "N/A"
         dt_final = df_mes["Data Fim"].iloc[0] if not df_mes.empty else periodo_selecionado
+        esc = lambda v: html.escape(str(v))
 
         df_erros = df_mes[(df_mes["CHECK1"] == "ERRO") | (df_mes["CHECK2"] == "ERRO")]
         if not df_erros.empty:
-            filiais = ", ".join(df_erros["Nome da Loja"].unique())
+            filiais = ", ".join(esc(f) for f in df_erros["Nome da Loja"].unique())
             alerta_erros_html = (
                 "<div style='background-color: #ffe6e6; padding: 15px; border-left: 6px solid #ff4d4d; margin-bottom: 20px;'>"
                 "<h3 style='color: #cc0000; margin-top: 0;'>❌ ALERTA CRÍTICO: ERRO DE CMV</h3>"
@@ -1230,20 +1250,20 @@ def enviar_email_executivo_html(
             )
 
             def gerar_tabela(df, col, titulo):
-                html = (
+                html_tbl = (
                     f"<h4 style='color: #2c3e50; border-bottom: 1px solid #ccc; padding-bottom: 5px; margin-top: 30px;'>"
-                    f"{titulo}</h4>"
+                    f"{esc(titulo)}</h4>"
                     "<table style='width: 100%; border-collapse: collapse; margin-bottom: 20px;'>"
                 )
                 for _, row in df[["Nome da Loja", col]].sort_values(col, ascending=False).iterrows():
                     val = row[col]
                     cor = "#009933" if val >= 0 else "#cc0000"
-                    html += (
-                        f"<tr><td style='padding: 8px; border-bottom: 1px solid #eee;'>{row['Nome da Loja']}</td>"
+                    html_tbl += (
+                        f"<tr><td style='padding: 8px; border-bottom: 1px solid #eee;'>{esc(row['Nome da Loja'])}</td>"
                         f"<td style='padding: 8px; text-align: right; color: {cor}; font-weight: bold;'>"
-                        f"{'+' if val >= 0 else ''}{fmt_br(val)}</td></tr>"
+                        f"{'+' if val >= 0 else ''}{esc(fmt_br(val))}</td></tr>"
                     )
-                return html + "</table>"
+                return html_tbl + "</table>"
 
             tabelas_html += gerar_tabela(df_comp_charts, "Dif_Venda", "📊 Ranking: Diferença de Vendas")
             tabelas_html += gerar_tabela(df_comp_charts, "Dif_Margem", "💰 Ranking: Diferença de Margem")
@@ -1265,20 +1285,20 @@ def enviar_email_executivo_html(
         corpo_html = f"""
         <html>
             <body style="font-family: Arial, sans-serif; color: #333; max-width: 900px; margin: auto; line-height: 1.6;">
-                <h2 style="color: #2c3e50;">Resumo Operacional: {loja_selecionada}</h2>
-                <p>Análise validada desde <b>{dt_inicial}</b> até <b>{dt_final}</b>.</p>
+                <h2 style="color: #2c3e50;">Resumo Operacional: {esc(loja_selecionada)}</h2>
+                <p>Análise validada desde <b>{esc(dt_inicial)}</b> até <b>{esc(dt_final)}</b>.</p>
                 {alerta_erros_html}
                 <div style="background-color: #f8f9fa; padding: 20px; border-radius: 8px; border-left: 6px solid #2D6A4F; margin-bottom: 30px;">
                     <h3 style="margin-top: 0; color: #2c3e50;">Resultados da Seleção</h3>
-                    <p><b>Venda Total:</b> <span style="float: right;">{venda}</span></p>
-                    <p><b>CMV Revenda:</b> <span style="float: right;">{cmv_rev}</span></p>
-                    <p><b>CMV Requisição Líquido:</b> <span style="float: right;">{cmv_req}</span></p>
+                    <p><b>Venda Total:</b> <span style="float: right;">{esc(venda)}</span></p>
+                    <p><b>CMV Revenda:</b> <span style="float: right;">{esc(cmv_rev)}</span></p>
+                    <p><b>CMV Requisição Líquido:</b> <span style="float: right;">{esc(cmv_req)}</span></p>
                     <hr style="border-top: 1px solid #ccc;">
-                    <p style="font-size: 16px;"><b>Margem Bruta Total:</b> <span style="float: right;">{margem}</span></p>
+                    <p style="font-size: 16px;"><b>Margem Bruta Total:</b> <span style="float: right;">{esc(margem)}</span></p>
                 </div>
                 <h3 style="color: #2c3e50;">📈 Principais KPIs</h3>
-                <p><b>Venda/Dia Útil:</b> <span style="color: {'#009933' if '+' in var_vdu else '#cc0000'}; font-weight: bold;">{var_vdu}</span> vs Período Anterior.</p>
-                <p><b>Margem Global:</b> <span style="color: {'#009933' if '+' in var_margem else '#cc0000'}; font-weight: bold;">{var_margem}</span> vs Período Anterior.</p>
+                <p><b>Venda/Dia Útil:</b> <span style="color: {'#009933' if '+' in var_vdu else '#cc0000'}; font-weight: bold;">{esc(var_vdu)}</span> vs Período Anterior.</p>
+                <p><b>Margem Global:</b> <span style="color: {'#009933' if '+' in var_margem else '#cc0000'}; font-weight: bold;">{esc(var_margem)}</span> vs Período Anterior.</p>
                 {tabelas_html}
                 {graficos_html}
                 <div style="background-color: #eef2f5; padding: 15px; border-radius: 8px; text-align: center; margin-top: 40px;">
@@ -1354,10 +1374,6 @@ else:
     df_ant = filtros["df_ant"]
     modo_auditoria = filtros["modo_auditoria"]
 
-    figs = construir_graficos_tela(
-        df_historico, df_atual, df_ant, periodo_selecionado, periodo_anterior, loja_selecionada
-    )
-
     if pagina == "hub":
         render_hub(
             df_atual,
@@ -1371,6 +1387,9 @@ else:
             calcular_variacao,
         )
     elif pagina == "operacional":
+        figs = construir_graficos_tela(
+            df_historico, df_atual, df_ant, periodo_selecionado, periodo_anterior, loja_selecionada
+        )
         render_operacional(
             df_atual,
             df_ant,

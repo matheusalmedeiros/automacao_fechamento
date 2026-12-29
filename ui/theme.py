@@ -1189,13 +1189,8 @@ def inject_styles() -> None:
   }}
 </style>
 """
-    # markdown + html: garante que o CSS entre no documento (DOMPurify/st.html
-    # em algumas versões não aplica style global como esperado).
+    # Injeção única de CSS global (evita duplicidade no DOM).
     st.markdown(_css, unsafe_allow_html=True)
-    try:
-        st.html(_css)
-    except Exception:
-        pass
     # Sync tema do menu Streamlit (localStorage) -> data-ef-theme + cookie.
     import streamlit.components.v1 as _components
 
@@ -1314,7 +1309,9 @@ def inject_styles() -> None:
     if (mode !== "dark" && mode !== "light") mode = "light";
     try {
       doc.documentElement.setAttribute("data-ef-theme", mode);
-      doc.cookie = "ef_theme=" + mode + "; path=/; SameSite=Lax; max-age=31536000";
+      var isHttps = false;
+      try { isHttps = (win.location && win.location.protocol === "https:"); } catch (eP) {}
+      doc.cookie = "ef_theme=" + mode + "; path=/; SameSite=Lax; max-age=31536000" + (isHttps ? "; Secure" : "");
     } catch (e5) {}
   }
   function resolve() {
@@ -1327,11 +1324,17 @@ def inject_styles() -> None:
   }
   lockNoTranslate();
   resolve();
-  setInterval(resolve, 250);
+  if (win.__efThemeInterval) {
+    try { win.clearInterval(win.__efThemeInterval); } catch (eI) {}
+  }
+  win.__efThemeInterval = win.setInterval(resolve, 500);
   try {
-    var mq = win.matchMedia("(prefers-color-scheme: dark)");
-    if (mq.addEventListener) mq.addEventListener("change", resolve);
-    else if (mq.addListener) mq.addListener(resolve);
+    if (!win.__efThemeMqBound) {
+      win.__efThemeMqBound = true;
+      var mq = win.matchMedia("(prefers-color-scheme: dark)");
+      if (mq.addEventListener) mq.addEventListener("change", resolve);
+      else if (mq.addListener) mq.addListener(resolve);
+    }
   } catch (e6) {}
 })();
 </script>

@@ -74,11 +74,35 @@ def _fmt_cnpj(doc: object) -> str:
     return doc
 
 
+_EXCEL_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _sanitizar_excel_str(texto: str) -> str:
+    """Previne Excel Formula Injection em strings exportadas."""
+    if texto and texto.startswith(_EXCEL_FORMULA_PREFIXES):
+        return "'" + texto
+    return texto
+
+
+def _fmt_dt_meta(val: object) -> str:
+    if val is None:
+        return "—"
+    try:
+        if pd.isna(val):
+            return "—"
+    except (TypeError, ValueError):
+        pass
+    try:
+        return f"{val:%d/%m/%Y}"
+    except (TypeError, ValueError):
+        return str(val)
+
+
 def _valor_celula(v: object) -> object:
     if v is None:
         return None
     if isinstance(v, (list, tuple, set)):
-        return ", ".join(str(x) for x in v)
+        return _sanitizar_excel_str(", ".join(str(x) for x in v))
     if isinstance(v, pd.Period):
         return f"{v.month:02d}/{v.year}"
     if isinstance(v, pd.Timestamp):
@@ -94,6 +118,8 @@ def _valor_celula(v: object) -> object:
             return None
     except (TypeError, ValueError):
         pass
+    if isinstance(v, str):
+        return _sanitizar_excel_str(v)
     return v
 
 
@@ -234,8 +260,8 @@ def _escrever_resumo(wb: Workbook, r: ResultadoConciliacaoFiscal, arquivos: Sequ
     ws["A1"].font = Font(bold=True, size=16, color=COR_CABECALHO)
     ws["A2"] = (
         f"Mês de referência do cruzamento: {mes}   |   "
-        f"Qive: {meta['qive_inicio']:%d/%m/%Y} a {meta['qive_fim']:%d/%m/%Y} ({meta['qive_total']} NFs)   |   "
-        f"Conta Azul: {meta['ca_inicio']:%d/%m/%Y} a {meta['ca_fim']:%d/%m/%Y} ({meta['ca_mes_total']} lançamentos)"
+        f"Qive: {_fmt_dt_meta(meta['qive_inicio'])} a {_fmt_dt_meta(meta['qive_fim'])} ({meta['qive_total']} NFs)   |   "
+        f"Conta Azul: {_fmt_dt_meta(meta['ca_inicio'])} a {_fmt_dt_meta(meta['ca_fim'])} ({meta['ca_mes_total']} lançamentos)"
     )
     ws["A3"] = f"Gerado em {dt.datetime.now():%d/%m/%Y %H:%M}   |   Arquivos: " + "  +  ".join(Path(a).name for a in arquivos)
     ws["A3"].font = Font(italic=True, color="7F7F7F")
@@ -289,7 +315,7 @@ def _escrever_resumo(wb: Workbook, r: ResultadoConciliacaoFiscal, arquivos: Sequ
         ("Alta", "Falta no Qive — NF citada / fornecedor de NF-e sem nota no Qive", "Localizar a NF (fornecedor, SEFAZ) ou corrigir nº no Conta Azul.", "VERIFICAR"),
         ("Média", "Falta no Qive — compra de mercadoria sem NF-e localizada", "Confirmar se houve NF-e e cobrar o fornecedor.", "ATENÇÃO"),
         ("Baixa", "Falta no Qive — serviços, consumo e caixinha (NFS-e/cupom)", "Normalmente fora do Qive NF-e; conferir só se necessário.", "INFO"),
-        ("Info", f"Falta no Qive — NF anterior a {meta['qive_inicio']:%d/%m/%Y} (fora do período do relatório)", "Não verificável com este arquivo do Qive.", "INFO"),
+        ("Info", f"Falta no Qive — NF anterior a {_fmt_dt_meta(meta['qive_inicio'])} (fora do período do relatório)", "Não verificável com este arquivo do Qive.", "INFO"),
     ):
         m = _conta(fq, "prioridade", prio)
         _linha_resumo(ws, linha, rotulo, _status(int(m.sum()), nivel), int(m.sum()), _soma(fq, "valor", m), acao, ABA_FALTA_QIVE); linha += 1
@@ -498,20 +524,26 @@ def gerar_relatorio_excel(r: ResultadoConciliacaoFiscal, caminho: Union[str, Pat
          Col("valor_esperado", "Valor esperado (R$)", "moeda"), Col("diferenca", "Diferença (R$)", "moeda"),
          Col("causa_provavel", "Observação", "longo", 40), Col("criterio", "Como foi vinculado", "longo", 30), Col("confianca", "Confiança", largura=10)],
     )
+    base_qive = _preparar(r.nfs)
+    if not base_qive.empty and "emissao" in base_qive.columns:
+        base_qive = base_qive.sort_values("emissao", ascending=False)
     _escrever_aba(
         wb, ABA_BASE_QIVE, "Base Qive anotada",
         "Arquivo Qive completo com o resultado de cada verificação por NF.",
-        _preparar(r.nfs).sort_values("emissao", ascending=False),
+        base_qive,
         [Col("linha_arquivo", "Linha", "int"), *nf_cols_base, Col("status", "Status SEFAZ", largura=12),
          Col("etiquetas", "Etiquetas", largura=20), Col("etiquetada", "Etiquetada?", largura=10), Col("manifestacao", "Manifestação", largura=12),
          Col("situacao_manifestacao", "Situação manifestação", "longo", 34), Col("no_mes_referencia", f"Emitida em {mes}?", largura=12),
          Col("resultado_cruzamento", "Resultado do cruzamento", "longo", 46), Col("linhas_conta_azul", "Linhas no Conta Azul", largura=16),
          Col("cfop", "CFOP", largura=10), Col("destinatario", "Destinatário", "longo", 32), Col("chave", "Chave de acesso", largura=48)],
     )
+    base_ca = _preparar(r.lancamentos)
+    if not base_ca.empty and {"data", "linha_arquivo"}.issubset(base_ca.columns):
+        base_ca = base_ca.sort_values(["data", "linha_arquivo"])
     _escrever_aba(
         wb, ABA_BASE_CA, f"Base Conta Azul anotada — {mes}",
         "Extrato completo do mês com o resultado de cada lançamento no cruzamento.",
-        _preparar(r.lancamentos).sort_values(["data", "linha_arquivo"]),
+        base_ca,
         [Col("linha_arquivo", "Linha", "int"), Col("data", "Data", "data"), Col("tipo", "Tipo", largura=9),
          Col("fornecedor", "Fornecedor/cliente", "longo", 30), Col("cnpj", "CNPJ", largura=19), Col("descricao", "Descrição", "longo", 50),
          Col("valor", "Valor (R$)", "moeda"), Col("categoria", "Categoria", "longo", 34), Col("conta", "Conta", largura=24),

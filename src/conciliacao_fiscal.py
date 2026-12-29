@@ -535,7 +535,7 @@ def _montar_conciliados(nfs: pd.DataFrame, lanc: pd.DataFrame, vinculos: pd.Data
             "juros_multa": float(l["juros"]) + float(l["multa"]),
             "desconto": float(l["desconto"]),
             "ids_nf": ", ".join(grupo["id_nf"]),
-            "numeros_nf": ", ".join(str(int(x)) for x in notas["numero"]),
+            "numeros_nf": ", ".join(str(int(x)) for x in notas["numero"] if pd.notna(x)),
             "emitente_nf": " | ".join(dict.fromkeys(notas["emitente"])),
             "cnpj_emitente": ", ".join(dict.fromkeys(notas["cnpj_emitente"].fillna(""))),
             "emissao_nf": notas["emissao"].min(),
@@ -670,7 +670,7 @@ def _falta_qive(lanc: pd.DataFrame, vinculados: set, inicio_qive: pd.Timestamp) 
     falta["data_nf_estimada"] = data_nf
     prioridade, situacao = [], []
     for r, dnf in zip(falta.itertuples(index=False), data_nf):
-        if r.escopo == "nfe" and pd.notna(dnf) and dnf < inicio_qive:
+        if r.escopo == "nfe" and pd.notna(dnf) and pd.notna(inicio_qive) and dnf < inicio_qive:
             prioridade.append("Info")
             situacao.append(
                 f"NF de {dnf:%d/%m/%Y}, anterior ao início do relatório Qive ({inicio_qive:%d/%m/%Y}) — não verificável com este arquivo"
@@ -750,7 +750,7 @@ def _duplicidades(nfs: pd.DataFrame, lanc: pd.DataFrame, conc: pd.DataFrame) -> 
         if len(g) > 1 and not set(g["id_nf"]) <= vistos:
             _reg_nf(g, "Mesmo emitente + nº + série", "Alta"); vistos |= set(g["id_nf"])
 
-    ativas = nfs[~nfs["cancelada"]].sort_values("emissao")
+    ativas = nfs[~nfs["cancelada"] & nfs["emissao"].notna()].sort_values("emissao")
     for _, g in ativas.groupby(["raiz_emitente", "valor", "cnpj_destinatario"], dropna=False):
         if len(g) < 2:
             continue
@@ -807,10 +807,13 @@ def _anotar_bases(nfs: pd.DataFrame, lanc: pd.DataFrame, vinculos: pd.DataFrame,
     nfs["situacao_manifestacao"] = nfs["id_nf"].map(situ_manif).fillna("Manifestação conclusiva")
     nfs["no_mes_referencia"] = np.where(nfs["mes"] == mes, "Sim", "Não")
 
-    linhas_por_nf = vinculos.merge(lanc[["id_lanc", "linha_arquivo"]], on="id_lanc").groupby("id_nf")["linha_arquivo"].apply(
-        lambda s: ", ".join(str(x) for x in sorted(s))
-    )
-    nfs["linhas_conta_azul"] = nfs["id_nf"].map(linhas_por_nf).fillna("")
+    if not vinculos.empty and not lanc.empty:
+        linhas_por_nf = vinculos.merge(lanc[["id_lanc", "linha_arquivo"]], on="id_lanc").groupby("id_nf")["linha_arquivo"].apply(
+            lambda s: ", ".join(str(x) for x in sorted(s))
+        )
+        nfs["linhas_conta_azul"] = nfs["id_nf"].map(linhas_por_nf).fillna("")
+    else:
+        nfs["linhas_conta_azul"] = ""
     div_nf = set()
     if not conc.empty:
         for ids in conc.loc[conc["resultado"] != "OK", "ids_nf"]:
@@ -834,14 +837,18 @@ def _anotar_bases(nfs: pd.DataFrame, lanc: pd.DataFrame, vinculos: pd.DataFrame,
         res.append(" | ".join(partes))
     nfs["resultado_cruzamento"] = res
 
-    ligados = vinculos.merge(nfs[["id_nf", "numero", "linha_arquivo"]], on="id_nf")
-    ligados["numero"] = ligados["numero"].map(lambda x: "" if pd.isna(x) else str(int(x)))
-    ligados["linha_arquivo"] = ligados["linha_arquivo"].astype(str)
-    nums_por_lanc = ligados.groupby("id_lanc").agg(
-        nfs_vinculadas=("numero", ", ".join), linhas_qive=("linha_arquivo", ", ".join)
-    )
-    lanc = lanc.merge(nums_por_lanc, left_on="id_lanc", right_index=True, how="left")
-    lanc[["nfs_vinculadas", "linhas_qive"]] = lanc[["nfs_vinculadas", "linhas_qive"]].fillna("")
+    if not vinculos.empty and not nfs.empty:
+        ligados = vinculos.merge(nfs[["id_nf", "numero", "linha_arquivo"]], on="id_nf")
+        ligados["numero"] = ligados["numero"].map(lambda x: "" if pd.isna(x) else str(int(x)))
+        ligados["linha_arquivo"] = ligados["linha_arquivo"].astype(str)
+        nums_por_lanc = ligados.groupby("id_lanc").agg(
+            nfs_vinculadas=("numero", ", ".join), linhas_qive=("linha_arquivo", ", ".join)
+        )
+        lanc = lanc.merge(nums_por_lanc, left_on="id_lanc", right_index=True, how="left")
+        lanc[["nfs_vinculadas", "linhas_qive"]] = lanc[["nfs_vinculadas", "linhas_qive"]].fillna("")
+    else:
+        lanc["nfs_vinculadas"] = ""
+        lanc["linhas_qive"] = ""
     res_conc = conc.set_index("id_lanc")["resultado"] if not conc.empty else pd.Series(dtype=str)
     falta_sit = falta_qive.set_index("id_lanc")["prioridade"] if not falta_qive.empty else pd.Series(dtype=str)
     dup_lanc_linhas = set(dup.loc[dup["base"] == "Conta Azul", "linha_arquivo"]) if not dup.empty else set()
@@ -887,7 +894,9 @@ def executar_conciliacao_fiscal(
     conc = _montar_conciliados(nfs, lanc_mes, vinculos)
     nfs_mes = nfs[nfs["mes"] == mes]
     falta_ca = _falta_conta_azul(nfs_mes, set(vinculos["id_nf"]), conc, nfs, lanc_mes, fim_periodo)
-    inicio_qive = nfs["emissao"].min().normalize()
+    emissoes_validas = nfs["emissao"].dropna()
+    inicio_qive = emissoes_validas.min().normalize() if not emissoes_validas.empty else pd.NaT
+    qive_fim = emissoes_validas.max() if not emissoes_validas.empty else pd.NaT
     falta_qive = _falta_qive(lanc_mes, set(vinculos["id_lanc"]), inicio_qive)
     _sugerir_por_valor(falta_ca, falta_qive, nfs, set(vinculos["id_nf"]))
     divergencias = conc[conc["resultado"] != "OK"].copy() if not conc.empty else conc
@@ -901,7 +910,7 @@ def executar_conciliacao_fiscal(
     meta = {
         "mes_referencia": mes,
         "qive_inicio": inicio_qive,
-        "qive_fim": nfs["emissao"].max(),
+        "qive_fim": qive_fim,
         "qive_total": len(nfs),
         "qive_mes_total": len(nfs_mes),
         "qive_mes_validas": len(nfs_mes_validas),

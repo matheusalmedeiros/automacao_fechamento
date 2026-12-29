@@ -205,3 +205,35 @@ def test_crit10_report_executivo_inclui_ebitda_caixa_alerta_e_escopo_explicito()
     )
     assert "Resultados da Sele&#231;&#227;o (Brasil)" in html_sem_cx
     assert "Resumo de Fluxo de Caixa" not in html_sem_cx
+
+
+def test_fig9_markup_total_tem_folga_lateral_e_superior_sem_colisao_eixo_y():
+    df_at = pd.DataFrame([{
+        "Data Fim": "26/12/2026",
+        "Data Fim DT": pd.Timestamp("2026-12-26"),
+        "Nome da Loja": "Brasil",
+        "Qtde Dias Uteis": 17.8,
+        "Venda Total": 8260.0,
+        "Desconto Total": 200.0,
+        "Margem Bruta Total": 7260.0,
+        "CMV Total": 1000.0,
+        "Markup Total": 8.26,
+    }])
+    df_ant = pd.DataFrame([{
+        "Data Fim": "26/11/2026",
+        "Data Fim DT": pd.Timestamp("2026-11-26"),
+        "Nome da Loja": "Brasil",
+        "Qtde Dias Uteis": 17.6,
+        "Venda Total": 7530.0,
+        "Desconto Total": 180.0,
+        "Margem Bruta Total": 6530.0,
+        "CMV Total": 1000.0,
+        "Markup Total": 7.53,
+    }])
+    df_hist = pd.concat([df_ant, df_at], ignore_index=True)
+    figs = dashboard.construir_graficos_tela(df_hist, df_at, df_ant, "26/12/2026", "26/11/2026", "Toda a Rede")
+    fig9 = figs["fig9"]
+    x_range = list(fig9.layout.xaxis.range)
+    y_range = list(fig9.layout.yaxis.range)
+    assert x_range[0] < 0.0 and x_range[1] > 1.0
+    assert y_range[0] == 0.0 and y_range[1] > 8.26 * 1.15

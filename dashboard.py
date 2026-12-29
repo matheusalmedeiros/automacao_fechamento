@@ -1197,7 +1197,10 @@ def construir_graficos_tela(df_historico, df_atual, df_anterior, periodo_selecio
     )
     fig9.update_traces(textposition="top center", cliponaxis=False)
     estilo_linha_stenix(fig9)
-    fig9.update_layout(xaxis_title="", yaxis_title="")
+    mk_max = max(float(mk_ant or 0.0), float(mk_at or 0.0), 1.0)
+    fig9.update_xaxes(range=[-0.28, 1.28])
+    fig9.update_yaxes(range=[0.0, mk_max * 1.22])
+    fig9.update_layout(xaxis_title="", yaxis_title="", margin=dict(l=48, r=48, t=56, b=40))
     figs["fig9"] = fig9
 
     df_c10 = pd.melt(

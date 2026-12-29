@@ -1,7 +1,9 @@
 import streamlit as st
 import pandas as pd
 import html
+import importlib
 import sqlite3
+import sys
 from pathlib import Path
 import io
 import os
@@ -11,6 +13,39 @@ from dotenv import load_dotenv
 
 import smtplib
 from email.message import EmailMessage
+
+
+def _sincronizar_modulos_pos_deploy() -> bool:
+    """Invalida sys.modules de src/ui uma unica vez quando arquivos mudam em disco (hot-deploy sob runOnSave)."""
+    runtime = getattr(st, "runtime", None)
+    if runtime is None or not getattr(runtime, "exists", lambda: False)():
+        return False
+    base_dir = Path(__file__).resolve().parent
+    assinatura: list[tuple[str, int, int]] = []
+    for sub in ("src", "ui"):
+        pasta = base_dir / sub
+        if not pasta.exists():
+            continue
+        for py in sorted(pasta.rglob("*.py")):
+            try:
+                st_info = py.stat()
+            except OSError:
+                continue
+            assinatura.append((py.relative_to(base_dir).as_posix(), st_info.st_mtime_ns, st_info.st_size))
+    sig_tuple = tuple(assinatura)
+    if getattr(sys, "_ef_code_sig", None) == sig_tuple:
+        return False
+    importlib.invalidate_caches()
+    removidos = 0
+    for nome in list(sys.modules):
+        if nome in ("src", "ui") or nome.startswith("src.") or nome.startswith("ui."):
+            del sys.modules[nome]
+            removidos += 1
+    sys._ef_code_sig = sig_tuple  # type: ignore[attr-defined]
+    return removidos > 0
+
+
+_MODULOS_RECARREGADOS = _sincronizar_modulos_pos_deploy()
 
 from src.config import APP_BRAND_NAME, LOJAS_OCULTAS_GRAFICOS, ORDEM_MACRO_CATEGORIAS, PATHS
 from src.extrator import (
@@ -57,6 +92,8 @@ from ui.components import tooltip_label
 load_dotenv()
 
 st.set_page_config(page_title=APP_BRAND_NAME, layout="wide", page_icon="💊")
+if _MODULOS_RECARREGADOS:
+    st.cache_data.clear()
 inject_styles()
 DB_PATH = Path(__file__).resolve().parent / "data" / "processed" / "base_fechamentos.db"
 

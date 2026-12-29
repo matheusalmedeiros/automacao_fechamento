@@ -288,3 +288,40 @@ def test_dashboard_montar_graficos_bi_email_escapa_html():
     assert len(imgs) == 1
     assert "<script>" not in html_bloco
     assert "&lt;script&gt;alert(&#x27;xss&#x27;)&lt;/script&gt;" in html_bloco
+
+
+def test_dashboard_sincronizar_modulos_pos_deploy(monkeypatch: pytest.MonkeyPatch):
+    import sys
+    import types
+    import dashboard
+
+    had_sig = hasattr(sys, "_ef_code_sig")
+    old_sig = getattr(sys, "_ef_code_sig", None)
+    saved_modules = {
+        k: v for k, v in sys.modules.items()
+        if k in ("src", "ui") or k.startswith("src.") or k.startswith("ui.")
+    }
+    try:
+        # Fora do runtime Streamlit: nao mexe em sys.modules
+        monkeypatch.setattr(dashboard.st.runtime, "exists", lambda: False)
+        fake_mod = types.ModuleType("src._fake_stale_mod")
+        monkeypatch.setitem(sys.modules, "src._fake_stale_mod", fake_mod)
+        assert dashboard._sincronizar_modulos_pos_deploy() is False
+        assert "src._fake_stale_mod" in sys.modules
+
+        # Dentro do runtime Streamlit: limpa uma vez na mudanca de assinatura, depois no-op
+        monkeypatch.setattr(dashboard.st.runtime, "exists", lambda: True)
+        if hasattr(sys, "_ef_code_sig"):
+            delattr(sys, "_ef_code_sig")
+        assert dashboard._sincronizar_modulos_pos_deploy() is True
+        assert "src._fake_stale_mod" not in sys.modules
+        assert dashboard._sincronizar_modulos_pos_deploy() is False
+    finally:
+        for k in list(sys.modules):
+            if k in ("src", "ui") or k.startswith("src.") or k.startswith("ui."):
+                del sys.modules[k]
+        sys.modules.update(saved_modules)
+        if had_sig:
+            sys._ef_code_sig = old_sig  # type: ignore[attr-defined]
+        elif hasattr(sys, "_ef_code_sig"):
+            delattr(sys, "_ef_code_sig")

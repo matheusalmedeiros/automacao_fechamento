@@ -31,6 +31,23 @@ _RE_DATA_4DIG = re.compile(r"\b(\d{2})/(\d{2})/(\d{4})\b")
 _RE_DATA_ANALITICA_2DIG = re.compile(r"^\s*\d{2}/\d{2}/(\d{2})\b")
 # Nome típico: extrato_financeiro 08-26.xls → mês de apuração 08/2026
 _RE_MES_EXTRATO = re.compile(r"(?<!\d)(0[1-9]|1[0-2])-(\d{2})(?!\d)")
+_RE_ANO_MES_EXTRATO = re.compile(r"(?<!\d)(20\d{2})[-_.](0[1-9]|1[0-2])(?!\d)")
+_RE_MES_ANO4_EXTRATO = re.compile(r"(?<!\d)(0[1-9]|1[0-2])[-_.](20\d{2})(?!\d)")
+
+
+def _chave_cronologica_extrato(path: Path) -> tuple[int, int, int, str]:
+    """Chave de ordenação cronológica por (ano, mês) no nome do extrato, com fallback alfabético."""
+    stem = path.stem
+    m_ym = _RE_ANO_MES_EXTRATO.search(stem)
+    if m_ym:
+        return (0, int(m_ym.group(1)), int(m_ym.group(2)), path.name.casefold())
+    m_my4 = _RE_MES_ANO4_EXTRATO.search(stem)
+    if m_my4:
+        return (0, int(m_my4.group(2)), int(m_my4.group(1)), path.name.casefold())
+    m_my2 = _RE_MES_EXTRATO.search(stem)
+    if m_my2:
+        return (0, 2000 + int(m_my2.group(2)), int(m_my2.group(1)), path.name.casefold())
+    return (1, 9999, 99, path.name.casefold())
 
 
 def classificar_arquivo_fcerta(nome: str) -> Optional[tuple[str, str]]:
@@ -409,15 +426,14 @@ def extrair_extrato_caixa_fpna(caminho) -> Optional[pd.DataFrame]:
 
 
 def localizar_extratos_conta_azul(diretorio_raw: Optional[str] = None) -> List[Path]:
-    """Lista arquivos .xls/.xlsx em data/raw (exceto nomes tipicamente de ajuste Ax)."""
+    """Lista arquivos .xls/.xlsx em data/raw em ordem cronológica (exceto ajustes Ax)."""
     caminho = Path(diretorio_raw or PATHS["RAW"])
     if not caminho.exists():
         return []
     arquivos = list(caminho.glob("*.xls")) + list(caminho.glob("*.xlsx"))
     return sorted(
         [a for a in arquivos if not a.name.upper().startswith("AX_")],
-        key=lambda p: (p.stat().st_mtime, p.name),
-        reverse=True,
+        key=_chave_cronologica_extrato,
     )
 
 

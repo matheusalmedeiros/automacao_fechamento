@@ -4,8 +4,35 @@ import pandas as pd
 from src.extrator import (
     consolidar_lote_extratos_fpna,
     filtrar_lote_por_mes,
+    localizar_extratos_conta_azul,
     meses_apuracao_extratos,
 )
+
+
+def test_localizar_extratos_ordem_cronologica_e_virada_ano(tmp_path):
+    nomes = [
+        "extrato_financeiro 08-26.xls",
+        "extrato_financeiro 01-27.xls",
+        "extrato_financeiro 02-26.xls",
+        "extrato_financeiro 12-26.xls",
+        "extrato_financeiro 01-26.xls",
+        "extrato_avulso_z.xlsx",
+        "extrato_avulso_a.xls",
+        "AX_salarios 08-26.xls",
+    ]
+    for nome in nomes:
+        (tmp_path / nome).write_bytes(b"x")
+
+    ordenados = [p.name for p in localizar_extratos_conta_azul(str(tmp_path))]
+    assert ordenados == [
+        "extrato_financeiro 01-26.xls",
+        "extrato_financeiro 02-26.xls",
+        "extrato_financeiro 08-26.xls",
+        "extrato_financeiro 12-26.xls",
+        "extrato_financeiro 01-27.xls",
+        "extrato_avulso_a.xls",
+        "extrato_avulso_z.xlsx",
+    ]
 
 
 def test_meses_apuracao_pelo_nome_do_arquivo(tmp_path, monkeypatch):

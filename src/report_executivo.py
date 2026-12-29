@@ -503,10 +503,10 @@ def _escrever_aba_consolidado(
 
         for j, (orig, _, tipo, _) in enumerate(col_defs, start=1):
             if orig == "_pct_margem":
-                if eh_interna or venda_row < 10.0:
+                if venda_row < 100.0:
                     valor = None
                 else:
-                    valor = (margem_row / venda_row) if venda_row > 0 else 0.0
+                    valor = margem_row / venda_row
             else:
                 valor = row.get(orig)
                 if tipo in ("moeda", "du", "pct", "num2"):

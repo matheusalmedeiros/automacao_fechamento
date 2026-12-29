@@ -203,7 +203,7 @@ def _linha_area(titulo: str, x_labels: list[str], y_vals: list[float], fmt_fn: A
     ymin_data = float(np.nanmin(y_arr)) if n else 0.0
     ymax_data = float(np.nanmax(y_arr)) if n else 1.0
     base = 0.0 if ymin_data >= 0 else ymin_data * 1.1
-    top = ymax_data * 1.24 if ymax_data > 0 else 1.0
+    top = ymax_data * 1.28 if ymax_data > 0 else 1.0
     if top <= base:
         top = base + 1.0
     ax.fill_between(x, base, y_arr, color=_AREA_FILL, alpha=0.65, zorder=2)
@@ -218,11 +218,23 @@ def _linha_area(titulo: str, x_labels: list[str], y_vals: list[float], fmt_fn: A
         eh_extremo = idx == 0 or idx == n - 1
         eh_intermed = (idx % passo_lbl == 0) and ((n - 1 - idx) >= folga_final or n <= 10)
         if eh_extremo or eh_intermed:
+            x_txt = float(xi)
+            ha = "center"
+            y_txt = yi + (top - base) * 0.045
+            if not eh_extremo and n > 2:
+                esq_maior = (not np.isnan(y_arr[idx - 1])) and y_arr[idx - 1] > yi
+                dir_maior = (not np.isnan(y_arr[idx + 1])) and y_arr[idx + 1] > yi
+                if esq_maior and not dir_maior:
+                    x_txt = xi + 0.14
+                    ha = "left"
+                elif dir_maior and not esq_maior:
+                    x_txt = xi - 0.14
+                    ha = "right"
             ax.text(
-                xi,
-                yi + (top - base) * 0.045,
+                x_txt,
+                y_txt,
                 fmt_fn(yi),
-                ha="center",
+                ha=ha,
                 va="bottom",
                 fontsize=7.3,
                 fontweight="bold",

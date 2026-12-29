@@ -1224,11 +1224,12 @@ def _montar_graficos_bi_email(df_historico, df_mes, df_anterior, periodo_selecio
     if n_ok == 0:
         return ("", [], 0)
 
-    html_bloco = (
+    cabecalho = (
         '<h3 style="color:#1B4332;font-size:15px;margin:20px 0 8px 0;'
-        'border-bottom:2px solid #2D6A4F;padding-bottom:4px;">Gráficos BI</h3>\n'
-        + "\n".join(itens_html)
+        'border-bottom:2px solid #2D6A4F;padding-bottom:4px;page-break-after:avoid;">Gráficos BI</h3>'
     )
+    primeiro_bloco = f"<div style='page-break-inside:avoid;'>\n{cabecalho}\n{itens_html[0]}\n</div>"
+    html_bloco = "\n".join([primeiro_bloco, *itens_html[1:]])
     return html_bloco, imagens, n_ok
 
 

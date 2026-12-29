@@ -2,8 +2,11 @@ import streamlit as st
 import pandas as pd
 import html
 import importlib
+import re
 import sqlite3
 import sys
+import threading
+import time
 from pathlib import Path
 import io
 import os
@@ -14,16 +17,29 @@ from dotenv import load_dotenv
 import smtplib
 from email.message import EmailMessage
 
+_HOT_RELOAD_ESTABILIDADE_SEG = 2.0
 
-def _sincronizar_modulos_pos_deploy() -> bool:
-    """Invalida sys.modules de src/ui uma unica vez quando arquivos mudam em disco (hot-deploy sob runOnSave)."""
+
+def _obter_lock_hot_reload() -> threading.Lock:
+    """Retorna lock persistente em sys para serializar hot-reload entre sessões Streamlit."""
+    return sys.__dict__.setdefault("_ef_reload_lock", threading.Lock())
+
+
+def _sincronizar_modulos_pos_deploy(
+    *,
+    estabilidade_seg: float = _HOT_RELOAD_ESTABILIDADE_SEG,
+    now_ns: int | None = None,
+    base_dir: Path | None = None,
+) -> bool:
+    """Invalida sys.modules de src/ui sob lock global quando arquivos estabilizam em disco."""
     runtime = getattr(st, "runtime", None)
     if runtime is None or not getattr(runtime, "exists", lambda: False)():
         return False
-    base_dir = Path(__file__).resolve().parent
+    raiz = base_dir if base_dir is not None else Path(__file__).resolve().parent
     assinatura: list[tuple[str, int, int]] = []
+    max_mtime_ns = 0
     for sub in ("src", "ui"):
-        pasta = base_dir / sub
+        pasta = raiz / sub
         if not pasta.exists():
             continue
         for py in sorted(pasta.rglob("*.py")):
@@ -31,18 +47,27 @@ def _sincronizar_modulos_pos_deploy() -> bool:
                 st_info = py.stat()
             except OSError:
                 continue
-            assinatura.append((py.relative_to(base_dir).as_posix(), st_info.st_mtime_ns, st_info.st_size))
+            if st_info.st_mtime_ns > max_mtime_ns:
+                max_mtime_ns = st_info.st_mtime_ns
+            assinatura.append((py.relative_to(raiz).as_posix(), st_info.st_mtime_ns, st_info.st_size))
     sig_tuple = tuple(assinatura)
-    if getattr(sys, "_ef_code_sig", None) == sig_tuple:
-        return False
-    importlib.invalidate_caches()
-    removidos = 0
-    for nome in list(sys.modules):
-        if nome in ("src", "ui") or nome.startswith("src.") or nome.startswith("ui."):
-            del sys.modules[nome]
-            removidos += 1
-    sys._ef_code_sig = sig_tuple  # type: ignore[attr-defined]
-    return removidos > 0
+
+    with _obter_lock_hot_reload():
+        sig_anterior = getattr(sys, "_ef_code_sig", None)
+        if sig_anterior == sig_tuple:
+            return False
+        if sig_anterior is not None and estabilidade_seg > 0 and max_mtime_ns > 0:
+            agora_ns = now_ns if now_ns is not None else time.time_ns()
+            if (agora_ns - max_mtime_ns) < int(estabilidade_seg * 1_000_000_000):
+                return False
+        importlib.invalidate_caches()
+        removidos = 0
+        for nome in list(sys.modules):
+            if nome in ("src", "ui") or nome.startswith("src.") or nome.startswith("ui."):
+                del sys.modules[nome]
+                removidos += 1
+        sys._ef_code_sig = sig_tuple  # type: ignore[attr-defined]
+        return removidos > 0
 
 
 _MODULOS_RECARREGADOS = _sincronizar_modulos_pos_deploy()
@@ -67,6 +92,7 @@ from src.analise_risco_caixa import (
     construir_matrizes_ax_comparativas,
 )
 from src.database import (
+    ProtecaoApiError,
     salvar_lancamentos_caixa,
     salvar_auditorias_caixa,
     salvar_conciliacao_faturamento,
@@ -120,7 +146,7 @@ def _sqlite_cache_key(db_path: Path) -> tuple[int, int, int, int]:
     return (st_db.st_mtime_ns, st_db.st_size, 0, 0)
 
 
-@st.cache_data(show_spinner=False)
+@st.cache_data(show_spinner=False, max_entries=4)
 def _carregar_dados_cached(cache_key: tuple[int, int, int, int]) -> pd.DataFrame:
     if cache_key == (0, 0, 0, 0) or not DB_PATH.exists():
         return pd.DataFrame()
@@ -146,15 +172,18 @@ def carregar_dados():
     return _carregar_dados_cached(_sqlite_cache_key(DB_PATH)).copy()
 
 
-@st.cache_data(show_spinner=False)
+@st.cache_data(show_spinner=False, max_entries=4)
 def _carregar_dados_caixa_cached(cache_key: tuple[int, int, int, int]) -> pd.DataFrame:
     if cache_key == (0, 0, 0, 0) or not DB_PATH.exists():
         return pd.DataFrame()
     conn = conectar_sqlite(DB_PATH, readonly=True)
     try:
+        existe = conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='fluxo_caixa_consolidado'"
+        ).fetchone()
+        if not existe:
+            return pd.DataFrame()
         df = pd.read_sql("SELECT * FROM fluxo_caixa_consolidado", conn)
-    except Exception:
-        return pd.DataFrame()
     finally:
         conn.close()
     if df.empty:
@@ -577,6 +606,53 @@ def filtrar_meses_legado_permitidos(
     return permitidos, bloqueados
 
 
+_RE_MES_ANO_FPNA = re.compile(r"^(0[1-9]|1[0-2])/\d{4}$")
+
+
+def validar_mes_ano_fpna(mes_ano: str) -> bool:
+    """Valida formato estrito MM/AAAA com mês entre 01 e 12."""
+    return bool(_RE_MES_ANO_FPNA.fullmatch(str(mes_ano or "").strip()))
+
+
+def chaves_widgets_passos_ac(mes_ano: str) -> dict[str, str]:
+    """Gera chaves de session_state isoladas por mês para os inputs dos Passos A–C."""
+    suf = str(mes_ano or "").strip()
+    return {
+        "saldo_inicial_receber": f"fpna_saldo_ini_{suf}",
+        "valor_nf_mes": f"fpna_nf_{suf}",
+        "saldo_final_real": f"fpna_saldo_fim_{suf}",
+    }
+
+
+def defaults_passos_ac_mes(df_conc: pd.DataFrame | None) -> dict[str, float]:
+    """Extrai os valores salvos em df_conc para pré-preencher os Passos A–C do mês."""
+    campos = ("saldo_inicial_receber", "valor_nf_mes", "saldo_final_real")
+    if df_conc is None or df_conc.empty:
+        return {c: 0.0 for c in campos}
+    row = df_conc.iloc[0]
+    out: dict[str, float] = {}
+    for c in campos:
+        raw = pd.to_numeric(row.get(c, 0.0), errors="coerce")
+        val = 0.0 if pd.isna(raw) else float(raw)
+        out[c] = max(0.0, val)
+    return out
+
+
+def pode_salvar_passos_ac(mes_ano: str, mes_exibir: str) -> tuple[bool, str]:
+    """Valida formato MM/AAAA e alinhamento entre mês alvo e mês exibido antes de salvar."""
+    alvo = str(mes_ano or "").strip()
+    exib = str(mes_exibir or "").strip()
+    if not validar_mes_ano_fpna(alvo):
+        return False, f"Mês/Ano inválido ({alvo!r}). Informe no formato MM/AAAA (mês 01 a 12)."
+    if alvo != exib:
+        return (
+            False,
+            f"O mês alvo ({alvo}) diverge do mês exibido ({exib}). "
+            "Selecione ou sincronize o mês exibido antes de salvar os Passos A–C.",
+        )
+    return True, ""
+
+
 def _passos_ac_preenchidos(row: pd.Series) -> bool:
     """Retorna True se ao menos um dos 3 inputs manuais de Passos A–C foi preenchido."""
     return any(
@@ -726,16 +802,29 @@ def render_aba_conciliacao_fpna():
             "</div>",
             unsafe_allow_html=True,
         )
-        for _k in ("fpna_saldo_ini", "fpna_nf", "fpna_saldo_fim"):
-            if _k not in st.session_state:
-                st.session_state[_k] = 0.0
+        mes_ano_limpo = str(mes_ano or "").strip()
+        mes_exibir_limpo = str(mes_exibir or "").strip()
+        chaves_ac = chaves_widgets_passos_ac(mes_ano_limpo)
+        df_conc_defaults = (
+            df_conc
+            if mes_ano_limpo == mes_exibir_limpo
+            else (
+                carregar_conciliacao_faturamento(mes_ano_limpo)
+                if validar_mes_ano_fpna(mes_ano_limpo)
+                else pd.DataFrame()
+            )
+        )
+        defaults_ac = defaults_passos_ac_mes(df_conc_defaults)
+        for campo_ac, chave_widget in chaves_ac.items():
+            if chave_widget not in st.session_state:
+                st.session_state[chave_widget] = defaults_ac[campo_ac]
         c1, c2, c3 = st.columns(3)
         saldo_inicial = c1.number_input(
             "Saldo inicial a receber (R$)",
             min_value=0.0,
             step=100.0,
             format="%.2f",
-            key="fpna_saldo_ini",
+            key=chaves_ac["saldo_inicial_receber"],
             help="Valor a receber no início do mês de apuração.",
         )
         valor_nf = c2.number_input(
@@ -743,7 +832,7 @@ def render_aba_conciliacao_fpna():
             min_value=0.0,
             step=100.0,
             format="%.2f",
-            key="fpna_nf",
+            key=chaves_ac["valor_nf_mes"],
             help="Faturamento do mês (pessoa física + pessoa jurídica/tributada).",
         )
         saldo_final_manual = c3.number_input(
@@ -751,7 +840,7 @@ def render_aba_conciliacao_fpna():
             min_value=0.0,
             step=100.0,
             format="%.2f",
-            key="fpna_saldo_fim",
+            key=chaves_ac["saldo_final_real"],
             help="Saldo a receber ao fim do mês. Se enviar a planilha de saldos, ela prevalece.",
         )
 
@@ -764,37 +853,49 @@ def render_aba_conciliacao_fpna():
             except Exception as e:
                 st.error(f"Falha ao ler planilha de saldos: {e}")
 
-        if st.button("Salvar Auditoria e Passos A–C (Base SQLite)", type="primary", key="fpna_executar"):
-            df_lanc_db = carregar_lancamentos_caixa(mes_ano)
-            if df_lanc_db.empty:
-                st.error(f"Nenhum lançamento persistido no banco para {mes_ano}. Sincronize o mês via Conta Azul API antes.")
-            elif saldo_inicial == 0.0 and valor_nf == 0.0 and saldo_final_real == 0.0:
-                st.warning("Preencha ao menos um dos campos (Saldo inicial, NF do mês ou Saldo final) antes de salvar os Passos A–C.")
+        salvar_ac_ok, motivo_bloqueio_ac = pode_salvar_passos_ac(mes_ano_limpo, mes_exibir_limpo)
+        if not salvar_ac_ok:
+            st.warning(motivo_bloqueio_ac)
+
+        if st.button(
+            "Salvar Auditoria e Passos A–C (Base SQLite)",
+            type="primary",
+            key="fpna_executar",
+            disabled=not salvar_ac_ok,
+        ):
+            if not salvar_ac_ok:
+                st.error(motivo_bloqueio_ac)
             else:
-                with st.spinner(f"Salvando Passos A–C de {mes_ano} a partir do SQLite..."):
-                    try:
-                        if DB_PATH.exists():
-                            backup_sqlite(DB_PATH, prefixo="fpna", manter_ultimos=10)
-                        df_ant_db = carregar_lancamentos_caixa(mes_anterior(mes_ano))
-                        df_aud_calc = auditar_lancamentos_persistidos(
-                            df_lanc_db, mes_ano, df_mes_anterior=df_ant_db if not df_ant_db.empty else None
-                        )
-                        df_conc_calc = _calcular_faturamento_vs_recebimento(
-                            df_lanc_db, mes_ano, saldo_inicial, valor_nf, saldo_final_real
-                        )
-                        ok_aud = salvar_auditorias_caixa(df_aud_calc)
-                        ok_conc = salvar_conciliacao_faturamento(df_conc_calc)
-                        if not (ok_aud and ok_conc):
-                            st.error(f"Falha parcial ao salvar auditoria/Passos A–C de {mes_ano}.")
-                        else:
-                            st.session_state["fpna_ultimo_mes"] = mes_ano
-                            df_conc = df_conc_calc
-                            st.success(
-                                f"Auditoria e Passos A–C salvos para **{mes_ano}** diretamente da base SQLite "
-                                "(sem alterar `caixa_lancamentos`)."
+                df_lanc_db = carregar_lancamentos_caixa(mes_ano_limpo)
+                if df_lanc_db.empty:
+                    st.error(f"Nenhum lançamento persistido no banco para {mes_ano_limpo}. Sincronize o mês via Conta Azul API antes.")
+                elif saldo_inicial == 0.0 and valor_nf == 0.0 and saldo_final_real == 0.0:
+                    st.warning("Preencha ao menos um dos campos (Saldo inicial, NF do mês ou Saldo final) antes de salvar os Passos A–C.")
+                else:
+                    with st.spinner(f"Salvando Passos A–C de {mes_ano_limpo} a partir do SQLite..."):
+                        try:
+                            if DB_PATH.exists():
+                                backup_sqlite(DB_PATH, prefixo="fpna", manter_ultimos=10)
+                            df_ant_db = carregar_lancamentos_caixa(mes_anterior(mes_ano_limpo))
+                            df_aud_calc = auditar_lancamentos_persistidos(
+                                df_lanc_db, mes_ano_limpo, df_mes_anterior=df_ant_db if not df_ant_db.empty else None
                             )
-                    except Exception as e:
-                        st.exception(e)
+                            df_conc_calc = _calcular_faturamento_vs_recebimento(
+                                df_lanc_db, mes_ano_limpo, saldo_inicial, valor_nf, saldo_final_real
+                            )
+                            ok_aud = salvar_auditorias_caixa(df_aud_calc)
+                            ok_conc = salvar_conciliacao_faturamento(df_conc_calc)
+                            if not (ok_aud and ok_conc):
+                                st.error(f"Falha parcial ao salvar auditoria/Passos A–C de {mes_ano_limpo}.")
+                            else:
+                                st.session_state["fpna_ultimo_mes"] = mes_ano_limpo
+                                df_conc = df_conc_calc
+                                st.success(
+                                    f"Auditoria e Passos A–C salvos para **{mes_ano_limpo}** diretamente da base SQLite "
+                                    "(sem alterar `caixa_lancamentos`)."
+                                )
+                        except Exception as e:
+                            st.exception(e)
 
         if not df_conc.empty:
             row = df_conc.iloc[0]
@@ -866,20 +967,30 @@ def render_aba_conciliacao_fpna():
                                     df_lote["mes_ano"].dropna().unique().tolist(),
                                     key=lambda m: pd.to_datetime(m, format="%m/%Y", errors="coerce"),
                                 )
-                                df_all_db = carregar_lancamentos_caixa()
-                                protegidos = meses_protegidos_api(df_all_db, meses_lote)
-                                permitidos, bloqueados = filtrar_meses_legado_permitidos(
-                                    meses_lote, protegidos, permitir_sobrescrever_api=confirmar_api
-                                )
+                                try:
+                                    df_all_db = carregar_lancamentos_caixa(raise_on_error=True)
+                                except Exception as err_api:
+                                    st.error(
+                                        "Falha ao verificar proteção `CONTA_AZUL_API` no banco. "
+                                        f"Importação legada bloqueada por segurança (fail-closed): {err_api}"
+                                    )
+                                    df_all_db = None
+                                if df_all_db is None:
+                                    permitidos, bloqueados = [], []
+                                else:
+                                    protegidos = meses_protegidos_api(df_all_db, meses_lote)
+                                    permitidos, bloqueados = filtrar_meses_legado_permitidos(
+                                        meses_lote, protegidos, permitir_sobrescrever_api=confirmar_api
+                                    )
                                 if bloqueados:
                                     st.warning(
                                         "Meses protegidos (origem `CONTA_AZUL_API`) preservados e pulados: "
                                         + ", ".join(bloqueados)
                                         + ". Marque a confirmação explícita acima se desejar sobrescrevê-los."
                                     )
-                                if not permitidos:
+                                if df_all_db is not None and not permitidos:
                                     st.info("Nenhum mês legado permitido para importação (todos protegidos pela API).")
-                                else:
+                                elif permitidos:
                                     if DB_PATH.exists():
                                         backup_sqlite(DB_PATH, prefixo="fpna_legado", manter_ultimos=10)
                                     meses_ok = []
@@ -898,7 +1009,14 @@ def render_aba_conciliacao_fpna():
                                             saldo_final_real=saldo_final_real if eh_selecionado else 0.0,
                                             df_mes_anterior=df_ant if not df_ant.empty else None,
                                         )
-                                        ok_lanc = salvar_lancamentos_caixa(resultado.lancamentos)
+                                        try:
+                                            ok_lanc = salvar_lancamentos_caixa(
+                                                resultado.lancamentos,
+                                                permitir_sobrescrever_api=confirmar_api,
+                                            )
+                                        except ProtecaoApiError as err_prot:
+                                            st.error(f"Importação legada abortada (proteção transacional API): {err_prot}")
+                                            break
                                         ok_aud = salvar_auditorias_caixa(resultado.auditorias)
                                         if eh_selecionado:
                                             ok_conc = salvar_conciliacao_faturamento(resultado.conciliacao)
@@ -1359,6 +1477,13 @@ def enviar_email_executivo_html(
             loja_selecionada,
         )
 
+        try:
+            df_caixa_email = carregar_dados_caixa()
+            caixa_erro_email = ""
+        except Exception as err_cx_email:
+            df_caixa_email = None
+            caixa_erro_email = str(err_cx_email)
+
         corpo_html = montar_corpo_email_executivo(
             df_mes,
             df_anterior,
@@ -1367,7 +1492,8 @@ def enviar_email_executivo_html(
             str(loja_selecionada),
             graficos_html=graficos_html,
             app_url=os.getenv("APP_PUBLIC_URL", "https://bi.farmaciaeficacia.com.br"),
-            df_caixa=carregar_dados_caixa(),
+            df_caixa=df_caixa_email,
+            caixa_erro=caixa_erro_email,
         )
 
         msg = EmailMessage()
@@ -1408,8 +1534,17 @@ def enviar_email_executivo_html(
 
 
 # === EXECUÇÃO DA INTERFACE PRINCIPAL ===
-df_geral = carregar_dados()
-df_caixa_global = carregar_dados_caixa()
+try:
+    df_geral = carregar_dados()
+except Exception as err_dados:
+    st.error(f"Falha temporária ao carregar base operacional (SQLite): {err_dados}")
+    df_geral = pd.DataFrame()
+
+try:
+    df_caixa_global = carregar_dados_caixa()
+except Exception as err_caixa:
+    st.warning(f"Falha temporária ao carregar Fluxo de Caixa (SQLite): {err_caixa}")
+    df_caixa_global = pd.DataFrame()
 
 with st.sidebar:
     pagina = render_sidebar_nav()

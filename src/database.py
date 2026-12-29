@@ -150,7 +150,24 @@ TABELAS_UPSERT_ALLOWLIST = frozenset({
 })
 
 
-def _upsert_por_mes_ano(tabela: str, df: pd.DataFrame, colunas: list[str]) -> bool:
+class ProtecaoApiError(RuntimeError):
+    """Lançada quando uma gravação não-API tenta sobrescrever mês protegido por CONTA_AZUL_API."""
+
+
+def _eh_carga_exclusiva_api(df: pd.DataFrame) -> bool:
+    if df is None or df.empty or "origem" not in df.columns:
+        return False
+    origens = df["origem"].astype(str).str.strip().str.upper()
+    return bool(len(origens) > 0 and (origens == "CONTA_AZUL_API").all())
+
+
+def _upsert_por_mes_ano(
+    tabela: str,
+    df: pd.DataFrame,
+    colunas: list[str],
+    *,
+    permitir_sobrescrever_api: bool = False,
+) -> bool:
     if tabela not in TABELAS_UPSERT_ALLOWLIST:
         raise ValueError(f"Tabela nao permitida em _upsert_por_mes_ano: {tabela}")
     if df is None or df.empty:
@@ -165,6 +182,11 @@ def _upsert_por_mes_ano(tabela: str, df: pd.DataFrame, colunas: list[str]) -> bo
     caminho_db = _obter_db()
     df_carga = df[colunas].copy()
     meses = df_carga["mes_ano"].unique().tolist()
+    validar_protecao_api = (
+        tabela == "caixa_lancamentos"
+        and not permitir_sobrescrever_api
+        and not _eh_carga_exclusiva_api(df_carga)
+    )
 
     try:
         conn = conectar_sqlite(caminho_db, readonly=False)
@@ -172,6 +194,18 @@ def _upsert_por_mes_ano(tabela: str, df: pd.DataFrame, colunas: list[str]) -> bo
             cursor = conn.cursor()
             cursor.execute("BEGIN IMMEDIATE")
             try:
+                if validar_protecao_api:
+                    for mes in meses:
+                        row_api = cursor.execute(
+                            "SELECT 1 FROM caixa_lancamentos "
+                            "WHERE mes_ano = ? AND UPPER(origem) = 'CONTA_AZUL_API' LIMIT 1",
+                            (mes,),
+                        ).fetchone()
+                        if row_api is not None:
+                            raise ProtecaoApiError(
+                                f"Mês {mes} protegido (origem CONTA_AZUL_API). "
+                                "Sobrescrita bloqueada dentro da transação."
+                            )
                 for mes in meses:
                     cursor.execute(f"DELETE FROM {tabela} WHERE mes_ano = ?", (mes,))
                 df_carga.to_sql(tabela, conn, if_exists="append", index=False)
@@ -183,14 +217,25 @@ def _upsert_por_mes_ano(tabela: str, df: pd.DataFrame, colunas: list[str]) -> bo
             conn.close()
         logger.info(f"Carga {tabela} salva para: {meses}")
         return True
+    except ProtecaoApiError:
+        raise
     except Exception as e:
         logger.exception(f"Falha de I/O em {tabela}: {e}")
         return False
 
 
-def salvar_lancamentos_caixa(df: pd.DataFrame) -> bool:
+def salvar_lancamentos_caixa(
+    df: pd.DataFrame,
+    *,
+    permitir_sobrescrever_api: bool = False,
+) -> bool:
     """Persiste lançamentos analíticos de caixa (extrato + ajustes) por mes_ano."""
-    return _upsert_por_mes_ano("caixa_lancamentos", df, COLUNAS_LANCAMENTOS)
+    return _upsert_por_mes_ano(
+        "caixa_lancamentos",
+        df,
+        COLUNAS_LANCAMENTOS,
+        permitir_sobrescrever_api=permitir_sobrescrever_api,
+    )
 
 
 def salvar_auditorias_caixa(df: pd.DataFrame) -> bool:
@@ -203,7 +248,11 @@ def salvar_conciliacao_faturamento(df: pd.DataFrame) -> bool:
     return _upsert_por_mes_ano("caixa_conciliacao_faturamento", df, COLUNAS_CONCILIACAO)
 
 
-def carregar_lancamentos_caixa(mes_ano: str | None = None) -> pd.DataFrame:
+def carregar_lancamentos_caixa(
+    mes_ano: str | None = None,
+    *,
+    raise_on_error: bool = False,
+) -> pd.DataFrame:
     caminho_db = _obter_db_ro()
     if caminho_db is None:
         return pd.DataFrame()
@@ -217,6 +266,8 @@ def carregar_lancamentos_caixa(mes_ano: str | None = None) -> pd.DataFrame:
             )
         return pd.read_sql("SELECT * FROM caixa_lancamentos", conn)
     except Exception:
+        if raise_on_error:
+            raise
         return pd.DataFrame()
     finally:
         conn.close()

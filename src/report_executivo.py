@@ -1,6 +1,7 @@
 """Geração do e-mail executivo HTML e da planilha Excel formatada (report rápido)."""
 from __future__ import annotations
 
+import calendar
 import html
 import importlib.util
 import io
@@ -172,7 +173,86 @@ def _mes_ano_referencia(df_mes: Optional[pd.DataFrame], periodo_selecionado: str
     return ""
 
 
-def _carregar_fluxo_caixa_ro(db_path: Optional[Path] = None) -> pd.DataFrame:
+def _info_parcialidade_data_fim(dt_fim_str: str) -> tuple[bool, str]:
+    """Retorna (eh_parcial, 'DD/MM') se Data Fim não for o último dia do mês."""
+    cand = str(dt_fim_str or "").strip()
+    if not cand or cand.upper() == "N/A":
+        return (False, "")
+    dt_p = pd.to_datetime(cand, format="%d/%m/%Y", errors="coerce")
+    if pd.isna(dt_p):
+        dt_p = pd.to_datetime(cand, dayfirst=True, errors="coerce")
+    if pd.isna(dt_p):
+        return (False, "")
+    ultimo_dia = calendar.monthrange(int(dt_p.year), int(dt_p.month))[1]
+    if int(dt_p.day) < ultimo_dia:
+        return (True, dt_p.strftime("%d/%m"))
+    return (False, "")
+
+
+def _mesclar_periodos_por_filial(df_mes: pd.DataFrame, df_anterior: pd.DataFrame) -> pd.DataFrame:
+    """Mescla período atual e anterior por 'Filial de Origem' (chave única), preservando o nome mais recente."""
+    at = df_mes.copy()
+    ant = df_anterior.copy()
+    usa_filial = "Filial de Origem" in at.columns and "Filial de Origem" in ant.columns
+
+    if usa_filial:
+        def _chave_filial(df_in: pd.DataFrame) -> pd.Series:
+            nums = pd.to_numeric(df_in["Filial de Origem"], errors="coerce")
+            return nums.map(lambda v: str(int(v)) if pd.notna(v) else "").where(
+                nums.notna(),
+                df_in["Filial de Origem"].astype(str).str.strip(),
+            )
+
+        at["_filial_key"] = _chave_filial(at)
+        ant["_filial_key"] = _chave_filial(ant)
+        df_comp = pd.merge(at, ant, on="_filial_key", how="outer", suffixes=("_AT", "_ANT"))
+
+        nome_at = (
+            df_comp["Nome da Loja_AT"].astype("object")
+            if "Nome da Loja_AT" in df_comp.columns
+            else pd.Series([None] * len(df_comp), index=df_comp.index, dtype="object")
+        )
+        nome_ant = (
+            df_comp["Nome da Loja_ANT"].astype("object")
+            if "Nome da Loja_ANT" in df_comp.columns
+            else pd.Series([None] * len(df_comp), index=df_comp.index, dtype="object")
+        )
+        nome_at_limpo = nome_at.where(
+            nome_at.notna() & (nome_at.astype(str).str.strip() != ""),
+            None,
+        )
+        df_comp["Nome da Loja"] = nome_at_limpo.where(nome_at_limpo.notna(), nome_ant).fillna("").astype(str)
+
+        if "Filial de Origem_AT" in df_comp.columns and "Filial de Origem_ANT" in df_comp.columns:
+            fil_at = df_comp["Filial de Origem_AT"]
+            fil_ant = df_comp["Filial de Origem_ANT"]
+            df_comp["Filial de Origem"] = fil_at.where(fil_at.notna(), fil_ant)
+        df_comp = df_comp.drop(columns=["_filial_key"])
+    else:
+        df_comp = pd.merge(at, ant, on="Nome da Loja", how="outer", suffixes=("_AT", "_ANT"))
+        df_comp["Nome da Loja"] = df_comp["Nome da Loja"].fillna("").astype(str)
+
+    metricas = (
+        "Venda Total_AT",
+        "Venda Total_ANT",
+        "Margem Bruta Total_AT",
+        "Margem Bruta Total_ANT",
+        "Markup Total_AT",
+        "Markup Total_ANT",
+    )
+    for col in metricas:
+        if col in df_comp.columns:
+            df_comp[col] = pd.to_numeric(df_comp[col], errors="coerce").fillna(0.0)
+        else:
+            df_comp[col] = 0.0
+    return df_comp
+
+
+def _carregar_fluxo_caixa_ro(
+    db_path: Optional[Path] = None,
+    *,
+    raise_on_error: bool = False,
+) -> pd.DataFrame:
     """Carrega fluxo_caixa_consolidado do SQLite em modo 100% somente leitura (?mode=ro)."""
     alvo = db_path or (Path(PATHS["PROCESSED"]) / "base_fechamentos.db")
     if not alvo.exists():
@@ -181,6 +261,11 @@ def _carregar_fluxo_caixa_ro(db_path: Optional[Path] = None) -> pd.DataFrame:
     try:
         conn = sqlite3.connect(uri, uri=True, timeout=5.0)
         try:
+            existe = conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='fluxo_caixa_consolidado'"
+            ).fetchone()
+            if not existe:
+                return pd.DataFrame()
             df = pd.read_sql("SELECT * FROM fluxo_caixa_consolidado", conn)
         finally:
             conn.close()
@@ -188,7 +273,21 @@ def _carregar_fluxo_caixa_ro(db_path: Optional[Path] = None) -> pd.DataFrame:
             df["Valor (R$)"] = pd.to_numeric(df["Valor (R$)"], errors="coerce").fillna(0.0)
         return df
     except Exception:
+        if raise_on_error:
+            raise
         return pd.DataFrame()
+
+
+def _nota_caixa_indisponivel_html(mes_ref: str) -> str:
+    esc = lambda v: html.escape(str(v))
+    suf = f" ({esc(mes_ref)})" if mes_ref else ""
+    return (
+        "<div style='background-color:#F9FAFB;padding:10px 14px;border-radius:6px;"
+        "border-left:4px solid #9CA3AF;margin-bottom:20px;page-break-inside:avoid;'>"
+        "<p style='margin:0;font-size:12px;color:#4B5563;'>"
+        f"&#8505;&#65039; <i>Bloco de caixa indispon&#237;vel nesta gera&#231;&#227;o{suf}.</i>"
+        "</p></div>"
+    )
 
 
 def _montar_bloco_caixa_html(
@@ -196,32 +295,59 @@ def _montar_bloco_caixa_html(
     df_caixa: Optional[pd.DataFrame],
     *,
     db_path: Optional[Path] = None,
+    data_fim_ref: str = "",
+    caixa_erro: str = "",
 ) -> str:
     """Monta bloco executivo compacto de Fluxo de Caixa (EBITDA Caixa) para o e-mail."""
+    if caixa_erro:
+        return _nota_caixa_indisponivel_html(mes_ref)
     if not mes_ref:
         return ""
-    base_cx = df_caixa if df_caixa is not None else _carregar_fluxo_caixa_ro(db_path)
+    if df_caixa is not None:
+        base_cx = df_caixa
+    else:
+        try:
+            base_cx = _carregar_fluxo_caixa_ro(db_path, raise_on_error=True)
+        except Exception:
+            return _nota_caixa_indisponivel_html(mes_ref)
     if base_cx is None or base_cx.empty or "Mês/Ano" not in base_cx.columns:
         return ""
     if mes_ref not in set(base_cx["Mês/Ano"].astype(str).unique()):
         return ""
 
     esc = lambda v: html.escape(str(v))
-    info = totais_operacionais_mes(base_cx, mes_ref)
+    try:
+        info = totais_operacionais_mes(base_cx, mes_ref)
+    except Exception:
+        return _nota_caixa_indisponivel_html(mes_ref)
     ebitda = info["ebitda_caixa"]
     abaixo = info["abaixo_ebitda_liquido"]
     saldo = info["saldo_liquido"]
 
+    eh_parcial, dd_mm = _info_parcialidade_data_fim(data_fim_ref)
+
     alerta_ebitda_html = ""
     if ebitda < -0.01 and saldo >= 0:
-        alerta_ebitda_html = (
-            "<div style='background-color:#FFFBEB;padding:10px 12px;border-left:4px solid #D97706;"
-            "border-radius:4px;margin:0 0 10px 0;'>"
-            "<p style='color:#92400E;margin:0;font-size:12px;'><b>&#9888;&#65039; Aten&#231;&#227;o — EBITDA Caixa Negativo Mascarado:</b> "
-            f"O resultado operacional de caixa ({esc(fmt_moeda_br(ebitda))}) est&#225; negativo e foi compensado por itens "
-            f"abaixo do EBITDA / n&#227;o operacionais ({esc(fmt_moeda_br(abaixo))}), resultando em saldo l&#237;quido "
-            f"positivo ({esc(fmt_moeda_br(saldo))}).</p></div>"
-        )
+        if eh_parcial:
+            alerta_ebitda_html = (
+                "<div style='background-color:#FFFBEB;padding:10px 12px;border-left:4px solid #D97706;"
+                "border-radius:4px;margin:0 0 10px 0;'>"
+                "<p style='color:#92400E;margin:0;font-size:12px;'>"
+                f"<b>&#9888;&#65039; Aten&#231;&#227;o — EBITDA Caixa Negativo Mascarado (m&#234;s em andamento, parciais at&#233; {esc(dd_mm)}):</b> "
+                f"No acumulado parcial at&#233; {esc(dd_mm)}, o resultado operacional de caixa ({esc(fmt_moeda_br(ebitda))}) "
+                f"est&#225; negativo e foi compensado por itens abaixo do EBITDA / n&#227;o operacionais "
+                f"({esc(fmt_moeda_br(abaixo))}), resultando em saldo l&#237;quido positivo ({esc(fmt_moeda_br(saldo))}). "
+                "Acompanhar at&#233; o encerramento do m&#234;s.</p></div>"
+            )
+        else:
+            alerta_ebitda_html = (
+                "<div style='background-color:#FFFBEB;padding:10px 12px;border-left:4px solid #D97706;"
+                "border-radius:4px;margin:0 0 10px 0;'>"
+                "<p style='color:#92400E;margin:0;font-size:12px;'><b>&#9888;&#65039; Aten&#231;&#227;o — EBITDA Caixa Negativo Mascarado:</b> "
+                f"O resultado operacional de caixa ({esc(fmt_moeda_br(ebitda))}) est&#225; negativo e foi compensado por itens "
+                f"abaixo do EBITDA / n&#227;o operacionais ({esc(fmt_moeda_br(abaixo))}), resultando em saldo l&#237;quido "
+                f"positivo ({esc(fmt_moeda_br(saldo))}).</p></div>"
+            )
 
     det_partes = []
     if abs(info["abaixo_fin_ir"]) > 0.01:
@@ -264,10 +390,23 @@ def _montar_bloco_caixa_html(
                 "</tr>"
             )
 
+    titulo_caixa = (
+        f"&#128179; Resumo de Fluxo de Caixa — Rede ({esc(mes_ref)} — parciais at&#233; {esc(dd_mm)})"
+        if eh_parcial
+        else f"&#128179; Resumo de Fluxo de Caixa — Rede ({esc(mes_ref)})"
+    )
+    subtitulo_parcial_html = (
+        "<p style='margin:0 0 8px 0;font-size:11.5px;color:#4B5563;'>"
+        f"<i>Dados parciais at&#233; {esc(dd_mm)} (m&#234;s ainda em andamento).</i></p>"
+        if eh_parcial
+        else ""
+    )
+
     return (
         "<div style='background-color:#F8FAFB;padding:14px 18px;border-radius:6px;border-left:5px solid #0F2942;"
         "margin-bottom:20px;page-break-inside:avoid;'>"
-        f"<h3 style='margin:0 0 8px 0;font-size:15px;color:#0F2942;'>&#128179; Resumo de Fluxo de Caixa — Rede ({esc(mes_ref)})</h3>"
+        f"<h3 style='margin:0 0 6px 0;font-size:15px;color:#0F2942;'>{titulo_caixa}</h3>"
+        f"{subtitulo_parcial_html}"
         f"{alerta_ebitda_html}"
         f"<table style='width:100%;border-collapse:collapse;'>{''.join(trs)}</table>"
         f"{det_html}"
@@ -285,6 +424,7 @@ def montar_corpo_email_executivo(
     app_url: str = DEFAULT_APP_URL,
     df_caixa: Optional[pd.DataFrame] = None,
     db_path: Optional[Path] = None,
+    caixa_erro: str = "",
 ) -> str:
     """Monta HTML executivo compatível com Gmail/Outlook/Mobile (baseado em tabelas)."""
     esc = lambda v: html.escape(str(v))
@@ -440,7 +580,7 @@ def montar_corpo_email_executivo(
     # Rankings por filial
     tabelas_html = ""
     if tem_ant and df_mes is not None and not df_mes.empty:
-        df_comp = pd.merge(df_mes, df_anterior, on="Nome da Loja", how="outer", suffixes=("_AT", "_ANT")).fillna(0)
+        df_comp = _mesclar_periodos_por_filial(df_mes, df_anterior)
         if loja_selecionada == "Toda a Rede":
             df_rank = df_comp[~df_comp["Nome da Loja"].isin(LOJAS_OCULTAS_GRAFICOS)].copy()
         else:
@@ -515,7 +655,13 @@ def montar_corpo_email_executivo(
     url_label = urlparse(url_safe).netloc or url_safe
     bloco_graficos = graficos_html.strip() if graficos_html else ""
     mes_ref = _mes_ano_referencia(df_mes, periodo_selecionado)
-    bloco_caixa_html = _montar_bloco_caixa_html(mes_ref, df_caixa, db_path=db_path)
+    bloco_caixa_html = _montar_bloco_caixa_html(
+        mes_ref,
+        df_caixa,
+        db_path=db_path,
+        data_fim_ref=dt_fim,
+        caixa_erro=caixa_erro,
+    )
 
     escopo_resumo = (
         "Resultados da Sele&#231;&#227;o (Toda a Rede &#8212; inclui unidades internas)"
@@ -763,7 +909,7 @@ def _escrever_aba_comparativo(
         c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
     ws.row_dimensions[header_row].height = 28
 
-    df_comp = pd.merge(df_mes, df_anterior, on="Nome da Loja", how="outer", suffixes=("_AT", "_ANT")).fillna(0)
+    df_comp = _mesclar_periodos_por_filial(df_mes, df_anterior)
     df_comp["_tipo"] = df_comp["Nome da Loja"].apply(lambda n: "Interna" if n in LOJAS_OCULTAS_GRAFICOS else "Comercial")
     df_comp["_dif_venda"] = df_comp["Venda Total_AT"] - df_comp["Venda Total_ANT"]
     df_comp["_ordem_tipo"] = df_comp["_tipo"].map({"Comercial": 0, "Interna": 1})
@@ -840,7 +986,7 @@ def _escrever_aba_comparativo(
             ws.cell(row=r, column=5, value=f"=C{r}-D{r}")
             ws.cell(row=r, column=6, value=f"=IF(D{r}=0,0,(C{r}-D{r})/D{r})")
             ws.cell(row=r, column=9, value=f"=G{r}-H{r}")
-            ws.cell(row=r, column=10, value=f"=IF(H{r}=0,0,(G{r}-H{r})/H{r})")
+            ws.cell(row=r, column=10, value=f'=IF(H{r}<=0,"",(G{r}-H{r})/H{r})')
 
             for j, (_, tipo_col, _) in enumerate(headers, start=1):
                 c = ws.cell(row=r, column=j)

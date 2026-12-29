@@ -44,6 +44,9 @@ def test_mapa_conta_azul_aprovado_e_exato():
     assert mapear_macro_por_categoria("13201 - Computadores") == "COMPRA_BENS_PEQUENO_VALOR"
     assert mapear_macro_por_categoria("41423 - Uniao Magistral") == "SERVICOS_TERCEIROS"
     assert mapear_macro_por_categoria("41045 - NF Frete Total Express") == "DESPESAS_TRANSPORTE"
+    assert mapear_macro_por_categoria("Fretes recebidos") == "RECEITA_OPERACIONAL_BRUTA"
+    assert mapear_macro_por_categoria("Juros recebidos") == "RECEITA_APLICACAO_FINANCEIRA"
+    assert mapear_macro_por_categoria("Fretes recebidos extra") == "OUTROS_NAO_MAPEADOS"
     assert "41045" in PLANO_CONTAS_ANALITICO
     assert "NF Frete Total Express" in PLANO_CONTAS_ANALITICO["41045"]
     # Os 51 codigos oficiais de caixa_lancamentos + 41045 devem estar cobertos no plano analitico

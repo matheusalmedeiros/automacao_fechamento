@@ -133,8 +133,15 @@ for _macro, _codigos in MAPA_CONTA_AZUL.items():
         CODIGO_PARA_MACRO[_cod_limpo] = _macro
 
 
+# Categorias nativas sem código de 5 dígitos presentes em extratos do Conta Azul (match exato)
+CATEGORIA_EXATA_PARA_MACRO: Dict[str, str] = {
+    "fretes recebidos": "RECEITA_OPERACIONAL_BRUTA",
+    "juros recebidos": "RECEITA_APLICACAO_FINANCEIRA",
+}
+
+
 def mapear_macro_por_categoria(categoria_bruta: object) -> str:
-    """Mapeia categoria Conta Azul por código exato de 5 dígitos (sem substring solta)."""
+    """Mapeia categoria Conta Azul por código exato de 5 dígitos (ou categoria nativa exata)."""
     import re
 
     if categoria_bruta is None:
@@ -151,6 +158,8 @@ def mapear_macro_por_categoria(categoria_bruta: object) -> str:
         or "transferencia" in texto_cf
     ):
         return "TRANSFERENCIAS"
+    if texto_cf in CATEGORIA_EXATA_PARA_MACRO:
+        return CATEGORIA_EXATA_PARA_MACRO[texto_cf]
     m = re.match(r"^\s*(\d{5})\b", texto) or re.search(r"\b(\d{5})\b", texto)
     if not m:
         return "OUTROS_NAO_MAPEADOS"

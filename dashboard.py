@@ -1181,16 +1181,16 @@ def _montar_graficos_bi_email(df_historico, df_mes, df_anterior, periodo_selecio
         fig = figs.get(f"fig{i}")
         if fig is None:
             continue
-        cid = f"chart_fig{i}"
+        cid_ref = f"chart_fig{i}@bi.farmaciaeficacia.com.br"
         try:
             png = _fig_para_png(fig)
-            imagens.append((cid, png))
+            imagens.append((cid_ref, png))
             titulo = getattr(getattr(fig.layout, "title", None), "text", None) or f"Gráfico {i}"
             titulo_safe = html.escape(str(titulo))
             itens_html.append(
                 f"<div style='page-break-inside:avoid;margin-bottom:14px;'>"
                 f"<p style='margin:10px 0 4px 0;font-weight:600;color:#1B4332;font-size:13px;'>{titulo_safe}</p>"
-                f"<img src='cid:{cid}' alt='Gráfico {i}' "
+                f"<img src='cid:{cid_ref}' alt='Gráfico {i}' "
                 f"style='width:100%;max-width:760px;height:auto;border:1px solid #D9E2DE;border-radius:6px;' />"
                 f"</div>"
             )
@@ -1209,12 +1209,13 @@ def _montar_graficos_bi_email(df_historico, df_mes, df_anterior, periodo_selecio
             periodo_anterior,
             loja_selecionada,
         ):
-            imagens.append((cid, png))
+            cid_ref = f"{cid}@bi.farmaciaeficacia.com.br"
+            imagens.append((cid_ref, png))
             titulo_safe = html.escape(str(titulo))
             itens_html.append(
                 f"<div style='page-break-inside:avoid;margin-bottom:14px;'>"
                 f"<p style='margin:10px 0 4px 0;font-weight:600;color:#1B4332;font-size:13px;'>{titulo_safe}</p>"
-                f"<img src='cid:{cid}' alt='{titulo_safe}' "
+                f"<img src='cid:{cid_ref}' alt='{titulo_safe}' "
                 f"style='width:100%;max-width:760px;height:auto;border:1px solid #D9E2DE;border-radius:6px;' />"
                 f"</div>"
             )
@@ -1288,8 +1289,17 @@ def enviar_email_executivo_html(
 
         msg.add_alternative(corpo_html, subtype="html")
         html_part = msg.get_payload()[-1]
-        for cid, png in imagens_png:
-            html_part.add_related(png, maintype="image", subtype="png", cid=cid)
+        for cid_ref, png in imagens_png:
+            fname = f"{cid_ref.split('@')[0]}.png"
+            cid_hdr = cid_ref if cid_ref.startswith("<") else f"<{cid_ref}>"
+            html_part.add_related(
+                png,
+                maintype="image",
+                subtype="png",
+                cid=cid_hdr,
+                filename=fname,
+                disposition="inline",
+            )
 
         msg.add_attachment(
             anexo_excel,

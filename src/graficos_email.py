@@ -72,7 +72,7 @@ def _nova_figura(titulo: str, figsize: tuple[float, float] = _FIG_SIZE):
     FigureCanvasAgg(fig)
     ax = fig.add_subplot(111)
     ax.set_facecolor("#FFFFFF")
-    ax.set_title(titulo, loc="left", fontsize=11, fontweight="bold", color=_TEXT, pad=12)
+    # Titulo ja e exibido como texto nitido no HTML acima do card (evita duplicacao visual).
     ax.spines["top"].set_visible(False)
     ax.spines["right"].set_visible(False)
     ax.spines["left"].set_color(_GRID)
@@ -83,16 +83,17 @@ def _nova_figura(titulo: str, figsize: tuple[float, float] = _FIG_SIZE):
 
 
 def _bar_duas_barras(titulo: str, labels: list[str], valores: list[float], cores: list[str], textos: list[str]) -> bytes:
-    fig, ax = _nova_figura(titulo, figsize=(6.2, 2.8))
+    fig, ax = _nova_figura(titulo, figsize=(7.2, 2.25))
     x = np.arange(len(labels))
-    bars = ax.bar(x, valores, color=cores, width=0.52, edgecolor="none")
+    bars = ax.bar(x, valores, color=cores, width=0.34, edgecolor="none")
     vmax = max((abs(v) for v in valores), default=0.0)
-    ylim = vmax * 1.24 if vmax > 0 else 1.0
+    ylim = vmax * 1.28 if vmax > 0 else 1.0
     ax.set_ylim(0, ylim)
+    ax.set_xlim(-0.6, 1.6)
     for bar, txt in zip(bars, textos):
         ax.text(
             bar.get_x() + bar.get_width() / 2.0,
-            bar.get_height() + (ylim * 0.025),
+            bar.get_height() + (ylim * 0.03),
             txt,
             ha="center",
             va="bottom",
@@ -124,7 +125,8 @@ def _bar_agrupado(
     b1 = ax.bar(x - w / 2.0, vals_ant, width=w, color=_PERIOD_PREV, label=nome_ant)
     b2 = ax.bar(x + w / 2.0, vals_at, width=w, color=_PERIOD_CURR, label=nome_at)
     vmax = max(vals_ant + vals_at + [0.0])
-    ylim = vmax * 1.28 if vmax > 0 else 1.0
+    rot_val = 0 if len(categorias) <= 6 else 35
+    ylim = vmax * (1.38 if rot_val else 1.28) if vmax > 0 else 1.0
     ax.set_ylim(0, ylim)
     rot_txt = 0 if len(categorias) <= 4 else 18
     font_lbl = 7.8 if len(categorias) <= 4 else 6.6
@@ -139,13 +141,20 @@ def _bar_agrupado(
                 va="bottom",
                 fontsize=font_lbl,
                 color=_TEXT,
-                rotation=0 if len(categorias) <= 6 else 35,
+                rotation=rot_val,
             )
     ax.set_xticks(x)
     ax.set_xticklabels(categorias, fontsize=8, color=_TEXT, rotation=rot_txt, ha="right" if rot_txt else "center")
     ax.set_yticks([])
     ax.grid(axis="y", color=_GRID, linestyle="--", linewidth=0.6)
-    ax.legend(frameon=False, fontsize=8, loc="upper right", ncol=2)
+    ax.legend(
+        frameon=False,
+        fontsize=8,
+        loc="upper right",
+        bbox_to_anchor=(1.0, 1.15),
+        borderaxespad=0.0,
+        ncol=2,
+    )
     return _to_png(fig)
 
 
@@ -200,15 +209,18 @@ def _linha_area(titulo: str, x_labels: list[str], y_vals: list[float], fmt_fn: A
     ax.fill_between(x, base, y_arr, color=_AREA_FILL, alpha=0.65, zorder=2)
     ax.set_ylim(base, top)
 
-    # Evita sobreposição quando há muitos pontos na série de 3 meses
+    # Evita sobreposição entre pontos intermediários e o último ponto da série
     passo_lbl = 1 if n <= 10 else max(2, (n + 7) // 8)
+    folga_final = max(2, passo_lbl - 1)
     for idx, (xi, yi) in enumerate(zip(x, y_arr)):
         if np.isnan(yi):
             continue
-        if idx == 0 or idx == n - 1 or (idx % passo_lbl == 0):
+        eh_extremo = idx == 0 or idx == n - 1
+        eh_intermed = (idx % passo_lbl == 0) and ((n - 1 - idx) >= folga_final or n <= 10)
+        if eh_extremo or eh_intermed:
             ax.text(
                 xi,
-                yi + (top - base) * 0.035,
+                yi + (top - base) * 0.045,
                 fmt_fn(yi),
                 ha="center",
                 va="bottom",
@@ -218,7 +230,12 @@ def _linha_area(titulo: str, x_labels: list[str], y_vals: list[float], fmt_fn: A
             )
 
     passo_tick = 1 if n <= 10 else max(2, (n + 9) // 10)
-    tick_idxs = sorted({0, n - 1, *range(0, n, passo_tick)}) if n > 1 else list(range(n))
+    folga_tick = max(2, passo_tick - 1)
+    if n > 1:
+        intermed_ticks = [i for i in range(0, n, passo_tick) if (n - 1 - i) >= folga_tick or n <= 10]
+        tick_idxs = sorted({0, n - 1, *intermed_ticks})
+    else:
+        tick_idxs = [0]
     ax.set_xticks(tick_idxs)
     ax.set_xticklabels([x_labels[i] for i in tick_idxs], fontsize=7.5, color=_MUTED, rotation=22 if n > 6 else 0, ha="right" if n > 6 else "center")
     ax.set_yticks([])

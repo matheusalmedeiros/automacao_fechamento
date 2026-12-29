@@ -503,7 +503,10 @@ def _escrever_aba_consolidado(
 
         for j, (orig, _, tipo, _) in enumerate(col_defs, start=1):
             if orig == "_pct_margem":
-                valor: Any = (margem_row / venda_row) if venda_row > 0 else 0.0
+                if eh_interna or venda_row < 10.0:
+                    valor = None
+                else:
+                    valor = (margem_row / venda_row) if venda_row > 0 else 0.0
             else:
                 valor = row.get(orig)
                 if tipo in ("moeda", "du", "pct", "num2"):
@@ -652,7 +655,7 @@ def _escrever_aba_comparativo(
             m_at,
             m_ant,
             f"=G{row_idx}-H{row_idx}",
-            f"=IF(H{row_idx}=0,0,(G{row_idx}-H{row_idx})/H{row_idx})",
+            f'=IF(H{row_idx}<=0,"",(G{row_idx}-H{row_idx})/H{row_idx})',
             mk_at,
             mk_ant,
             f"=K{row_idx}-L{row_idx}",

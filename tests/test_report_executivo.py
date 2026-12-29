@@ -208,8 +208,9 @@ def test_excel_fechamento_formatacao_formulas_e_comparativo():
         assert ws.cell(row=5, column=2).value == "'=CMD('calc')"  # Formula Injection bloqueada
         assert ws.cell(row=5, column=11).number_format == '#,##0.00;[Red]-#,##0.00'
         assert ws.cell(row=5, column=13).number_format == "0.0%"
-        # Amostras (CDFIL 5) fica na linha 6 com CHECK2=ERRO em ambar (FFE699)
+        # Amostras (CDFIL 5) fica na linha 6 com CHECK2=ERRO em ambar (FFE699) e % Margem vazio
         assert ws.cell(row=6, column=2).value == "Amostras"
+        assert ws.cell(row=6, column=20).value is None
         assert ws.cell(row=6, column=23).fill.fgColor.rgb.endswith("FFE699")
         # Linha TOTAL na linha 8 com formula real
         assert ws.cell(row=8, column=2).value == "TOTAL"
@@ -217,6 +218,8 @@ def test_excel_fechamento_formatacao_formulas_e_comparativo():
 
         ws_c = wb["Comparativo vs Anterior"]
         assert ws_c.freeze_panes == "B5"
+        assert ws_c.cell(row=7, column=1).value == "Amostras"
+        assert str(ws_c.cell(row=7, column=10).value) == '=IF(H7<=0,"",(G7-H7)/H7)'
         assert ws_c.cell(row=8, column=1).value == "TOTAL COMERCIAL"
         assert str(ws_c.cell(row=8, column=3).value).startswith("=SUMIF(")
         assert ws_c.cell(row=9, column=1).value == "TOTAL GERAL"
@@ -258,7 +261,7 @@ def test_montar_graficos_bi_email_fallback_matplotlib():
     assert len(imgs) == 11
     assert "Gráficos BI" in bloco
     for i in range(1, 12):
-        assert f"cid:chart_fig{i}" in bloco
+        assert f"cid:chart_fig{i}@bi.farmaciaeficacia.com.br" in bloco
 
 
 def test_montar_graficos_bi_email_sem_nenhum_motor_omite_bloco():

@@ -371,6 +371,19 @@ def _render_ranking(ctx: HubCtx, col: str, titulo: str) -> None:
         return
     m = m.copy()
     m["Status"] = m["Delta"].apply(lambda x: "Queda" if x < 0 else "Crescimento")
+
+    def _fmt_delta(x: float) -> str:
+        txt = ctx.fmt_br(x, precision=0)
+        if x > 0 and txt and not txt.startswith("+"):
+            return f"+{txt}"
+        return txt
+
+    min_v = float(m["Delta"].min())
+    max_v = float(m["Delta"].max())
+    span = max(abs(min_v), abs(max_v), 1.0)
+    x_min = min(0.0, min_v) - span * 0.32
+    x_max = max(0.0, max_v) + span * 0.32
+
     fig = px.bar(
         m,
         y="Nome da Loja",
@@ -378,9 +391,12 @@ def _render_ranking(ctx: HubCtx, col: str, titulo: str) -> None:
         orientation="h",
         color="Status",
         color_discrete_map=mapa_cores_status(),
-        text=m["Delta"].apply(lambda x: ctx.fmt_br(x, precision=0)),
+        text=m["Delta"].apply(_fmt_delta),
     )
     fig.update_traces(textposition="outside", cliponaxis=False)
+    fig.update_xaxes(range=[x_min, x_max])
+    fig.update_yaxes(automargin=True, title="")
+    fig.update_layout(margin=dict(l=130, r=90, t=30, b=40))
     aplicar_tema_plotly(fig)
     st.plotly_chart(fig, use_container_width=True)
 

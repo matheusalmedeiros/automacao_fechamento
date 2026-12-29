@@ -417,6 +417,19 @@ def _render_fig1(figs: Dict, fmt_br: Callable) -> pd.DataFrame:
         help="Filtra os pontos relativamente ao último Data Fim da série.",
     )
     df_plot = _filtrar_janela_vdu(df_vdu, janela)
+    vals = df_plot["Venda/DU"].tolist()
+    posicoes = []
+    for idx, val in enumerate(vals):
+        prev_v = vals[idx - 1] if idx > 0 else val
+        next_v = vals[idx + 1] if idx + 1 < len(vals) else val
+        if idx > 0 and posicoes[-1] == "top center" and val <= prev_v:
+            posicoes.append("bottom center")
+        elif idx > 0 and posicoes[-1] == "bottom center" and val >= prev_v:
+            posicoes.append("top center")
+        elif val < prev_v and val <= next_v:
+            posicoes.append("bottom center")
+        else:
+            posicoes.append("top center" if idx % 2 == 0 else "bottom center")
     fig1 = px.line(
         df_plot,
         x="Data Fim",
@@ -426,9 +439,15 @@ def _render_fig1(figs: Dict, fmt_br: Callable) -> pd.DataFrame:
         title=f"1. Venda/DU · {janela} · Δ {var_vdu}",
         color_discrete_sequence=[FOREST],
     )
-    fig1.update_traces(textposition="top center", cliponaxis=False)
+    fig1.update_traces(textposition=posicoes, cliponaxis=False)
     estilo_linha_stenix(fig1)
-    fig1.update_layout(xaxis_title="", yaxis_title="")
+    y_valid = [float(v) for v in vals if pd.notna(v)]
+    if y_valid:
+        y_min, y_max = min(y_valid), max(y_valid)
+        y_pad = max((y_max - y_min) * 0.22, abs(y_max) * 0.06, 1.0)
+        fig1.update_yaxes(range=[max(0.0, y_min - y_pad), y_max + y_pad])
+    fig1.update_xaxes(range=[-0.45, max(len(df_plot) - 0.55, 0.5)])
+    fig1.update_layout(xaxis_title="", yaxis_title="", margin=dict(l=40, r=55, t=55, b=40))
     aplicar_tema_plotly(fig1)
     st.plotly_chart(fig1, use_container_width=True)
     return df_plot

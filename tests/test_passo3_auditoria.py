@@ -43,6 +43,22 @@ def test_mapa_conta_azul_aprovado_e_exato():
     assert mapear_macro_por_categoria("41511 - Confraternizacoes") == "DESPESAS_PESSOAL"
     assert mapear_macro_por_categoria("13201 - Computadores") == "COMPRA_BENS_PEQUENO_VALOR"
     assert mapear_macro_por_categoria("41423 - Uniao Magistral") == "SERVICOS_TERCEIROS"
+    assert mapear_macro_por_categoria("41045 - NF Frete Total Express") == "DESPESAS_TRANSPORTE"
+    assert "41045" in PLANO_CONTAS_ANALITICO
+    assert "NF Frete Total Express" in PLANO_CONTAS_ANALITICO["41045"]
+    # Os 51 codigos oficiais de caixa_lancamentos + 41045 devem estar cobertos no plano analitico
+    codigos_bloco_a = [
+        "13001", "13401", "20407", "20409", "20412", "21002", "21003", "21501",
+        "40403", "41045", "41046", "41047", "41201", "41216", "41218", "41221",
+        "41232", "41237", "41408", "41409", "41411", "41412", "41415", "41419",
+        "41420", "41424", "41425", "41428", "41429", "41432", "41435", "41436",
+        "41440", "41442", "41498", "41507", "41509", "41512", "41513", "41605",
+        "41612", "41613", "41614", "41617", "41618", "41619", "41621", "41622",
+        "41703", "41811", "90064", "90065",
+    ]
+    for cod in codigos_bloco_a:
+        assert cod in PLANO_CONTAS_ANALITICO, f"Faltando em PLANO_CONTAS_ANALITICO: {cod}"
+        assert cod in CODIGO_PARA_MACRO, f"Faltando em CODIGO_PARA_MACRO: {cod}"
     # Sem match por substring solta
     assert mapear_macro_por_categoria("NF 91040100 - Fornecedor") == "OUTROS_NAO_MAPEADOS"
     assert mapear_macro_por_categoria("Transferência entre Contas") == "TRANSFERENCIAS"
@@ -75,14 +91,46 @@ def test_totais_operacionais_caixa_separa_nao_op():
     ])
     info = totais_operacionais_mes(df, "12/2026")
     assert info["receitas_op"] == 1000.0
-    assert info["despesas_op"] == 450.0
-    assert info["saldo_op"] == 550.0
+    assert info["despesas_op"] == 400.0
+    assert info["ebitda_caixa"] == 600.0
+    assert info["saldo_op"] == 600.0
+    assert info["abaixo_fin_ir"] == -50.0
     assert info["nao_op_entradas"] == 350.0
     assert info["nao_op_saidas"] == 100.0
+    assert info["nao_op_liquido"] == 250.0
+    assert info["abaixo_ebitda_liquido"] == 200.0
+    assert info["saldo_liquido"] == 800.0
     assert info["ir_csll"] == -50.0
     assert grupo_macro("EMPRESTIMOS_FINANCIAMENTOS") == "Não operacional"
     assert grupo_macro("IMPOSTOS_SOBRE_LUCRO") == "Abaixo do EBITDA"
     assert grupo_macro("DESPESAS_PESSOAL") == "Operacional"
+
+
+def test_cenario_dezembro_2026_ebitda_negativo_vs_emprestimo_positivo():
+    """Garante que EBITDA negativo não é mascarado por entrada de empréstimo."""
+    df = pd.DataFrame([
+        {"Mês/Ano": "12/2026", "Macro_Categoria": "RECEITA_OPERACIONAL_BRUTA", "Valor (R$)": 1081376.47},
+        {"Mês/Ano": "12/2026", "Macro_Categoria": "DESPESAS_PESSOAL", "Valor (R$)": -1261655.07},
+        {"Mês/Ano": "12/2026", "Macro_Categoria": "DESPESAS_FINANCEIRAS", "Valor (R$)": -38071.64},
+        {"Mês/Ano": "12/2026", "Macro_Categoria": "JUROS_ANTECIPACAO", "Valor (R$)": -9736.44},
+        {"Mês/Ano": "12/2026", "Macro_Categoria": "RECEITA_APLICACAO_FINANCEIRA", "Valor (R$)": -601.84},
+        {"Mês/Ano": "12/2026", "Macro_Categoria": "EMPRESTIMOS_FINANCIAMENTOS", "Valor (R$)": 335331.84},
+    ])
+    info = totais_operacionais_mes(df, "12/2026")
+    assert info["ebitda_caixa"] == -180278.60
+    assert info["abaixo_fin_ir"] == -48409.92
+    assert info["emprestimos"] == 335331.84
+    assert info["abaixo_ebitda_liquido"] == 286921.92
+    assert info["saldo_liquido"] == 106643.32
+
+
+def test_escaping_cifrao_markdown_dashboard_e_forecast():
+    raiz = Path(__file__).resolve().parent.parent
+    dash_src = (raiz / "dashboard.py").read_text(encoding="utf-8")
+    fc_src = (raiz / "ui" / "pages" / "forecast.py").read_text(encoding="utf-8")
+    assert r"Flutuações críticas (|Δ%| > 30% e |ΔR\$| > R\$ 2.000)" in dash_src
+    assert 'cap_ant.replace("$", r"\\$")' in fc_src
+    assert 'cap_nao_op.replace("$", r"\\$")' in fc_src
 
 
 def test_processador_check2_usa_cmv_final_e_semana_data_fim():

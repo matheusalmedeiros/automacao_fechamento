@@ -265,7 +265,7 @@ def render_bloco4_analise_risco(mes_exibir: str):
         st.success("Nenhuma omissão de recorrente no mês de apuração.")
 
     if not resultado.flutuacoes.empty:
-        st.warning("Flutuações críticas (|Δ%| > 30% e |ΔR$| > R$ 2.000)")
+        st.warning(r"Flutuações críticas (|Δ%| > 30% e |ΔR\$| > R\$ 2.000)")
         st.dataframe(resultado.flutuacoes, use_container_width=True, hide_index=True)
     else:
         st.success("Nenhuma flutuação acima dos limiares combinados.")
@@ -903,8 +903,10 @@ def render_aba_conciliacao_fpna():
 
 def fmt_br(val, prefix="R$ ", precision=0):
     if pd.isna(val) or val is None: return ""
-    v = f"{val:,.{precision}f}".replace(',', 'X').replace('.', ',').replace('X', '.')
-    return f"{prefix}{v}"
+    num = float(val)
+    neg = num < -1e-9
+    v = f"{abs(num):,.{precision}f}".replace(',', 'X').replace('.', ',').replace('X', '.')
+    return f"-{prefix}{v}" if neg else f"{prefix}{v}"
 
 def calcular_variacao(atual, anterior):
     if anterior == 0 or pd.isna(anterior): return "+0,0%"

@@ -142,12 +142,13 @@ def _render_comparativo(
             _kpi("CMV Revenda", cmv_rev_atual, cmv_rev_ant, "CMV Revenda do período.")
 
         if tem_ant:
-            st.caption(
+            cap_ant = (
                 f"Anterior — DU: {du_ant:.2f}".replace(".", ",")
                 + f" · Fat: {fmt_br(fat_ant, precision=2)}"
                 + f" · CMV Req: {fmt_br(cmv_req_ant, precision=2)}"
                 + f" · CMV Rev: {fmt_br(cmv_rev_ant, precision=2)}"
             )
+            st.caption(cap_ant.replace("$", r"\$"))
 
 
 def _rotulo_meses(meses: List[str]) -> str:
@@ -377,6 +378,10 @@ def render_forecast(
                 x_completo = df_agrupado_mes["Mês_Exibicao"].tolist() + x_futuro
                 y_tendencia = [intercept + slope * i for i in x_num] + y_futuro_reg
 
+                pos_real = [
+                    "top center" if i % 2 == 0 else "bottom center"
+                    for i in range(len(y_vendas))
+                ]
                 fig_forecast = go.Figure()
                 fig_forecast.add_trace(
                     go.Scatter(
@@ -386,7 +391,8 @@ def render_forecast(
                         name="Realizado",
                         line=dict(color=FOREST, width=3),
                         text=[fmt_br(v) for v in y_vendas],
-                        textposition="top center",
+                        textposition=pos_real,
+                        cliponaxis=False,
                     )
                 )
                 fig_forecast.add_trace(
@@ -406,9 +412,17 @@ def render_forecast(
                         name="Projeção",
                         marker=dict(color=MINT_BRIGHT, size=12),
                         text=[fmt_br(v) for v in y_futuro_reg],
-                        textposition="bottom center",
+                        textposition=["top center", "bottom center"][: len(y_futuro_reg)],
+                        cliponaxis=False,
                     )
                 )
+                todos_y = [float(v) for v in (y_vendas + y_tendencia) if pd.notna(v)]
+                if todos_y:
+                    y_min, y_max = min(todos_y), max(todos_y)
+                    y_pad = max((y_max - y_min) * 0.22, abs(y_max) * 0.08, 1.0)
+                    fig_forecast.update_yaxes(range=[max(0.0, y_min - y_pad), y_max + y_pad])
+                fig_forecast.update_xaxes(range=[-0.65, len(x_completo) - 0.35])
+                fig_forecast.update_layout(margin=dict(l=75, r=75, t=50, b=40))
                 aplicar_tema_plotly(fig_forecast)
                 st.plotly_chart(fig_forecast, use_container_width=True)
 
@@ -664,11 +678,12 @@ def render_forecast(
                 )
 
                 if abs(emprestimos_media) > 0.01 or abs(retiradas_media) > 0.01:
-                    st.caption(
+                    cap_nao_op = (
                         "Itens não operacionais de caixa (fora do EBITDA e do Lucro Líquido — média mensal do último trimestre): "
-                        f"Empréstimos/Financiamentos {fmt_br(emprestimos_media, prefix='R$', precision=2)} · "
-                        f"Retiradas de Sócios {fmt_br(retiradas_media, prefix='R$', precision=2)}."
+                        f"Empréstimos/Financiamentos {fmt_br(emprestimos_media, prefix='R$ ', precision=2)} · "
+                        f"Retiradas de Sócios {fmt_br(retiradas_media, prefix='R$ ', precision=2)}."
                     )
+                    st.caption(cap_nao_op.replace("$", r"\$"))
 
                 df_baseline_export = pd.DataFrame(
                     [{"Macro_Categoria": k, "Valor Trimestre (R$)": v, "Média Mensal (R$)": v / 3.0} for k, v in sorted(baseline.items())]

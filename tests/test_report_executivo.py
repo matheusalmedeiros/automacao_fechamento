@@ -187,22 +187,6 @@ def test_email_alerta_comercial_e_escaping_xss():
     assert "&lt;script&gt;alert(1)&lt;/script&gt;" in html_out
 
 
-def test_montar_graficos_bi_email_falha_kaleido_omite_bloco():
-    import dashboard
-
-    df_d = _df_exemplo_atual()
-    with (
-        patch.object(dashboard, "construir_graficos_tela", return_value={"fig1": go.Figure(), "fig2": go.Figure()}),
-        patch.object(dashboard, "_fig_para_png", side_effect=ValueError("kaleido package missing")),
-    ):
-        bloco, imgs, n_ok = dashboard._montar_graficos_bi_email(
-            df_d, df_d, _df_exemplo_anterior(), "26/12/2026", "26/11/2026", "Toda a Rede"
-        )
-    assert bloco == ""
-    assert imgs == []
-    assert n_ok == 0
-
-
 def test_excel_fechamento_formatacao_formulas_e_comparativo():
     df_at = _df_exemplo_atual()
     df_ant = _df_exemplo_anterior()
@@ -239,3 +223,57 @@ def test_excel_fechamento_formatacao_formulas_e_comparativo():
         assert str(ws_c.cell(row=9, column=3).value).startswith("=SUM(")
     finally:
         wb.close()
+
+
+def test_gerar_11_graficos_operacionais_matplotlib_png():
+    from src.graficos_email import gerar_graficos_operacionais_email
+
+    df_at = _df_exemplo_atual()
+    df_ant = _df_exemplo_anterior()
+    graficos = gerar_graficos_operacionais_email(
+        df_at, df_at, df_ant, "26/12/2026", "26/11/2026", "Toda a Rede"
+    )
+    assert len(graficos) == 11
+    cids = [c for c, _, _ in graficos]
+    assert cids == [f"chart_fig{i}" for i in range(1, 12)]
+    for _, titulo, png in graficos:
+        assert titulo
+        assert png.startswith(b"\x89PNG")
+        assert len(png) > 2000
+
+
+def test_montar_graficos_bi_email_fallback_matplotlib():
+    import dashboard
+
+    df_at = _df_exemplo_atual()
+    df_ant = _df_exemplo_anterior()
+    with (
+        patch.object(dashboard, "construir_graficos_tela", return_value={"fig1": go.Figure()}),
+        patch.object(dashboard, "_fig_para_png", side_effect=ValueError("kaleido missing")),
+    ):
+        bloco, imgs, n_ok = dashboard._montar_graficos_bi_email(
+            df_at, df_at, df_ant, "26/12/2026", "26/11/2026", "Toda a Rede"
+        )
+    assert n_ok == 11
+    assert len(imgs) == 11
+    assert "Gráficos BI" in bloco
+    for i in range(1, 12):
+        assert f"cid:chart_fig{i}" in bloco
+
+
+def test_montar_graficos_bi_email_sem_nenhum_motor_omite_bloco():
+    import dashboard
+
+    df_at = _df_exemplo_atual()
+    df_ant = _df_exemplo_anterior()
+    with (
+        patch.object(dashboard, "construir_graficos_tela", return_value={"fig1": go.Figure()}),
+        patch.object(dashboard, "_fig_para_png", side_effect=ValueError("kaleido missing")),
+        patch.object(dashboard, "matplotlib_disponivel", return_value=False),
+    ):
+        bloco, imgs, n_ok = dashboard._montar_graficos_bi_email(
+            df_at, df_at, df_ant, "26/12/2026", "26/11/2026", "Toda a Rede"
+        )
+    assert bloco == ""
+    assert imgs == []
+    assert n_ok == 0

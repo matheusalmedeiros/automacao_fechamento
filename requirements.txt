@@ -11,8 +11,9 @@ holidays>=0.40
 watchdog>=4.0
 scipy>=1.11
 Pillow>=10.0
+matplotlib>=3.8
 
-# Opcional: exportação PNG de gráficos no e-mail executivo (dashboard.py)
+# Opcional: exportação PNG via Plotly/Kaleido (exige Chromium; fallback automático usa matplotlib acima)
 # kaleido>=0.2.1
 
 # Dev / CI (opcional no servidor da diretoria)

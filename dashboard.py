@@ -77,6 +77,7 @@ from src.report_executivo import (
     kaleido_disponivel,
     montar_corpo_email_executivo,
 )
+from src.graficos_email import gerar_graficos_operacionais_email, matplotlib_disponivel
 from ui.theme import (
     inject_styles,
     aplicar_tema_plotly,
@@ -1199,6 +1200,26 @@ def _montar_graficos_bi_email(df_historico, df_mes, df_anterior, periodo_selecio
                 break
             continue
 
+    if n_ok == 0 and matplotlib_disponivel():
+        for cid, titulo, png in gerar_graficos_operacionais_email(
+            df_historico,
+            df_mes,
+            df_anterior,
+            periodo_selecionado,
+            periodo_anterior,
+            loja_selecionada,
+        ):
+            imagens.append((cid, png))
+            titulo_safe = html.escape(str(titulo))
+            itens_html.append(
+                f"<div style='page-break-inside:avoid;margin-bottom:14px;'>"
+                f"<p style='margin:10px 0 4px 0;font-weight:600;color:#1B4332;font-size:13px;'>{titulo_safe}</p>"
+                f"<img src='cid:{cid}' alt='{titulo_safe}' "
+                f"style='width:100%;max-width:760px;height:auto;border:1px solid #D9E2DE;border-radius:6px;' />"
+                f"</div>"
+            )
+            n_ok += 1
+
     if n_ok == 0:
         return ("", [], 0)
 
@@ -1283,9 +1304,7 @@ def enviar_email_executivo_html(
 
         if n_charts:
             return True, f"Report enviado (Excel formatado + HTML + {n_charts} gráficos BI)!"
-        if not kaleido_disponivel():
-            return True, "Report enviado (Excel formatado + HTML). Gráficos PNG omitidos (motor kaleido não instalado no servidor)."
-        return True, "Report enviado (Excel formatado + HTML)."
+        return True, "Report enviado (Excel formatado + HTML). Gráficos BI omitidos (nenhum motor de imagem disponível)."
     except Exception as e:
         return False, f"Falha no e-mail: {str(e)}"
 

@@ -18,6 +18,8 @@ from src.extrator import (
     processar_extrato_erp,
     processar_lote_conta_azul,
     auditar_integridade_cmv_ana,
+    classificar_arquivo_fcerta,
+    extrair_periodo_arquivo_fcerta,
 )
 from src.processador import reconciliar_anomalias_custo, processar_fluxo_caixa_conta_azul
 from src.database import salvar_no_banco_sql, salvar_caixa_conta_azul
@@ -80,30 +82,49 @@ def auditar_arquivos_fcerta() -> bool:
         logger.error(f"O diretório {caminho_raw} não existe.")
         return False
 
-    arquivos = [f for f in os.listdir(caminho_raw) if f.upper().endswith(".TXT")]
+    por_periodo: dict[str, dict[str, str]] = {}
+    duplicatas: list[str] = []
+    arquivos_validos = 0
 
-    if not arquivos:
+    for path in sorted(caminho_raw.iterdir()):
+        if not path.is_file() or not path.name.upper().endswith(".TXT"):
+            continue
+        info = classificar_arquivo_fcerta(path.name)
+        if info is None:
+            logger.warning(f"Arquivo .TXT ignorado na auditoria FCERTA (fora do padrão): {path.name}")
+            continue
+        tipo, _ = info
+        periodo = extrair_periodo_arquivo_fcerta(path)
+        if not periodo:
+            continue
+        arquivos_validos += 1
+        bucket = por_periodo.setdefault(periodo, {})
+        if tipo in bucket:
+            duplicatas.append(f"{tipo}/{periodo}: '{bucket[tipo]}' e '{path.name}'")
+        else:
+            bucket[tipo] = path.name
+
+    if arquivos_validos == 0:
         logger.warning("Nenhum arquivo .TXT encontrado para o FCERTA.")
         return False
 
-    periodos = set()
-    for f in arquivos:
-        match = re.search(r"(\d{2}\.\d{2})", f)
-        if match:
-            periodos.add(match.group(1))
+    if duplicatas:
+        erro_msg = (
+            "Auditoria FCERTA falhou! Arquivos duplicados para o mesmo tipo/período: "
+            + "; ".join(duplicatas)
+        )
+        logger.critical(erro_msg)
+        raise ValueError(erro_msg)
 
     arquivos_faltantes = []
 
-    for p in periodos:
-        tem_mov = any("MOVIMENTO" in f.upper() and p in f for f in arquivos)
-        tem_cmv = any("CMV " in f.upper() and "ANA" not in f.upper() and p in f for f in arquivos)
-        tem_ana = any("CMV ANA" in f.upper() and p in f for f in arquivos)
-
-        if not tem_mov:
+    for p in sorted(por_periodo.keys()):
+        bucket = por_periodo[p]
+        if "movimento" not in bucket:
             arquivos_faltantes.append(f"Movimento {p}.TXT")
-        if not tem_cmv:
+        if "cmv" not in bucket:
             arquivos_faltantes.append(f"CMV {p}.TXT")
-        if not tem_ana:
+        if "cmv_ana" not in bucket:
             arquivos_faltantes.append(f"CMV ANA {p}.TXT")
 
     if arquivos_faltantes:
@@ -122,7 +143,7 @@ def auditar_arquivos_fcerta() -> bool:
         logger.critical(erro_msg)
         raise ValueError(erro_msg)
 
-    logger.info(f"Auditoria FCERTA concluída: Arquivos completos para {len(periodos)} períodos.")
+    logger.info(f"Auditoria FCERTA concluída: Arquivos completos para {len(por_periodo)} períodos.")
     return True
 
 

@@ -19,6 +19,94 @@ logger = configurar_logger("extrator")
 # Linhas mínimas com data DD/MM/YY no CMV ANA (relatório sintético costuma ter 0).
 MIN_LINHAS_CMV_ANA = 50
 _RE_LINHA_ANA = re.compile(r"^\s*\d{2}/\d{2}/\d{2}\b")
+_RE_ARQUIVO_FCERTA = re.compile(
+    r"^(Movimento|CMV ANA|CMV)\s+(\d{2}\.\d{2}(?:\.\d{4})?)\.TXT$",
+    re.IGNORECASE,
+)
+_RE_FAIXA_CABECALHO = re.compile(
+    r"\b(\d{2})/(\d{2})/(\d{4})\s+a\s+(\d{2})/(\d{2})/(\d{4})\b",
+    re.IGNORECASE,
+)
+_RE_DATA_4DIG = re.compile(r"\b(\d{2})/(\d{2})/(\d{4})\b")
+_RE_DATA_ANALITICA_2DIG = re.compile(r"^\s*\d{2}/\d{2}/(\d{2})\b")
+# Nome típico: extrato_financeiro 08-26.xls → mês de apuração 08/2026
+_RE_MES_EXTRATO = re.compile(r"(\d{2})-(\d{2})")
+
+
+def classificar_arquivo_fcerta(nome: str) -> Optional[tuple[str, str]]:
+    """
+    Classifica um nome de arquivo FCERTA canônico.
+    Retorna (tipo, periodo_nome) onde tipo ∈ {'movimento', 'cmv', 'cmv_ana'},
+    ou None se não casar com o padrão estrito (ignora '*teste.TXT' e afins).
+    """
+    match = _RE_ARQUIVO_FCERTA.match(nome.strip())
+    if not match:
+        return None
+    prefixo = match.group(1).upper()
+    periodo_nome = match.group(2)
+    if prefixo == "MOVIMENTO":
+        tipo = "movimento"
+    elif prefixo == "CMV ANA":
+        tipo = "cmv_ana"
+    else:
+        tipo = "cmv"
+    return tipo, periodo_nome
+
+
+def extrair_periodo_arquivo_fcerta(caminho: Path | str) -> Optional[str]:
+    """
+    Extrai o período canônico de um arquivo FCERTA:
+    1. Se o nome tiver DD.MM.YYYY, retorna 'DD.MM.YYYY'.
+    2. Se o nome tiver DD.MM, lê até as primeiras 25 linhas procurando
+       'DD/MM/YYYY a DD/MM/YYYY' (usa o ano da data final).
+    3. Fallback nas primeiras 25 linhas: data analítica DD/MM/YY (20YY)
+       ou data de geração DD/MM/YYYY.
+    4. Fallback final (fixtures sem cabeçalho): retorna 'DD.MM'.
+    """
+    path = Path(caminho)
+    info = classificar_arquivo_fcerta(path.name)
+    if info is None:
+        m = re.search(r"(\d{2}\.\d{2}(?:\.\d{4})?)", path.name)
+        if not m:
+            return None
+        periodo_nome = m.group(1)
+    else:
+        _, periodo_nome = info
+
+    if re.fullmatch(r"\d{2}\.\d{2}\.\d{4}", periodo_nome):
+        return periodo_nome
+
+    ano: Optional[int] = None
+    if path.exists() and path.is_file():
+        try:
+            with path.open("r", encoding="latin-1") as f:
+                cabecalho = [f.readline() for _ in range(25)]
+        except OSError:
+            cabecalho = []
+
+        for linha in cabecalho:
+            m_faixa = _RE_FAIXA_CABECALHO.search(linha)
+            if m_faixa:
+                ano = int(m_faixa.group(6))
+                break
+
+        if ano is None:
+            for linha in cabecalho:
+                m_ana = _RE_DATA_ANALITICA_2DIG.match(linha)
+                if m_ana:
+                    ano = 2000 + int(m_ana.group(1))
+                    break
+
+        if ano is None:
+            for linha in cabecalho:
+                m_dt = _RE_DATA_4DIG.search(linha)
+                if m_dt:
+                    ano = int(m_dt.group(3))
+                    break
+
+    if ano is not None:
+        return f"{periodo_nome}.{ano:04d}"
+    return periodo_nome
 
 # Índices 0-based das colunas Excel do Conta Azul (L=11, Y=24, AA=26)
 COL_VALOR_IDX = 11
@@ -58,8 +146,7 @@ def validar_arquivo_cmv_ana(caminho: Path | str) -> dict:
     """
     path = Path(caminho)
     nome = path.name
-    match = re.search(r"(\d{2}\.\d{2})", nome)
-    periodo = match.group(1) if match else "?"
+    periodo = extrair_periodo_arquivo_fcerta(path) or "?"
     if not path.exists():
         return {
             "ok": False,
@@ -110,13 +197,11 @@ def auditar_integridade_cmv_ana(caminho_raw: Path | str | None = None) -> List[d
     for path in sorted(root.iterdir()):
         if not path.is_file():
             continue
-        nome_u = path.name.upper()
-        if not nome_u.endswith(".TXT"):
+        info = classificar_arquivo_fcerta(path.name)
+        if info is None:
             continue
-        if "CMV ANA" not in nome_u and "CMV_ANA" not in nome_u:
-            continue
-        # Aceita "CMV ANA xx.xx.TXT"
-        if "ANA" not in nome_u:
+        tipo, _ = info
+        if tipo != "cmv_ana":
             continue
         resultados.append(validar_arquivo_cmv_ana(path))
     return resultados
@@ -344,6 +429,21 @@ def localizar_extratos_conta_azul(diretorio_raw: Optional[str] = None) -> List[P
     )
 
 
+def meses_apuracao_extratos(diretorio_raw: Optional[str] = None) -> List[str]:
+    """Meses MM/AAAA sugeridos pelo nome do arquivo (08-26 → 08/2026)."""
+    meses: List[str] = []
+    vistos: set[str] = set()
+    for path in localizar_extratos_conta_azul(diretorio_raw):
+        m = _RE_MES_EXTRATO.search(path.stem)
+        if not m:
+            continue
+        mes = f"{m.group(1)}/20{m.group(2)}"
+        if mes not in vistos:
+            vistos.add(mes)
+            meses.append(mes)
+    return meses
+
+
 def consolidar_lote_extratos_fpna(lista_dfs: List[pd.DataFrame]) -> pd.DataFrame:
     """Concatena DataFrames de extratos FP&A já extraídos (útil para testes e lote)."""
     frames = [df for df in lista_dfs if df is not None and not df.empty]
@@ -407,20 +507,41 @@ def processar_extrato_erp() -> Dict[str, pd.DataFrame]:
             logger.error(f"Diretório RAW não encontrado: {caminho_raw}")
             return dados_extraidos
 
-        arquivos_txt = [f for f in os.listdir(caminho_raw) if f.upper().endswith('.TXT')]
-        if not arquivos_txt:
-            logger.warning("Nenhum arquivo .TXT encontrado na pasta raw.")
+        arquivos_candidatos: List[tuple[Path, str, str]] = []
+        vistos: dict[tuple[str, str], str] = {}
+        duplicatas: List[str] = []
+
+        for path in sorted(caminho_raw.iterdir()):
+            if not path.is_file() or not path.name.upper().endswith(".TXT"):
+                continue
+            info = classificar_arquivo_fcerta(path.name)
+            if info is None:
+                logger.warning(f"Arquivo .TXT ignorado (fora do padrão FCERTA): {path.name}")
+                continue
+            tipo, _ = info
+            periodo = extrair_periodo_arquivo_fcerta(path) or "00.00"
+            chave = (tipo, periodo)
+            if chave in vistos:
+                duplicatas.append(f"{tipo}/{periodo}: '{vistos[chave]}' e '{path.name}'")
+            else:
+                vistos[chave] = path.name
+                arquivos_candidatos.append((path, tipo, periodo))
+
+        if duplicatas:
+            raise ValueError(
+                "Arquivos FCERTA duplicados para o mesmo tipo/período: "
+                + "; ".join(duplicatas)
+            )
+
+        if not arquivos_candidatos:
+            logger.warning("Nenhum arquivo .TXT FCERTA válido encontrado na pasta raw.")
             return dados_extraidos
-            
-        logger.info(f"Iniciando extração legada em {len(arquivos_txt)} arquivos FCERTA.")
-        
+
+        logger.info(f"Iniciando extração legada em {len(arquivos_candidatos)} arquivos FCERTA.")
+
         dados_mov, dados_cmv, dados_cmv_ana = [], [], []
-        
-        for nome_arquivo in arquivos_txt:
-            match_periodo = re.search(r'(\d{2}\.\d{2})', nome_arquivo)
-            periodo = match_periodo.group(1) if match_periodo else "00.00"
-            caminho_arquivo = caminho_raw / nome_arquivo
-            
+
+        for caminho_arquivo, tipo, periodo in arquivos_candidatos:
             with open(caminho_arquivo, 'r', encoding='latin-1') as f:
                 filial = secao = None
                 for linha in f:
@@ -429,12 +550,12 @@ def processar_extrato_erp() -> Dict[str, pd.DataFrame]:
                         if match_filial:
                             filial = int(match_filial.group(1))
                             continue
-                        
+
                     if "V A R E J O" in linha: secao = "VAREJO"
                     elif "R E Q U I S I C O E S" in linha: secao = "REQUISICAO"
-                        
+
                     # 1. MOVIMENTO
-                    if "Movimento" in nome_arquivo:
+                    if tipo == "movimento":
                         if "VENDA DIARIA" in linha and "====>>" in linha and filial and secao:
                             partes = linha.split("====>>")[1].split()
                             if len(partes) >= 6:
@@ -443,9 +564,9 @@ def processar_extrato_erp() -> Dict[str, pd.DataFrame]:
                                     "Desconto": limpar_valor_numerico(partes[3]),
                                     "Receita": limpar_valor_numerico(partes[5])
                                 })
-                                
+
                     # 2. CMV GERAL
-                    elif "CMV" in nome_arquivo and "ANA" not in nome_arquivo:
+                    elif tipo == "cmv":
                         if "T O T A I S" in linha and "---->>" in linha and filial and secao:
                             partes = linha.split("---->>")[1].split()
                             if len(partes) >= 3:
@@ -453,9 +574,9 @@ def processar_extrato_erp() -> Dict[str, pd.DataFrame]:
                                     "Periodo": periodo, "Filial": filial, "Secao": secao,
                                     "Valor_Compra": limpar_valor_numerico(partes[2])
                                 })
-                                
+
                     # 3. CMV ANALÍTICO
-                    elif "CMV ANA" in nome_arquivo:
+                    elif tipo == "cmv_ana":
                         valores = linha.split()
                         if len(valores) >= 8 and re.match(r"^\d{2}/\d{2}/\d{2}$", valores[0]) and filial:
                             dados_cmv_ana.append({
@@ -473,6 +594,8 @@ def processar_extrato_erp() -> Dict[str, pd.DataFrame]:
         dados_extraidos = {"movimento": pd.DataFrame(dados_mov), "cmv": df_cmv, "cmv_ana": df_cmv_ana}
         return dados_extraidos
 
+    except ValueError:
+        raise
     except Exception as e:
         logger.exception(f"Falha na extração de texto do FCERTA: {str(e)}")
         return dados_extraidos

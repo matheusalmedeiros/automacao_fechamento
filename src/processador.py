@@ -48,8 +48,12 @@ def reconciliar_anomalias_custo(
         lista_dataframes_finais = []
 
         for periodo in periodos_encontrados:
-            dia, mes = map(int, periodo.split("."))
-            ano = inferir_ano_periodo(mes, dia, ano_referencia)
+            partes = str(periodo).split(".")
+            if len(partes) == 3:
+                dia, mes, ano = int(partes[0]), int(partes[1]), int(partes[2])
+            else:
+                dia, mes = int(partes[0]), int(partes[1])
+                ano = inferir_ano_periodo(mes, dia, ano_referencia)
             dt_inicio = date(ano, mes, 1)
             dt_fim = date(ano, mes, dia)
 

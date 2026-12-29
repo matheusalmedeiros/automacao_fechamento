@@ -1,7 +1,20 @@
 """Testes de consolidação multi-mês do lote FP&A."""
 import pandas as pd
 
-from src.extrator import consolidar_lote_extratos_fpna, filtrar_lote_por_mes
+from src.extrator import (
+    consolidar_lote_extratos_fpna,
+    filtrar_lote_por_mes,
+    meses_apuracao_extratos,
+)
+
+
+def test_meses_apuracao_pelo_nome_do_arquivo(tmp_path, monkeypatch):
+    (tmp_path / "extrato_financeiro 08-26.xls").write_bytes(b"x")
+    (tmp_path / "extrato_financeiro 07-26.xlsx").write_bytes(b"x")
+    (tmp_path / "AX_salarios 08-26.xls").write_bytes(b"x")
+    (tmp_path / "notas.txt").write_text("nope")
+    monkeypatch.setitem(__import__("src.config", fromlist=["PATHS"]).PATHS, "RAW", str(tmp_path))
+    assert meses_apuracao_extratos(str(tmp_path)) == ["08/2026", "07/2026"]
 
 
 def test_consolidar_lote_contem_dois_meses():

@@ -17,8 +17,8 @@ from src.utils import (
     peso_comercial_dia,
 )
 from src.config import LOJAS_OCULTAS_GRAFICOS
-from src.forecast_baseline import dias_uteis_mes_cheio
-from ui.caixa_metrics import totais_mes
+from src.forecast_baseline import _eh_ultimo_dia_mes, dias_uteis_mes_cheio
+from ui.caixa_metrics import totais_operacionais_mes
 from ui.components import ef_card, kpi_card, tooltip_icon, tooltip_label
 from ui.theme import ACCENT, CHART_LINE, DANGER, mapa_cores_status, aplicar_tema_plotly, estilo_linha_stenix
 
@@ -176,14 +176,28 @@ def _kpi_venda_req(ctx: HubCtx) -> Dict[str, Any]:
     return {"value": ctx.fmt_br(at, precision=2), "delta": ctx.calcular_variacao(at, ant) if not ctx.df_ant.empty else None, "dir": _delta_dir(at, ant)}
 
 
-def _kpi_caixa(ctx: HubCtx, idx: int) -> Dict[str, Any]:
+def _kpi_caixa_op(ctx: HubCtx, chave: str) -> Dict[str, Any]:
     mes = _mes_ano(ctx)
     if not mes or ctx.df_caixa is None or ctx.df_caixa.empty:
         return {"value": "—", "delta": None, "dir": "flat"}
     if mes not in ctx.df_caixa["Mês/Ano"].astype(str).values:
         return {"value": "—", "delta": None, "dir": "flat"}
-    vals = totais_mes(ctx.df_caixa, mes)
-    return {"value": ctx.fmt_br(vals[idx], precision=2), "delta": None, "dir": "flat"}
+    info = totais_operacionais_mes(ctx.df_caixa, mes)
+    val = float(info.get(chave, 0.0))
+    direction = "flat"
+    if chave in ("ebitda_caixa", "saldo_liquido"):
+        direction = "up" if val > 0.01 else ("down" if val < -0.01 else "flat")
+    return {"value": ctx.fmt_br(val, precision=2), "delta": None, "dir": direction}
+
+
+def ultimo_mes_eh_parcial(df_agg: pd.DataFrame) -> bool:
+    """Retorna True quando o último mês da série ainda não fechou no último dia do calendário."""
+    if df_agg is None or df_agg.empty or "Data Fim DT" not in df_agg.columns:
+        return False
+    dt_last = pd.to_datetime(df_agg["Data Fim DT"].iloc[-1], errors="coerce")
+    if pd.isna(dt_last):
+        return False
+    return not _eh_ultimo_dia_mes(dt_last)
 
 
 def _kpi_check(ctx: HubCtx, col: str) -> Dict[str, Any]:
@@ -332,15 +346,22 @@ def _render_calendario_du(ctx: HubCtx) -> None:
 
 def _render_trend(ctx: HubCtx, col: str, titulo: str, kind: str = "line", show_omit_toggle: bool = False) -> None:
     st.markdown(f"#### {titulo}")
+    df_agg = _hist_mensal(ctx)
+    eh_parcial = len(df_agg) > 1 and ultimo_mes_eh_parcial(df_agg)
+    if "hub_omit_ultimo_mes" not in st.session_state:
+        st.session_state["hub_omit_ultimo_mes"] = eh_parcial
+
     if show_omit_toggle:
         st.toggle(
             "Omitir último mês da tendência",
             key="hub_omit_ultimo_mes",
-            help="Use se o mês mais recente estiver incompleto e distorcer a curva.",
+            help="Ativado automaticamente quando o mês mais recente ainda está aberto (corte parcial).",
         )
-        st.caption("Quando ativo, remove o último ponto das tendências de Venda e Margem.")
+        if eh_parcial and st.session_state.get("hub_omit_ultimo_mes"):
+            st.caption("Mês mais recente ainda aberto — omitido automaticamente das tendências de Venda e Margem.")
+        else:
+            st.caption("Quando ativo, remove o último ponto das tendências de Venda e Margem.")
 
-    df_agg = _hist_mensal(ctx)
     if df_agg.empty or len(df_agg) < 1:
         st.info("Sem histórico para tendência.")
         return
@@ -485,19 +506,27 @@ CATALOG: List[CardDef] = [
         _kpi_venda_req,
     ),
     CardDef(
-        "caixa_receita", "Caixa", "Receita Caixa", "kpi",
-        "Dinheiro que entrou no mês (Conta Azul). Total de entradas ex-transferências internas.",
-        lambda c: _kpi_caixa(c, 0),
+        "ebitda_caixa", "Caixa", "EBITDA Caixa (Operacional)", "kpi",
+        "Resultado operacional de caixa no mês (Entradas Op. − Saídas Op., Conta Azul). "
+        "Exclui financeiras, juros, IR/CSLL, empréstimos, retiradas e transferências.",
+        lambda c: _kpi_caixa_op(c, "ebitda_caixa"),
     ),
     CardDef(
-        "caixa_despesas", "Caixa", "Despesas Caixa", "kpi",
-        "Dinheiro que saiu no mês (Conta Azul). Total de saídas ex-transferências internas.",
-        lambda c: _kpi_caixa(c, 1),
+        "caixa_receita", "Caixa", "Receita Caixa (Op.)", "kpi",
+        "Entradas operacionais de caixa no mês (Conta Azul). "
+        "Exclui empréstimos, rendimentos financeiros e transferências internas.",
+        lambda c: _kpi_caixa_op(c, "receitas_op"),
     ),
     CardDef(
-        "caixa_saldo", "Caixa", "Saldo Caixa", "kpi",
-        "Resultado líquido de caixa do mês. Receita realizada − Despesas realizadas (sem transferências).",
-        lambda c: _kpi_caixa(c, 2),
+        "caixa_despesas", "Caixa", "Despesas Caixa (Op.)", "kpi",
+        "Saídas operacionais de caixa no mês (Conta Azul). "
+        "Exclui financeiras, juros, IR/CSLL, empréstimos, retiradas e transferências.",
+        lambda c: _kpi_caixa_op(c, "despesas_op"),
+    ),
+    CardDef(
+        "caixa_saldo", "Caixa", "Saldo Líquido Caixa", "kpi",
+        "Resultado líquido total de caixa do mês (ex-transferências): EBITDA Caixa + Abaixo do EBITDA / Não Op.",
+        lambda c: _kpi_caixa_op(c, "saldo_liquido"),
     ),
     CardDef(
         "check1_erros", "Auditoria", "Erros CHECK1", "kpi",
@@ -573,12 +602,23 @@ def render_kpi_card(card: CardDef, ctx: HubCtx) -> None:
     if not card.compute:
         return
     data = card.compute(ctx)
+    eh_caixa_filial = (
+        card.grupo == "Caixa"
+        and bool(ctx.loja_selecionada)
+        and ctx.loja_selecionada != "Toda a Rede"
+    )
+    titulo = f"{card.titulo} · Rede" if eh_caixa_filial else card.titulo
+    delta = data.get("delta")
+    delta_dir = data.get("dir", "flat")
+    if eh_caixa_filial and not delta:
+        delta = "Escopo: Rede"
+        delta_dir = "flat"
     kpi_card(
-        card.titulo,
+        titulo,
         data.get("value", "—"),
-        delta=data.get("delta"),
+        delta=delta,
         tip=card.tip,
-        delta_dir=data.get("dir", "flat"),
+        delta_dir=delta_dir,
     )
 
 

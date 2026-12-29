@@ -23,13 +23,14 @@ from src.forecast_baseline import (
     DEFAULT_PCT_VARIAVEIS,
     LINHAS_FIXAS,
     LINHAS_VARIAVEIS,
+    _eh_ultimo_dia_mes,
     baseline_trimestre_caixa,
     dias_uteis_mes_cheio,
     media_mensal_trimestre,
+    meses_caixa_trimestre_fechado,
     pct_sobre_rob,
     recebimento_manipulacao_revenda,
     totais_cmv_trimestre_fechado,
-    trimestre_fechado,
 )
 from ui.components import ef_card, kpi_card, section_header, tooltip_label
 from ui.export_excel import download_excel_button
@@ -159,12 +160,43 @@ def _rotulo_meses(meses: List[str]) -> str:
     return ", ".join(meses[:-1]) + " e " + meses[-1]
 
 
+def simulador_dre_permitido(loja_selecionada: str) -> bool:
+    """Simulador DRE usa Fluxo de Caixa consolidado (Rede) e só pode rodar para Toda a Rede."""
+    loja = str(loja_selecionada or "").strip()
+    return not loja or loja == "Toda a Rede"
+
+
+def ultimo_mes_forecast_parcial(df_agrupado_mes: pd.DataFrame) -> bool:
+    """Retorna True se o último mês da série de meses oficiais ainda está em andamento."""
+    if df_agrupado_mes is None or df_agrupado_mes.empty or "Data Fim DT" not in df_agrupado_mes.columns:
+        return False
+    dt_last = pd.to_datetime(df_agrupado_mes["Data Fim DT"].iloc[-1], errors="coerce")
+    if pd.isna(dt_last):
+        return False
+    return not _eh_ultimo_dia_mes(dt_last)
+
+
+def calcular_defaults_financeiros_baseline(baseline: Dict[str, float]) -> Dict[str, float]:
+    """Extrai defaults do baseline Conta Azul preservando o sinal real (sem distorção por abs())."""
+    rec_fin_default = media_mensal_trimestre(baseline, CAT_REC_FIN)
+    desp_fin_media = media_mensal_trimestre(baseline, CAT_DESP_FIN)
+    desp_fin_default = abs(desp_fin_media) if desp_fin_media < 0 else 0.0
+    p_juros_default = pct_sobre_rob(baseline, CAT_JUROS, 1.5, somente_despesa=True)
+    p_ir_default = pct_sobre_rob(baseline, CAT_IR_CSLL, 4.0, somente_despesa=True) if CAT_IR_CSLL in baseline else 4.0
+    return {
+        "rec_fin": rec_fin_default,
+        "desp_fin": desp_fin_default,
+        "p_juros": p_juros_default,
+        "p_ir": p_ir_default,
+    }
+
+
 def _render_trimestre_fechado(df_historico: pd.DataFrame, loja: str, fmt_br: Callable) -> None:
     """CMV e recebimento do último trimestre, só com meses já encerrados."""
     totais = totais_cmv_trimestre_fechado(df_historico)
     meses_cmv = list(totais["meses"])
     try:
-        meses_caixa = trimestre_fechado(listar_meses_caixa())
+        meses_caixa = meses_caixa_trimestre_fechado(meses_cmv, listar_meses_caixa())
         lancamentos = carregar_lancamentos_caixa()
     except Exception:
         meses_caixa = []
@@ -317,10 +349,6 @@ def render_forecast(
 
     with ef_card():
         st.subheader("1. Análise Estatística (Histórico Oficial)")
-        omitir_ultimo = st.toggle(
-            "Omitir último mês da análise (usar se o mês atual estiver incompleto)",
-            key="fc_omitir_ultimo",
-        )
 
         idx_max = df_historico.groupby(["Nome da Loja", "Mês/Ano"])["Data Fim DT"].idxmax()
         df_meses_cheios = df_historico.loc[idx_max].copy()
@@ -331,6 +359,17 @@ def render_forecast(
             .reset_index()
             .sort_values("Data Fim DT")
         )
+
+        eh_parcial = len(df_agrupado_mes) > 1 and ultimo_mes_forecast_parcial(df_agrupado_mes)
+        if "fc_omitir_ultimo" not in st.session_state:
+            st.session_state["fc_omitir_ultimo"] = eh_parcial
+
+        omitir_ultimo = st.toggle(
+            "Omitir último mês da análise (usar se o mês atual estiver incompleto)",
+            key="fc_omitir_ultimo",
+        )
+        if eh_parcial and omitir_ultimo:
+            st.caption("Último mês parcial detectado automaticamente e omitido da curva e regressão.")
 
         if omitir_ultimo and len(df_agrupado_mes) > 1:
             df_agrupado_mes = df_agrupado_mes.iloc[:-1]
@@ -428,6 +467,14 @@ def render_forecast(
 
     with ef_card():
         st.subheader("2. Simulador DRE Projetada (Run-Rate)")
+        if not simulador_dre_permitido(loja_selecionada):
+            st.warning(
+                f"O Simulador DRE usa o baseline de Fluxo de Caixa (Conta Azul), que é consolidado para **Toda a Rede**. "
+                f"Com a unidade filtrada em **{loja_selecionada}**, o cálculo foi bloqueado para evitar misturar faturamento "
+                "de uma filial com despesas da rede inteira. Selecione **Toda a Rede** no filtro **Unidade** para simular."
+            )
+            return
+
         st.caption(
             f"Ritmo do período {periodo_selecionado} projetado para o mês cheio, "
             "com ajuste pelas quebras do último trimestre (Caixa + FCERTA)."
@@ -461,10 +508,11 @@ def render_forecast(
         csp_default = abs(float(baseline.get(CAT_CSP_MANI, 0.0)))
         cmv_ind_default = abs(float(baseline.get(CAT_CMV_IND, 0.0)))
         rec_default = abs(float(baseline.get(CAT_ROB, 0.0)))
-        rec_fin_default = abs(media_mensal_trimestre(baseline, CAT_REC_FIN))
-        desp_fin_default = abs(media_mensal_trimestre(baseline, CAT_DESP_FIN))
-        p_juros_default = pct_sobre_rob(baseline, CAT_JUROS, 1.5)
-        p_ir_default = pct_sobre_rob(baseline, CAT_IR_CSLL, 4.0) if CAT_IR_CSLL in baseline else 4.0
+        fin_defs = calcular_defaults_financeiros_baseline(baseline)
+        rec_fin_default = fin_defs["rec_fin"]
+        desp_fin_default = fin_defs["desp_fin"]
+        p_juros_default = fin_defs["p_juros"]
+        p_ir_default = fin_defs["p_ir"]
         emprestimos_media = media_mensal_trimestre(baseline, CAT_EMPRESTIMOS)
         retiradas_media = media_mensal_trimestre(baseline, CAT_RETIRADAS)
 
@@ -504,7 +552,12 @@ def render_forecast(
             for cat, label in LINHAS_VARIAVEIS:
                 if cat in ("CMV_MATERIAIS", "CSP_MATERIAIS"):
                     continue
-                default_pct = pct_sobre_rob(baseline, cat, DEFAULT_PCT_VARIAVEIS.get(cat, 0.0))
+                default_pct = pct_sobre_rob(
+                    baseline,
+                    cat,
+                    DEFAULT_PCT_VARIAVEIS.get(cat, 0.0),
+                    somente_despesa=True,
+                )
                 pct_inputs[cat] = (
                     st.number_input(
                         f"% {label}:",
@@ -593,7 +646,7 @@ def render_forecast(
                     vars_fc[cat] = -(rob_fc * p)
                     if tem_caixa:
                         v = media_mensal_trimestre(baseline, cat)
-                        vars_tri[cat] = -abs(v) if v != 0 else -(rob_tri * p)
+                        vars_tri[cat] = v if abs(v) > 1e-9 else -(rob_tri * p)
                     else:
                         vars_tri[cat] = -(rob_tri * p)
 

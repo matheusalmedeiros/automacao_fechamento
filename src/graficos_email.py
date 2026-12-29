@@ -257,6 +257,27 @@ def _linha_area(titulo: str, x_labels: list[str], y_vals: list[float], fmt_fn: A
     return _to_png(fig)
 
 
+def _formatar_labels_data_fim(df_vdu: pd.DataFrame) -> list[str]:
+    """Formata labels do eixo X do Gráfico 1: DD/MM no mesmo ano ou DD/MM/AA ao cruzar anos."""
+    if df_vdu is None or df_vdu.empty:
+        return []
+    cruza_anos = False
+    if "Data Fim DT" in df_vdu.columns:
+        anos = df_vdu["Data Fim DT"].dropna().dt.year.unique()
+        cruza_anos = len(anos) > 1
+    labels: list[str] = []
+    for _, row in df_vdu.iterrows():
+        raw = str(row.get("Data Fim", "") or "")
+        dt_val = row.get("Data Fim DT")
+        if cruza_anos and pd.notna(dt_val):
+            labels.append(pd.Timestamp(dt_val).strftime("%d/%m/%y"))
+        elif cruza_anos and len(raw) >= 10:
+            labels.append(f"{raw[:5]}/{raw[8:10]}")
+        else:
+            labels.append(raw[:5])
+    return labels
+
+
 def gerar_graficos_operacionais_email(
     df_historico: Optional[pd.DataFrame],
     df_mes: pd.DataFrame,
@@ -329,7 +350,7 @@ def gerar_graficos_operacionais_email(
         t1,
         _linha_area(
             t1,
-            [str(x)[:5] for x in df_vdu["Data Fim"].tolist()],
+            _formatar_labels_data_fim(df_vdu),
             [float(x) for x in df_vdu["Venda/DU"].tolist()],
             lambda v: fmt_moeda_br(v, 0),
         ),

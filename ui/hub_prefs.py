@@ -15,6 +15,15 @@ DEFAULT_KPIS: List[str] = [
     "cmv_total",
     "venda_du",
     "du_mes",
+    "ebitda_caixa",
+]
+
+LEGACY_DEFAULT_KPIS: List[str] = [
+    "venda_total",
+    "margem_bruta",
+    "cmv_total",
+    "venda_du",
+    "du_mes",
     "caixa_saldo",
 ]
 
@@ -43,8 +52,11 @@ def load_layout() -> Dict[str, List[str]]:
         widgets = data.get("pinned_widgets")
         if not isinstance(kpis, list) or not isinstance(widgets, list):
             return default_layout()
+        kpis_str = [str(x) for x in kpis]
+        if kpis_str == LEGACY_DEFAULT_KPIS:
+            kpis_str = list(DEFAULT_KPIS)
         return {
-            "pinned_kpis": [str(x) for x in kpis],
+            "pinned_kpis": kpis_str,
             "pinned_widgets": [str(x) for x in widgets],
         }
     except Exception:

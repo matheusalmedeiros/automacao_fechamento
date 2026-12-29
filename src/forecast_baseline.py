@@ -103,16 +103,21 @@ def pct_sobre_rob(
     baseline: Dict[str, float],
     categoria: str,
     default_pct: float,
+    *,
+    somente_despesa: bool = False,
 ) -> float:
     """
-    Percentual absoluto da categoria sobre ROB do trimestre.
+    Percentual da categoria sobre ROB do trimestre (em %, ex.: 2.5 para 2,5%).
 
-    Retorna valor em % (ex.: 2.5 para 2,5%). Usa default se ROB ≈ 0.
+    Usa default se ROB ≈ 0. Quando ``somente_despesa=True``, saldo líquido >= 0
+    (ex.: DEVOLUCOES líquida positiva) retorna 0.0 em vez de inflar gasto variável.
     """
     rob = float(baseline.get(CAT_ROB, 0.0))
     if abs(rob) < 1e-9:
         return float(default_pct)
     valor = float(baseline.get(categoria, 0.0))
+    if somente_despesa and valor >= 0.0:
+        return 0.0
     return abs(valor / rob) * 100.0
 
 
@@ -166,6 +171,35 @@ def trimestre_fechado(meses: List[str], n: int = 3) -> List[str]:
         key=lambda m: pd.to_datetime(m, format="%m/%Y", errors="coerce"),
     )
     return ordenados[-n:]
+
+
+def meses_caixa_trimestre_fechado(
+    meses_cmv_fechados: List[str],
+    meses_caixa_disponiveis: List[str],
+    *,
+    data_referencia: Union[date, pd.Timestamp, None] = None,
+) -> List[str]:
+    """
+    Alinha os meses de recebimento de caixa ao mesmo trimestre fechado do CMV.
+
+    - Se houver meses fechados no FCERTA, usa exatamente a interseção com os meses de caixa
+      (mantendo ordem cronológica), evitando misturar mês aberto (ex.: 12/2026) no card.
+    - Caso contrário, exclui meses >= mês corrente (data_referencia) antes de pegar os 3 últimos.
+    """
+    disp_set = {str(m) for m in meses_caixa_disponiveis if m}
+    if not disp_set:
+        return []
+    if meses_cmv_fechados:
+        alinhados = [str(m) for m in meses_cmv_fechados if str(m) in disp_set]
+        return alinhados
+    ref = pd.Timestamp(data_referencia) if data_referencia is not None else pd.Timestamp(date.today())
+    ref_ym = (int(ref.year), int(ref.month))
+    fechados = []
+    for m in disp_set:
+        dt_m = pd.to_datetime(m, format="%m/%Y", errors="coerce")
+        if pd.notna(dt_m) and (int(dt_m.year), int(dt_m.month)) < ref_ym:
+            fechados.append(m)
+    return trimestre_fechado(fechados)
 
 
 def totais_cmv_trimestre_fechado(df: pd.DataFrame) -> Dict[str, object]:

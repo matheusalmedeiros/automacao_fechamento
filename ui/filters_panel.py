@@ -87,14 +87,84 @@ def _periodos_loja(df_geral: pd.DataFrame, loja: str) -> List[str]:
     return seen
 
 
-def _sugerir_periodo_ant(opcoes: List[str], periodo: str) -> str:
+def _du_por_periodo_loja(df_geral: pd.DataFrame, loja: str) -> Dict[str, float]:
+    """Mapa Data Fim (DD/MM/AAAA) -> Qtde Dias Uteis (max) para a loja selecionada."""
+    if df_geral is None or df_geral.empty or "Qtde Dias Uteis" not in df_geral.columns:
+        return {}
+    loja_n = _norm(loja)
+    if loja_n and loja_n != "Toda a Rede":
+        df_h = df_geral[df_geral["Nome da Loja"].astype(str).str.strip() == loja_n]
+    else:
+        df_h = df_geral
+    if df_h.empty:
+        return {}
+    grp = df_h.groupby(df_h["Data Fim"].map(_norm))["Qtde Dias Uteis"].max()
+    return {str(k): float(v) for k, v in grp.items() if k and pd.notna(v)}
+
+
+def _sugerir_periodo_ant(
+    opcoes: List[str],
+    periodo: str,
+    du_por_periodo: Dict[str, float] | None = None,
+) -> str:
+    """
+    Sugere o período de comparação ideal (mês imediatamente anterior):
+    1) Data exata dt_base - 1 mês (se existir).
+    2) No mês imediatamente anterior, o corte mais próximo em Qtde Dias Uteis (ou dia do mês).
+    3) Em último caso, o corte mais próximo do mês anterior disponível (nunca outro corte do mesmo mês,
+       salvo se não existir nenhum período em meses anteriores).
+    """
     if not opcoes:
         return ""
     try:
         dt_base = pd.to_datetime(periodo, format="%d/%m/%Y")
-        str_alvo = (dt_base - relativedelta(months=1)).strftime("%d/%m/%Y")
+        dt_alvo = dt_base - relativedelta(months=1)
+        str_alvo = dt_alvo.strftime("%d/%m/%Y")
         if str_alvo in opcoes:
             return str_alvo
+
+        base_ym = (int(dt_base.year), int(dt_base.month))
+        alvo_ym = (int(dt_alvo.year), int(dt_alvo.month))
+        du_map = du_por_periodo or {}
+        du_base = float(du_map.get(periodo, 0.0) or 0.0)
+
+        candidatos_mes_alvo: List[tuple[str, pd.Timestamp]] = []
+        candidatos_anteriores: List[tuple[str, pd.Timestamp]] = []
+        for op in opcoes:
+            dt_op = pd.to_datetime(op, format="%d/%m/%Y", errors="coerce")
+            if pd.isna(dt_op):
+                continue
+            ym = (int(dt_op.year), int(dt_op.month))
+            if ym == alvo_ym:
+                candidatos_mes_alvo.append((op, dt_op))
+            elif ym < base_ym:
+                candidatos_anteriores.append((op, dt_op))
+
+        def _melhor_corte(cands: List[tuple[str, pd.Timestamp]]) -> str:
+            if du_base > 0:
+                com_du = [(op, dt_op, float(du_map.get(op, 0.0) or 0.0)) for op, dt_op in cands]
+                if any(du_c > 0 for _, _, du_c in com_du):
+                    return min(
+                        com_du,
+                        key=lambda t: (
+                            abs(t[2] - du_base) if t[2] > 0 else 1e9,
+                            abs(int(t[1].day) - int(dt_base.day)),
+                        ),
+                    )[0]
+            return min(cands, key=lambda t: abs(int(t[1].day) - int(dt_base.day)))[0]
+
+        if candidatos_mes_alvo:
+            return _melhor_corte(candidatos_mes_alvo)
+
+        if candidatos_anteriores:
+            ultimo_ym_ant = max((int(dt_op.year), int(dt_op.month)) for _, dt_op in candidatos_anteriores)
+            do_mes_recente = [
+                (op, dt_op)
+                for op, dt_op in candidatos_anteriores
+                if (int(dt_op.year), int(dt_op.month)) == ultimo_ym_ant
+            ]
+            return _melhor_corte(do_mes_recente)
+
         if periodo in opcoes:
             idx = opcoes.index(periodo)
             return opcoes[min(idx + 1, len(opcoes) - 1)]
@@ -145,7 +215,8 @@ def _on_loja_change() -> None:
 
     ant = _norm(st.session_state.get(KEY_ANT))
     if ant not in opcoes:
-        st.session_state[KEY_ANT] = _sugerir_periodo_ant(opcoes, per)
+        du_map = _du_por_periodo_loja(df, loja)
+        st.session_state[KEY_ANT] = _sugerir_periodo_ant(opcoes, per, du_map)
         ant = _norm(st.session_state[KEY_ANT])
 
     _write_mirrors(loja, per, ant)
@@ -162,10 +233,13 @@ def _on_periodo_change() -> None:
 def render_topbar_filters(
     df_geral: pd.DataFrame,
     pagina_label: str = "",
+    exibir_topbar: bool = True,
 ) -> Dict[str, Any]:
     """
     Barra superior fixa no main: loja | período | comparação | auditoria | chip.
     Valores espelhados em ef_persist_* para sobreviver a frames sem topbar.
+    Quando ``exibir_topbar=False`` (abas de Caixa/FP&A), oculta os filtros FCERTA
+    preservando o estado salvo nos espelhos e exibe uma barra de contexto da Rede.
     """
     global _DF_GERAL_REF
     _DF_GERAL_REF = df_geral
@@ -174,51 +248,69 @@ def render_topbar_filters(
     opcoes_loja = ["Toda a Rede"] + lojas_unicas
     default_loja = "Toda a Rede" if "Toda a Rede" in opcoes_loja else (opcoes_loja[0] if opcoes_loja else "")
 
-    _hydrate_widget_from_persist(KEY_LOJA, PERSIST_LOJA, default_loja, opcoes_loja)
+    if not exibir_topbar:
+        loja_selecionada = _norm(st.session_state.get(PERSIST_LOJA, default_loja))
+        if loja_selecionada not in opcoes_loja:
+            loja_selecionada = default_loja
+        opcoes_periodos = _periodos_loja(df_geral, loja_selecionada)
+        du_map = _du_por_periodo_loja(df_geral, loja_selecionada)
+        default_per = opcoes_periodos[0] if opcoes_periodos else ""
+        default_ant = _sugerir_periodo_ant(opcoes_periodos, default_per, du_map) if opcoes_periodos else ""
+        periodo_selecionado = _norm(st.session_state.get(PERSIST_PER, default_per))
+        if opcoes_periodos and periodo_selecionado not in opcoes_periodos:
+            periodo_selecionado = default_per
+        periodo_anterior = _norm(st.session_state.get(PERSIST_ANT, default_ant))
+        if opcoes_periodos and periodo_anterior not in opcoes_periodos:
+            periodo_anterior = default_ant
+        modo_auditoria = bool(st.session_state.get(KEY_AUD, False))
+        render_context_bar(pagina_label, "Rede Consolidada (Conta Azul)", "Regime de Caixa")
+    else:
+        _hydrate_widget_from_persist(KEY_LOJA, PERSIST_LOJA, default_loja, opcoes_loja)
 
-    c_loja, c_per, c_ant, c_aud, c_chip = st.columns([1.6, 1.4, 1.4, 1.1, 1.8])
+        c_loja, c_per, c_ant, c_aud, c_chip = st.columns([1.6, 1.4, 1.4, 1.1, 1.8])
 
-    with c_loja:
-        loja_selecionada = st.selectbox(
-            "Unidade",
-            opcoes_loja,
-            key=KEY_LOJA,
-            on_change=_on_loja_change,
-        )
+        with c_loja:
+            loja_selecionada = st.selectbox(
+                "Unidade",
+                opcoes_loja,
+                key=KEY_LOJA,
+                on_change=_on_loja_change,
+            )
 
-    opcoes_periodos = _periodos_loja(df_geral, loja_selecionada)
-    default_per = opcoes_periodos[0] if opcoes_periodos else ""
-    default_ant = _sugerir_periodo_ant(opcoes_periodos, default_per) if opcoes_periodos else ""
+        opcoes_periodos = _periodos_loja(df_geral, loja_selecionada)
+        du_map = _du_por_periodo_loja(df_geral, loja_selecionada)
+        default_per = opcoes_periodos[0] if opcoes_periodos else ""
+        default_ant = _sugerir_periodo_ant(opcoes_periodos, default_per, du_map) if opcoes_periodos else ""
 
-    _hydrate_widget_from_persist(KEY_PER, PERSIST_PER, default_per, opcoes_periodos)
-    _hydrate_widget_from_persist(KEY_ANT, PERSIST_ANT, default_ant, opcoes_periodos)
+        _hydrate_widget_from_persist(KEY_PER, PERSIST_PER, default_per, opcoes_periodos)
+        _hydrate_widget_from_persist(KEY_ANT, PERSIST_ANT, default_ant, opcoes_periodos)
 
-    with c_per:
-        periodo_selecionado = st.selectbox(
-            "Período base",
-            opcoes_periodos,
-            key=KEY_PER,
-            on_change=_on_periodo_change,
-        )
+        with c_per:
+            periodo_selecionado = st.selectbox(
+                "Período base",
+                opcoes_periodos,
+                key=KEY_PER,
+                on_change=_on_periodo_change,
+            )
 
-    with c_ant:
-        periodo_anterior = st.selectbox(
-            "Período comparação",
-            opcoes_periodos,
-            key=KEY_ANT,
-            on_change=_on_periodo_change,
-        )
+        with c_ant:
+            periodo_anterior = st.selectbox(
+                "Período comparação",
+                opcoes_periodos,
+                key=KEY_ANT,
+                on_change=_on_periodo_change,
+            )
 
-    with c_aud:
-        modo_auditoria = st.toggle("Modo auditoria", key=KEY_AUD)
+        with c_aud:
+            modo_auditoria = st.toggle("Modo auditoria", key=KEY_AUD)
 
-    with c_chip:
-        render_filter_chip(
-            _norm(loja_selecionada),
-            _norm(periodo_selecionado),
-            _norm(periodo_anterior),
-            pagina_label=pagina_label,
-        )
+        with c_chip:
+            render_filter_chip(
+                _norm(loja_selecionada),
+                _norm(periodo_selecionado),
+                _norm(periodo_anterior),
+                pagina_label=pagina_label,
+            )
 
     # Sempre espelha após render (sobrevive se o próximo frame abortar antes da topbar)
     _write_mirrors(loja_selecionada, periodo_selecionado, periodo_anterior)

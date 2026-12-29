@@ -301,6 +301,38 @@ def _calcular_faturamento_vs_recebimento(
     }])
 
 
+def auditar_lancamentos_persistidos(
+    df_lancamentos: pd.DataFrame,
+    mes_ano: str,
+    df_mes_anterior: Optional[pd.DataFrame] = None,
+) -> pd.DataFrame:
+    """
+    Executa as 5 auditorias estruturais diretamente sobre lançamentos já persistidos
+    no SQLite (sem depender de .xls em data/raw/ e sem gravar em caixa_lancamentos).
+    """
+    if df_lancamentos is None or df_lancamentos.empty:
+        return pd.DataFrame(columns=["mes_ano", "regra", "status", "detalhe", "valor_ref"])
+
+    df = df_lancamentos.copy()
+    if "mes_ano" in df.columns:
+        df = df[df["mes_ano"].astype(str) == str(mes_ano)].copy()
+    if df.empty:
+        return pd.DataFrame(columns=["mes_ano", "regra", "status", "detalhe", "valor_ref"])
+
+    df["codigo_conta"] = df.get("codigo_conta", "").astype(str).str.strip()
+    df["valor"] = pd.to_numeric(df.get("valor", 0.0), errors="coerce").fillna(0.0)
+    if "flags" not in df.columns:
+        df["flags"] = None
+
+    auditorias: List[dict] = []
+    auditorias.extend(_auditar_transferencias(df, mes_ano))
+    auditorias.extend(_auditar_imobilizado(df, mes_ano))
+    auditorias.extend(_auditar_bpv(df, mes_ano))
+    auditorias.extend(_auditar_estornos(df, mes_ano))
+    auditorias.extend(_auditar_variacoes(df, df_mes_anterior, mes_ano))
+    return pd.DataFrame(auditorias)
+
+
 def executar_conciliacao_caixa(
     df_extrato: pd.DataFrame,
     ajustes: Dict[str, pd.DataFrame],

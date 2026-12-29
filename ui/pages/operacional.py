@@ -265,6 +265,48 @@ def _render_quadro_cmv_contabilidade(df_atual: pd.DataFrame, fmt_br: Callable, d
         st.markdown(_html_quadro_cmv_contabilidade(df_cmv, titulo, fmt_br), unsafe_allow_html=True)
 
 
+def _agregar_metrica_comparativo(df: Optional[pd.DataFrame], col: str) -> float:
+    """Agrega métrica respeitando razões ponderadas (Markup Total e Venda/DU)."""
+    if df is None or df.empty:
+        return 0.0
+    if col == "Markup Total":
+        venda = (
+            float(pd.to_numeric(df["Venda Total"], errors="coerce").fillna(0.0).sum())
+            if "Venda Total" in df.columns
+            else 0.0
+        )
+        if "CMV Total" in df.columns:
+            cmv = float(pd.to_numeric(df["CMV Total"], errors="coerce").fillna(0.0).sum())
+        else:
+            rev = (
+                float(pd.to_numeric(df["CMV Revenda"], errors="coerce").fillna(0.0).sum())
+                if "CMV Revenda" in df.columns
+                else 0.0
+            )
+            req = (
+                float(pd.to_numeric(df["CMV Requisicao Final"], errors="coerce").fillna(0.0).sum())
+                if "CMV Requisicao Final" in df.columns
+                else 0.0
+            )
+            cmv = rev + req
+        return (venda / cmv) if cmv > 0 else 0.0
+    if col == "Venda/DU":
+        venda = (
+            float(pd.to_numeric(df["Venda Total"], errors="coerce").fillna(0.0).sum())
+            if "Venda Total" in df.columns
+            else 0.0
+        )
+        du = (
+            float(pd.to_numeric(df["Qtde Dias Uteis"], errors="coerce").fillna(0.0).max())
+            if "Qtde Dias Uteis" in df.columns
+            else 0.0
+        )
+        return (venda / du) if du > 0 else 0.0
+    if col not in df.columns:
+        return 0.0
+    return float(pd.to_numeric(df[col], errors="coerce").fillna(0.0).sum())
+
+
 def _matriz_comparativo_destaque(
     df_atual: pd.DataFrame,
     df_ant: pd.DataFrame,
@@ -277,8 +319,8 @@ def _matriz_comparativo_destaque(
     for col, _ in (metricas or METRICAS_VAR):
         if col not in df_atual.columns:
             continue
-        at = float(df_atual[col].sum()) if col in df_atual.columns else 0.0
-        ant = float(df_ant[col].sum()) if df_ant is not None and not df_ant.empty and col in df_ant.columns else 0.0
+        at = _agregar_metrica_comparativo(df_atual, col)
+        ant = _agregar_metrica_comparativo(df_ant, col)
         if calcular_variacao_fn:
             delta = calcular_variacao_fn(at, ant)
         else:

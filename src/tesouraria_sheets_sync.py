@@ -475,9 +475,10 @@ def _secao_implicita_por_conta(label_norm: str, secao_atual: str) -> str:
 
 
 def _eh_linha_total_saldos(label_norm: str, secao: str) -> int:
-    if label_norm.startswith("TOTAL") or label_norm.startswith("SUBTOTAL"):
+    clean = re.sub(r"^\([=+\-]\)\s*", "", label_norm).strip()
+    if clean.startswith("TOTAL") or clean.startswith("SUBTOTAL"):
         return 1
-    if secao == "RESUMO" and label_norm in ("SALDO", "SALDO LIQUIDO", "POSICAO LIQUIDA"):
+    if secao == "RESUMO" and clean in ("SALDO", "SALDO LIQUIDO", "POSICAO LIQUIDA"):
         return 1
     return 0
 
@@ -520,12 +521,16 @@ def parse_saldos_values(
         return [], [], erros
 
     # Pré-varredura para descartar colunas de meses futuros ainda vazias / zeradas
+    # (ignora linhas de banner de seção, que podem repetir seriais de data nas colunas)
     colunas_ativas: dict[int, str] = {}
     for c_idx, mes_ano in col_to_mes.items():
         tem_valor = False
         for r_idx in range(header_row_idx + 1, len(values)):
             row = values[r_idx]
             if not isinstance(row, list) or c_idx >= len(row):
+                continue
+            label_r = normalizar_texto(_cell(row, 0))
+            if not label_r or _detectar_secao_saldos(label_r) is not None:
                 continue
             raw_v = row[c_idx]
             if detectar_erro_formula(raw_v):
@@ -554,8 +559,12 @@ def parse_saldos_values(
             continue
         label_norm = normalizar_texto(conta_raw)
 
-        # Verifica se é linha de cabeçalho de seção (sem valores numéricos relevantes nas colunas ativas)
+        # Cabeçalho de seção (inclusive banners que repetem datas seriais nas colunas)
         nova_secao = _detectar_secao_saldos(label_norm)
+        if nova_secao is not None:
+            secao_atual = nova_secao
+            continue
+
         valores_linha: dict[int, Any] = {
             c_idx: _cell(row, c_idx) for c_idx in colunas_ativas
         }
@@ -563,18 +572,6 @@ def parse_saldos_values(
             parse_numero_sheet(v) is not None or detectar_erro_formula(v) is not None
             for v in valores_linha.values()
         )
-        if nova_secao is not None and not tem_num_linha:
-            secao_atual = nova_secao
-            continue
-        if nova_secao is not None and label_norm in (
-            "CAIXA LIVRE",
-            "CAIXA A RECEBER",
-            "DIVIDAS",
-            "RESUMO",
-            "INFORMACOES ADICIONAIS",
-        ):
-            secao_atual = nova_secao
-            continue
 
         secao_linha = _secao_implicita_por_conta(label_norm, secao_atual)
         if secao_linha != secao_atual:

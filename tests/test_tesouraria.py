@@ -581,3 +581,37 @@ def test_calcular_a_receber_outros_fallback_sem_linha_total() -> None:
     assert res["total_a_receber"] == pytest.approx(226558.71)
     assert res["soma_pagseguro"] == pytest.approx(100000.0)
     assert res["a_receber_outros"] == pytest.approx(126558.71)
+
+
+def test_saldos_banner_dividas_com_serial_data_e_resumo_com_prefixo(tmp_path: Path) -> None:
+    """Reproduz o layout real da aba Saldos (banner DÍVIDAS com data serial e '(=) Saldo')."""
+    saldos_real = [
+        ["Conta", _serial(dt.date(2026, 11, 30)), _serial(dt.date(2026, 12, 31))],
+        ["CAIXA LIVRE"],
+        ["Total Conta Corrente e Aplicação", 31555.57, 0.0],
+        ["CAIXA A RECEBER"],
+        ["Pagseguro Matriz - a receber", 213443.14, 0.0],
+        ["Mercado Livre - a receber", 38884.14, 0.0],
+        ["Pagar.me - a receber", 87674.57, 0.0],
+        ["Total A receber", 340001.85, 0.0],
+        # Banner real com data serial nas colunas de mês (inclusive 12/2026 futuro!)
+        ["DÍVIDAS Deduzir Amortação e NÃO deduzir juros", _serial(dt.date(2026, 11, 30)), _serial(dt.date(2026, 12, 31))],
+        ["BDMG - Capital de giro", 227675.66, 0.0],
+        ["Total Dívidas", 1576068.76, 0.0],
+        ["RESUMO"],
+        ["(=) Total Geral", 371557.42, 0.0],
+        ["(=) Saldo", -1204511.34, 0.0],
+    ]
+    regs, meses, erros = parse_saldos_values(saldos_real)
+    assert erros == []
+    # 12/2026 (só tinha o serial no banner de DÍVIDAS) deve ser ignorado!
+    assert meses == ["11/2026"]
+
+    rec = [r for r in regs if r["secao"] == "CAIXA_A_RECEBER"]
+    div = [r for r in regs if r["secao"] == "DIVIDAS"]
+    resumo = [r for r in regs if r["secao"] == "RESUMO"]
+
+    assert calcular_a_receber_outros(rec)["a_receber_outros"] == pytest.approx(126558.71)
+    assert any(r["conta"] == "BDMG - Capital de giro" for r in div)
+    assert not any("DEDUZIR" in r["conta"].upper() for r in div)
+    assert any(r["conta"] == "(=) Saldo" and r["eh_total"] == 1 for r in resumo)

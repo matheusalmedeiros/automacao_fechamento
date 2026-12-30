@@ -11,6 +11,7 @@ from src.config import APP_BRAND_INITIALS, APP_BRAND_NAME, APP_BRAND_SUBTITLE
 PAGINAS = [
     ("hub", "Hub Executivo", "▣"),
     ("operacional", "Visão Operacional", "▤"),
+    ("tesouraria", "Tesouraria & Gestores", "◈"),
     ("caixa", "Fluxo de Caixa", "⇄"),
     ("fpna", "Conciliação FP&A", "☑"),
     ("forecast", "Simulador / Forecast", "↗"),

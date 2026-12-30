@@ -530,6 +530,30 @@ def carregar_bloco_mensal(
         saldos_mes,
         termos_obrigatorios=("ESTOQUE",),
     )
+    compras_pagas = _encontrar_valor_conta(
+        saldos_mes,
+        termos_obrigatorios=("COMPRAS", "PAGAS"),
+    )
+    itens_dividas = [it for it in saldos_mes if it.get("secao") == "DIVIDAS"]
+    total_dividas = _encontrar_valor_conta(
+        itens_dividas,
+        termos_obrigatorios=("TOTAL",),
+        eh_total=1,
+    )
+    if total_dividas is None and itens_dividas:
+        total_dividas = round(
+            sum(float(it["valor"] or 0.0) for it in itens_dividas if int(it["eh_total"] or 0) == 0),
+            2,
+        )
+    antecipacoes_pagseguro_lojas = _encontrar_valor_conta(
+        saldos_mes,
+        termos_obrigatorios=("ANTECIPAC", "PAGSEGURO"),
+        excluir_termos=("TAXA",),
+    )
+    taxa_antecipacao_pagseguro_lojas = _encontrar_valor_conta(
+        saldos_mes,
+        termos_obrigatorios=("TAXA", "ANTECIPAC"),
+    )
     itens_receber = [it for it in saldos_mes if it.get("secao") == "CAIXA_A_RECEBER"]
     total_a_receber_saldos = calcular_a_receber_outros(itens_receber)["total_a_receber"]
 
@@ -589,6 +613,10 @@ def carregar_bloco_mensal(
         "contas_a_receber": contas_a_receber,
         "contas_a_receber_origem": contas_a_receber_origem,
         "estoque_total": estoque_total,
+        "compras_pagas": compras_pagas,
+        "total_dividas": total_dividas,
+        "antecipacoes_pagseguro_lojas": antecipacoes_pagseguro_lojas,
+        "taxa_antecipacao_pagseguro_lojas": taxa_antecipacao_pagseguro_lojas,
         "derivados": {
             "pessoal_por_formula": pessoal_por_formula,
             "faturamento_por_pessoa": faturamento_por_pessoa,
@@ -744,4 +772,38 @@ def carregar_patrimonio_e_dividas(
         "dividas_por_credor": dividas_por_credor,
         "dividas_ultimo_mes": dividas_por_credor.get(ultimo, []),
         "recebiveis_ultimo_mes": recebiveis_por_adquirente.get(ultimo, []),
+    }
+
+
+def carregar_ultimo_sync_tesouraria(
+    db_path: Path | str | None = None,
+) -> dict[str, Any] | None:
+    """Lê o registro mais recente de tesouraria_sync_log em modo somente leitura."""
+    caminho = _resolver_db(db_path)
+    if not caminho.exists():
+        return None
+    conn = conectar_sqlite(caminho, readonly=True)
+    try:
+        if not _tabela_existe(conn, "tesouraria_sync_log"):
+            return None
+        row = conn.execute(
+            """
+            SELECT id, executado_em, status, linhas_caixa, linhas_saldos, meses_saldos, mensagem
+            FROM tesouraria_sync_log
+            ORDER BY id DESC
+            LIMIT 1
+            """
+        ).fetchone()
+    finally:
+        conn.close()
+    if not row:
+        return None
+    return {
+        "id": int(row[0]),
+        "executado_em": str(row[1] or ""),
+        "status": str(row[2] or ""),
+        "linhas_caixa": int(row[3] or 0),
+        "linhas_saldos": int(row[4] or 0),
+        "meses_saldos": int(row[5] or 0),
+        "mensagem": str(row[6] or ""),
     }

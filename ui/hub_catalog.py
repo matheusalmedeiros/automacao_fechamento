@@ -20,6 +20,7 @@ from src.config import LOJAS_OCULTAS_GRAFICOS
 from src.forecast_baseline import _eh_ultimo_dia_mes, dias_uteis_mes_cheio
 from ui.caixa_metrics import totais_operacionais_mes
 from ui.components import ef_card, kpi_card, tooltip_icon, tooltip_label
+from ui.pages.tesouraria import fmt_data_br, fmt_delta_diario, fmt_moeda_tesouraria
 from ui.theme import ACCENT, CHART_LINE, DANGER, mapa_cores_status, aplicar_tema_plotly, estilo_linha_stenix
 
 
@@ -34,6 +35,7 @@ class HubCtx:
     loja_selecionada: str
     fmt_br: Callable
     calcular_variacao: Callable
+    tesouraria_posicao: Optional[Dict[str, Any]] = None
 
 
 def _sum(df: pd.DataFrame, col: str) -> float:
@@ -221,6 +223,51 @@ def _kpi_du_mes(ctx: HubCtx) -> Dict[str, Any]:
         return {"value": "—", "delta": None, "dir": "flat"}
     du = dias_uteis_mes_cheio(dt.iloc[0])
     return {"value": f"{du:.1f}".replace(".", ","), "delta": None, "dir": "flat"}
+
+
+def _kpi_tesouraria_caixa_livre(ctx: HubCtx) -> Dict[str, Any]:
+    pos = ctx.tesouraria_posicao or {}
+    if not pos.get("dia_ref") or pos.get("caixa_livre") is None:
+        return {"value": "—", "delta": None, "dir": "flat"}
+    delta_txt, direcao = fmt_delta_diario(pos.get("caixa_livre_delta_pct"))
+    return {
+        "value": fmt_moeda_tesouraria(pos.get("caixa_livre")),
+        "delta": delta_txt,
+        "dir": direcao,
+    }
+
+
+def _kpi_tesouraria_pagbank(ctx: HubCtx) -> Dict[str, Any]:
+    pos = ctx.tesouraria_posicao or {}
+    if not pos.get("dia_ref") or pos.get("pagbank_a_receber") is None:
+        return {"value": "—", "delta": None, "dir": "flat"}
+    delta_txt, direcao = fmt_delta_diario(pos.get("pagbank_delta_pct"))
+    return {
+        "value": fmt_moeda_tesouraria(pos.get("pagbank_a_receber")),
+        "delta": delta_txt,
+        "dir": direcao,
+    }
+
+
+def _kpi_tesouraria_dias_negativo(ctx: HubCtx) -> Dict[str, Any]:
+    pos = ctx.tesouraria_posicao or {}
+    if not pos.get("dia_ref"):
+        return {"value": "—", "delta": None, "dir": "flat"}
+    dias = pos.get("dias_ate_negativo")
+    prox = pos.get("proximo_dia_negativo")
+    if dias is None:
+        return {"value": "Sem previsão negativa", "delta": "Horizonte positivo", "dir": "up"}
+    valor_txt = "Hoje (0 dias)" if int(dias) == 0 else f"{int(dias)} dias"
+    sub = (
+        f"{fmt_data_br(prox.get('data'))} · {fmt_moeda_tesouraria(prox.get('valor'))}"
+        if prox
+        else None
+    )
+    return {
+        "value": valor_txt,
+        "delta": sub,
+        "dir": "down" if int(dias) <= 7 else "flat",
+    }
 
 
 # ----- Widgets -----
@@ -548,6 +595,21 @@ CATALOG: List[CardDef] = [
         "Total de dias úteis comerciais ponderados do mês corrente (1º ao último dia). "
         "Seg–sex 1,0; sáb 0,2; domingo/feriado 0,0.",
         _kpi_du_mes,
+    ),
+    CardDef(
+        "tesouraria_caixa_livre", "Tesouraria", "Caixa Livre", "kpi",
+        "Saldo final livre diário consolidado (BB + CEF + Caixinha) na última posição da Tesouraria.",
+        _kpi_tesouraria_caixa_livre,
+    ),
+    CardDef(
+        "tesouraria_pagbank_receber", "Tesouraria", "A Receber PagBank", "kpi",
+        "Previsto líquido PagBank (Agenda PagSeguro Lojas — 213 dias) na última posição da Tesouraria.",
+        _kpi_tesouraria_pagbank,
+    ),
+    CardDef(
+        "tesouraria_dias_negativo", "Tesouraria", "Dias até o Negativo", "kpi",
+        "Dias corridos até o primeiro dia previsto com Saldo Livre abaixo de R$ 0,00 (com data e valor previsto).",
+        _kpi_tesouraria_dias_negativo,
     ),
     CardDef(
         "calendario_du", "Widgets", "Calendário comercial", "widget",

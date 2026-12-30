@@ -1,7 +1,7 @@
 """Módulo A — Hub Executivo customizável."""
 from __future__ import annotations
 
-from typing import Callable, List
+from typing import Any, Callable, Dict, List, Optional
 
 import pandas as pd
 import streamlit as st
@@ -119,6 +119,8 @@ def render_hub(
     loja_selecionada: str,
     fmt_br: Callable,
     calcular_variacao: Callable,
+    *,
+    tesouraria_posicao: Optional[Dict[str, Any]] = None,
 ) -> None:
     _ensure_layout_state()
 
@@ -168,6 +170,7 @@ def render_hub(
         loja_selecionada=loja_selecionada,
         fmt_br=fmt_br,
         calcular_variacao=calcular_variacao,
+        tesouraria_posicao=tesouraria_posicao,
     )
 
     pinned_kpis = [i for i in st.session_state["hub_pinned_kpis"] if i in CATALOG_BY_ID]

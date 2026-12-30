@@ -102,6 +102,12 @@ from src.database import (
     listar_meses_caixa,
 )
 from src.schema import backup_sqlite, conectar_sqlite
+from src.tesouraria_metrics import (
+    carregar_bloco_mensal,
+    carregar_patrimonio_e_dividas,
+    carregar_posicao_diaria,
+    carregar_ultimo_sync_tesouraria,
+)
 from src.plano_contas import LIMITE_ALTO_RISCO
 from src.report_executivo import (
     gerar_excel_fechamento_bytes,
@@ -123,6 +129,7 @@ from ui.pages.operacional import render_operacional
 from ui.pages.caixa import render_caixa
 from ui.pages.fpna import render_fpna
 from ui.pages.forecast import render_forecast
+from ui.pages.tesouraria import render_tesouraria
 from ui.components import _esc_md, tooltip_label
 
 # Carrega as senhas do arquivo .env
@@ -198,6 +205,54 @@ def _carregar_dados_caixa_cached(cache_key: tuple[int, int, int, int]) -> pd.Dat
 
 def carregar_dados_caixa():
     return _carregar_dados_caixa_cached(_sqlite_cache_key(DB_PATH)).copy()
+
+
+@st.cache_data(show_spinner=False, max_entries=4)
+def _carregar_tesouraria_posicao_cached(cache_key: tuple[int, int, int, int]) -> dict:
+    if cache_key == (0, 0, 0, 0) or not DB_PATH.exists():
+        return carregar_posicao_diaria(DB_PATH)
+    return carregar_posicao_diaria(DB_PATH)
+
+
+def carregar_tesouraria_posicao() -> dict:
+    return dict(_carregar_tesouraria_posicao_cached(_sqlite_cache_key(DB_PATH)))
+
+
+@st.cache_data(show_spinner=False, max_entries=4)
+def _carregar_tesouraria_patrimonio_cached(cache_key: tuple[int, int, int, int]) -> dict:
+    if cache_key == (0, 0, 0, 0) or not DB_PATH.exists():
+        return carregar_patrimonio_e_dividas(DB_PATH)
+    return carregar_patrimonio_e_dividas(DB_PATH)
+
+
+def carregar_tesouraria_patrimonio() -> dict:
+    return dict(_carregar_tesouraria_patrimonio_cached(_sqlite_cache_key(DB_PATH)))
+
+
+@st.cache_data(show_spinner=False, max_entries=4)
+def _carregar_tesouraria_bloco_mensal_cached(
+    cache_key: tuple[int, int, int, int],
+    mes_ano: str | None,
+) -> dict:
+    if cache_key == (0, 0, 0, 0) or not DB_PATH.exists():
+        return carregar_bloco_mensal(DB_PATH, mes_ano=mes_ano)
+    return carregar_bloco_mensal(DB_PATH, mes_ano=mes_ano)
+
+
+def carregar_tesouraria_bloco_mensal(mes_ano: str | None = None) -> dict:
+    return dict(_carregar_tesouraria_bloco_mensal_cached(_sqlite_cache_key(DB_PATH), mes_ano))
+
+
+@st.cache_data(show_spinner=False, max_entries=4)
+def _carregar_tesouraria_sync_log_cached(cache_key: tuple[int, int, int, int]) -> dict | None:
+    if cache_key == (0, 0, 0, 0) or not DB_PATH.exists():
+        return None
+    return carregar_ultimo_sync_tesouraria(DB_PATH)
+
+
+def carregar_tesouraria_sync_log() -> dict | None:
+    res = _carregar_tesouraria_sync_log_cached(_sqlite_cache_key(DB_PATH))
+    return dict(res) if isinstance(res, dict) else None
 
 
 def _status_icon(status: str) -> str:
@@ -1558,19 +1613,29 @@ pagina_label = PAGINA_TITULOS.get(pagina, pagina)
 if df_geral.empty:
     st.warning("Sem dados operacionais (FCERTA) sincronizados no banco. Verifique o status do sync automático.")
     render_context_bar(pagina_label, "—", "—")
-    if pagina in ("fpna", "caixa"):
+    if pagina == "tesouraria":
+        try:
+            render_tesouraria(
+                carregar_tesouraria_posicao(),
+                carregar_tesouraria_patrimonio(),
+                carregar_tesouraria_sync_log(),
+                carregar_tesouraria_bloco_mensal,
+            )
+        except Exception as err_tes:
+            render_tesouraria(None, None, None, carregar_tesouraria_bloco_mensal, erro_carga=str(err_tes))
+    elif pagina in ("fpna", "caixa"):
         if pagina == "caixa":
             render_caixa(df_caixa_global, fmt_br)
         else:
             render_fpna(render_aba_conciliacao_fpna)
     else:
-        st.info("Com a base FCERTA vazia, use **Conciliação FP&A** ou **Fluxo de Caixa** no menu.")
+        st.info("Com a base FCERTA vazia, use **Tesouraria & Gestores**, **Conciliação FP&A** ou **Fluxo de Caixa** no menu.")
         render_fpna(render_aba_conciliacao_fpna)
 else:
     filtros = render_topbar_filters(
         df_geral,
         pagina_label=pagina_label,
-        exibir_topbar=(pagina not in ("caixa", "fpna")),
+        exibir_topbar=(pagina not in ("caixa", "fpna", "tesouraria")),
     )
 
     with st.sidebar:
@@ -1591,6 +1656,10 @@ else:
     df_ant = filtros["df_ant"]
 
     if pagina == "hub":
+        try:
+            tes_pos_hub = carregar_tesouraria_posicao()
+        except Exception:
+            tes_pos_hub = None
         render_hub(
             df_atual,
             df_ant,
@@ -1601,7 +1670,18 @@ else:
             loja_selecionada,
             fmt_br,
             calcular_variacao,
+            tesouraria_posicao=tes_pos_hub,
         )
+    elif pagina == "tesouraria":
+        try:
+            render_tesouraria(
+                carregar_tesouraria_posicao(),
+                carregar_tesouraria_patrimonio(),
+                carregar_tesouraria_sync_log(),
+                carregar_tesouraria_bloco_mensal,
+            )
+        except Exception as err_tes:
+            render_tesouraria(None, None, None, carregar_tesouraria_bloco_mensal, erro_carga=str(err_tes))
     elif pagina == "operacional":
         figs = construir_graficos_tela(
             df_historico, df_atual, df_ant, periodo_selecionado, periodo_anterior, loja_selecionada

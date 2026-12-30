@@ -44,6 +44,18 @@ def _chave_mes_ano(mes_ano: str) -> tuple[int, int]:
     return (0, 0)
 
 
+def mes_anterior_mm_aaaa(mes_ano: str | None) -> str | None:
+    """Retorna o mês imediatamente anterior em 'MM/AAAA' (ex.: '01/2026' -> '12/2025')."""
+    if not mes_ano:
+        return None
+    ano, mes = _chave_mes_ano(mes_ano)
+    if ano <= 0 or not (1 <= mes <= 12):
+        return None
+    if mes == 1:
+        return f"12/{ano - 1:04d}"
+    return f"{mes - 1:02d}/{ano:04d}"
+
+
 def _tabela_existe(conn: sqlite3.Connection, nome: str) -> bool:
     row = conn.execute(
         "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
@@ -450,6 +462,7 @@ def carregar_bloco_mensal(
     db_path: Path | str | None = None,
     *,
     mes_ano: str | None = None,
+    incluir_mom: bool = True,
 ) -> dict[str, Any]:
     """Consolida Bloco Mensal em fonte única (FCerta + Conta Azul + Saldos + Gestores inputs)."""
     caminho = _resolver_db(db_path)
@@ -595,6 +608,85 @@ def carregar_bloco_mensal(
     else:
         ciclo_financeiro = None
 
+    pessoal_pct_faturamento = (
+        round((pessoal / faturamento) * 100.0, 2)
+        if (pessoal is not None and faturamento is not None and faturamento > 0)
+        else None
+    )
+
+    comparativo_mom: dict[str, Any] = {
+        "mes_anterior": None,
+        "pessoal_pct_faturamento": pessoal_pct_faturamento,
+        "faturamento_mom_pct": None,
+        "cmv_mom_pct": None,
+        "pessoal_mom_pct": None,
+        "pessoal_por_formula_mom_pct": None,
+        "faturamento_por_pessoa_mom_pct": None,
+        "pedidos_qiv_mom_pct": None,
+        "compras_pagas_mom_pct": None,
+        "estoque_total_mom_pct": None,
+        "perda_estoque_mom_pct": None,
+        "total_dividas_mom_pct": None,
+        "antecipacoes_pagseguro_lojas_mom_pct": None,
+        "taxa_antecipacao_pagseguro_lojas_mom_pct": None,
+        "prazo_estoque_delta_dias": None,
+        "prazo_pagamento_delta_dias": None,
+        "prazo_recebimento_delta_dias": None,
+        "ciclo_financeiro_delta_dias": None,
+    }
+
+    if incluir_mom:
+        mes_ant = mes_anterior_mm_aaaa(mes_alvo)
+        if mes_ant:
+            bloco_ant = carregar_bloco_mensal(caminho, mes_ano=mes_ant, incluir_mom=False)
+            if bloco_ant.get("disponivel"):
+                ant_deriv = bloco_ant.get("derivados") or {}
+
+                def _diff_dias(a: float | None, b: float | None) -> float | None:
+                    if a is None or b is None:
+                        return None
+                    return round(float(a) - float(b), 1)
+
+                comparativo_mom.update(
+                    {
+                        "mes_anterior": mes_ant,
+                        "faturamento_mom_pct": _delta_pct(faturamento, bloco_ant.get("faturamento")),
+                        "cmv_mom_pct": _delta_pct(cmv, bloco_ant.get("cmv")),
+                        "pessoal_mom_pct": _delta_pct(pessoal, bloco_ant.get("pessoal")),
+                        "pessoal_por_formula_mom_pct": _delta_pct(
+                            pessoal_por_formula, ant_deriv.get("pessoal_por_formula")
+                        ),
+                        "faturamento_por_pessoa_mom_pct": _delta_pct(
+                            faturamento_por_pessoa, ant_deriv.get("faturamento_por_pessoa")
+                        ),
+                        "pedidos_qiv_mom_pct": _delta_pct(pedidos_qiv, bloco_ant.get("pedidos_qiv")),
+                        "compras_pagas_mom_pct": _delta_pct(compras_pagas, bloco_ant.get("compras_pagas")),
+                        "estoque_total_mom_pct": _delta_pct(estoque_total, bloco_ant.get("estoque_total")),
+                        "perda_estoque_mom_pct": _delta_pct(perda_estoque, bloco_ant.get("perda_estoque")),
+                        "total_dividas_mom_pct": _delta_pct(total_dividas, bloco_ant.get("total_dividas")),
+                        "antecipacoes_pagseguro_lojas_mom_pct": _delta_pct(
+                            antecipacoes_pagseguro_lojas,
+                            bloco_ant.get("antecipacoes_pagseguro_lojas"),
+                        ),
+                        "taxa_antecipacao_pagseguro_lojas_mom_pct": _delta_pct(
+                            taxa_antecipacao_pagseguro_lojas,
+                            bloco_ant.get("taxa_antecipacao_pagseguro_lojas"),
+                        ),
+                        "prazo_estoque_delta_dias": _diff_dias(
+                            prazo_estoque, ant_deriv.get("prazo_estoque")
+                        ),
+                        "prazo_pagamento_delta_dias": _diff_dias(
+                            prazo_pagamento, ant_deriv.get("prazo_pagamento")
+                        ),
+                        "prazo_recebimento_delta_dias": _diff_dias(
+                            prazo_recebimento, ant_deriv.get("prazo_recebimento")
+                        ),
+                        "ciclo_financeiro_delta_dias": _diff_dias(
+                            ciclo_financeiro, ant_deriv.get("ciclo_financeiro")
+                        ),
+                    }
+                )
+
     return {
         "mes_ano": mes_alvo,
         "disponivel": True,
@@ -625,6 +717,7 @@ def carregar_bloco_mensal(
             "prazo_recebimento": prazo_recebimento,
             "ciclo_financeiro": ciclo_financeiro,
         },
+        "comparativo_mom": comparativo_mom,
         "metadados_planilha": meta_planilha,
     }
 

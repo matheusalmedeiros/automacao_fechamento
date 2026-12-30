@@ -615,3 +615,49 @@ def test_saldos_banner_dividas_com_serial_data_e_resumo_com_prefixo(tmp_path: Pa
     assert any(r["conta"] == "BDMG - Capital de giro" for r in div)
     assert not any("DEDUZIR" in r["conta"].upper() for r in div)
     assert any(r["conta"] == "(=) Saldo" and r["eh_total"] == 1 for r in resumo)
+
+
+def test_bloco_mensal_calcula_variacao_mom_11_vs_10_2026(tmp_path: Path) -> None:
+    db_path = tmp_path / "base_fechamentos.db"
+    _popular_tabelas_bi_11_2026(db_path)
+    sincronizar_tesouraria(
+        db_path=db_path,
+        dry_run=False,
+        ref_date=dt.date(2026, 12, 29),
+        lote_bruto=_fixture_planilha_real_28_12(),
+    )
+
+    # Insere 10/2026 em resultados_consolidados e fluxo_caixa_consolidado para validar MoM real
+    conn = conectar_sqlite(db_path, readonly=False)
+    try:
+        conn.execute(
+            """
+            INSERT INTO resultados_consolidados (
+                "Data inicial", "Data Fim", "Qtde Dias Uteis", "Filial de Origem",
+                "Nome da Loja", "Venda Revenda", "Venda Requisição", "DESC VER", "DESC REQ",
+                "CMV Revenda", "CMV Requisição", "Deducao CMV ANA", "CMV Requisicao Final",
+                "Venda Total", "Desconto Total", "Venda/DU", "% Desconto",
+                "Margem Bruta Total", "Markup Total", "CHECK1", "CHECK2", "Semana do ano"
+            ) VALUES
+            ('01/10/2026', '31/10/2026', 22.0, 2, 'Brasil', 5000.0, 1300000.0, 0, 0, 5000.0, 180000.0, 0.0, 180000.0, 1305000.0, 0, 59318.18, 0, 900000.0, 7.0, 'OK', 'OK', 44)
+            """
+        )
+        conn.execute(
+            """
+            INSERT INTO fluxo_caixa_consolidado ("Mês/Ano", "Macro_Categoria", "Valor (R$)") VALUES
+            ('10/2026', 'DESPESAS_PESSOAL', -261392.13),
+            ('10/2026', 'ENCARGOS_PESSOAL', -219056.53)
+            """
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    bloco = carregar_bloco_mensal(db_path, mes_ano="11/2026")
+    mom = bloco["comparativo_mom"]
+    assert mom["mes_anterior"] == "10/2026"
+    assert mom["faturamento_mom_pct"] == pytest.approx(round(((1442437.32 - 1305000.0) / 1305000.0) * 100.0, 2))
+    assert mom["pessoal_mom_pct"] == pytest.approx(round(((575410.77 - 480448.66) / 480448.66) * 100.0, 2))
+    assert mom["pessoal_pct_faturamento"] == pytest.approx(round((575410.77 / 1442437.32) * 100.0, 2))
+    assert mom["estoque_total_mom_pct"] == pytest.approx(round(((420000.0 - 410000.0) / 410000.0) * 100.0, 2))
+    assert mom["total_dividas_mom_pct"] == pytest.approx(round(((130000.0 - 140000.0) / 140000.0) * 100.0, 2))

@@ -1,4 +1,4 @@
-"""Página modular: Tesouraria & Gestores (Posição Diária, Curto Prazo, Mensal e Patrimônio)."""
+"""Página modular: Tesouraria & Gestores — Redesign Executivo (regra dos 5 segundos)."""
 from __future__ import annotations
 
 import datetime as dt
@@ -11,9 +11,26 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from ui.components import ef_card, esc_md, kpi_card, section_header
-from ui.theme import ACCENT, DANGER, FOREST, MINT, MUTED, aplicar_tema_plotly
+from ui.theme import ACCENT, DANGER, FOREST, MUTED, aplicar_tema_plotly
 
 _DIAS_SEMANA_PT = ("seg.", "ter.", "qua.", "qui.", "sex.", "sáb.", "dom.")
+_MESES_CURTOS_PT = (
+    "", "Jan", "Fev", "Mar", "Abr", "Mai", "Jun",
+    "Jul", "Ago", "Set", "Out", "Nov", "Dez",
+)
+
+HORIZONTES_PATRIMONIO: Tuple[str, ...] = (
+    "Últimos 12 meses",
+    "Últimos 24 meses",
+    "Todo o histórico",
+)
+
+CORES_PATRIMONIO: Dict[str, str] = {
+    "Caixa Bancário": "#16A34A",
+    "A Receber Total": "#2563EB",
+    "Dívidas Totais": "#DC2626",
+    "Posição Líquida": "#1E293B",
+}
 
 _STATUS_BADGE_MAP: Dict[str, Dict[str, str]] = {
     "CAIXA ESTÁVEL": {
@@ -53,6 +70,7 @@ _ADQUIRENTES_REGRAS: Tuple[Tuple[str, Tuple[str, ...]], ...] = (
 )
 
 SYNC_ATRASO_HORAS = 14.0
+_LINHAS_DESTAQUE_8D = frozenset({"Resultado do dia", "Caixa livre", "Caixa total"})
 
 
 def _agora_brt() -> dt.datetime:
@@ -71,6 +89,33 @@ def fmt_moeda_tesouraria(valor: float | int | None, *, precision: int = 2) -> st
     neg = num < -1e-9
     texto = f"{abs(num):,.{precision}f}".replace(",", "X").replace(".", ",").replace("X", ".")
     return f"-R$ {texto}" if neg else f"R$ {texto}"
+
+
+def fmt_moeda_compacta(
+    valor: float | int | None,
+    *,
+    com_sinal: bool = False,
+    com_prefixo: bool = False,
+) -> str:
+    """Formatação compacta para rótulos de gráfico: +128k, -47k, R$ 1,58M, -R$ 207k."""
+    if valor is None or pd.isna(valor):
+        return ""
+    num = float(valor)
+    abs_v = abs(num)
+    neg = num < -1e-9
+    if abs_v >= 1_000_000:
+        corpo = f"{abs_v / 1_000_000:.2f}".replace(".", ",") + "M"
+    elif abs_v >= 1_000:
+        corpo = f"{round(abs_v / 1_000):d}k"
+    else:
+        corpo = f"{round(abs_v):d}"
+
+    pref = "R$ " if com_prefixo else ""
+    if neg:
+        return f"-{pref}{corpo}"
+    if com_sinal and abs_v >= 0.5:
+        return f"+{pref}{corpo}"
+    return f"{pref}{corpo}"
 
 
 def fmt_num_br(valor: float | int | None, *, precision: int = 0, sufixo: str = "") -> str:
@@ -101,6 +146,18 @@ def fmt_data_curta_sem(data_iso: str | None) -> str:
         return str(data_iso)
 
 
+def fmt_mes_curto(mes_ano: str | None) -> str:
+    """Converte '11/2026' -> 'Nov/26' para eixos limpos."""
+    s = str(mes_ano or "").strip()
+    partes = s.split("/")
+    if len(partes) == 2 and partes[0].isdigit() and partes[1].isdigit():
+        mes = int(partes[0])
+        ano = int(partes[1])
+        if 1 <= mes <= 12:
+            return f"{_MESES_CURTOS_PT[mes]}/{ano % 100:02d}"
+    return s
+
+
 def fmt_delta_diario(delta_pct: float | None, *, sufixo: str = " vs. dia ant.") -> Tuple[Optional[str], str]:
     if delta_pct is None or pd.isna(delta_pct):
         return None, "flat"
@@ -109,6 +166,24 @@ def fmt_delta_diario(delta_pct: float | None, *, sufixo: str = " vs. dia ant.") 
     texto = f"{sinal}{val:,.1f}%".replace(".", ",") + sufixo
     direcao = "up" if val > 0.001 else ("down" if val < -0.001 else "flat")
     return texto, direcao
+
+
+def _fmt_delta_mom_curto(delta_pct: float | None) -> str:
+    if delta_pct is None or pd.isna(delta_pct):
+        return ""
+    val = float(delta_pct)
+    sinal = "+" if val > 0 else ""
+    return f" ({sinal}{val:,.1f}% MoM)".replace(".", ",")
+
+
+def _fmt_delta_dias(delta_dias: float | None, mes_ant: str | None) -> Tuple[Optional[str], str]:
+    if delta_dias is None or pd.isna(delta_dias):
+        return None, "flat"
+    val = float(delta_dias)
+    sinal = "+" if val > 0 else ""
+    ref = f" vs. {fmt_mes_curto(mes_ant)}" if mes_ant else " MoM"
+    txt = f"{sinal}{val:,.1f}d".replace(".", ",") + ref
+    return txt, "flat"
 
 
 def badge_status_caixa(status: str | None) -> Dict[str, str]:
@@ -177,6 +252,13 @@ def avaliar_frescor_sync(
     }
 
 
+def _eh_fim_de_semana(data_iso: str) -> bool:
+    try:
+        return dt.date.fromisoformat(str(data_iso)[:10]).weekday() >= 5
+    except ValueError:
+        return False
+
+
 def preparar_tabela_previsao_14d(previsao_14: List[Dict[str, Any]]) -> pd.DataFrame:
     """Monta DataFrame numérico e formatado para gráfico e tabela de previsão 14 dias."""
     linhas = []
@@ -188,6 +270,7 @@ def preparar_tabela_previsao_14d(previsao_14: List[Dict[str, Any]]) -> pd.DataFr
                 "data_iso": d_iso,
                 "Data": fmt_data_curta_sem(d_iso),
                 "Tipo": "Realizado" if str(r.get("tipo_dia") or "") == "realizado" else "Previsto",
+                "eh_fds": _eh_fim_de_semana(d_iso),
                 "Recebimentos": fmt_moeda_tesouraria(r.get("recebimentos")),
                 "Pagamentos": fmt_moeda_tesouraria(r.get("pagamentos")),
                 "Resultado do dia": fmt_moeda_tesouraria(r.get("resultado_dia")),
@@ -196,6 +279,136 @@ def preparar_tabela_previsao_14d(previsao_14: List[Dict[str, Any]]) -> pd.DataFr
             }
         )
     return pd.DataFrame(linhas)
+
+
+def construir_grafico_previsao_14d(df_14: pd.DataFrame) -> go.Figure:
+    """Gráfico executivo somente-barras (14 dias) com rótulos compactos, fds suave e até 2 anotações."""
+    fig = go.Figure()
+    if df_14 is None or df_14.empty:
+        return fig
+
+    vals = [float(v) if v is not None and not pd.isna(v) else 0.0 for v in df_14["saldo_livre_num"]]
+    datas_x = list(df_14["Data"])
+    datas_iso = list(df_14["data_iso"])
+    fds_flags = list(df_14["eh_fds"]) if "eh_fds" in df_14.columns else [_eh_fim_de_semana(d) for d in datas_iso]
+
+    cores: List[str] = []
+    for v, fds in zip(vals, fds_flags):
+        if v < 0:
+            cores.append("rgba(220, 38, 38, 0.45)" if fds else "rgba(220, 38, 38, 0.92)")
+        else:
+            cores.append("rgba(22, 163, 74, 0.40)" if fds else "rgba(22, 163, 74, 0.90)")
+
+    textos_barra = [fmt_moeda_compacta(v, com_sinal=True) for v in vals]
+    hover_vals = [fmt_moeda_tesouraria(v) for v in vals]
+    tipos_dia = ["Fim de semana" if f else "Dia útil" for f in fds_flags]
+
+    fig.add_trace(
+        go.Bar(
+            x=datas_x,
+            y=vals,
+            name="Caixa Livre",
+            marker=dict(color=cores, line=dict(width=0)),
+            text=textos_barra,
+            textposition="outside",
+            cliponaxis=False,
+            textfont=dict(size=11),
+            customdata=list(zip(hover_vals, tipos_dia)),
+            hovertemplate="<b>%{x}</b> (%{customdata[1]})<br>Caixa livre: %{customdata[0]}<extra></extra>",
+        )
+    )
+
+    fig.add_hline(
+        y=0,
+        line_dash="dash",
+        line_color="#DC2626",
+        line_width=1.4,
+    )
+
+    max_v = max(vals) if vals else 0.0
+    min_v = min(vals) if vals else 0.0
+    span = max(max_v - min_v, abs(max_v), abs(min_v), 10000.0)
+    y_top = (max_v + span * 0.28) if max_v > 0 else span * 0.22
+    y_bot = (min_v - span * 0.34) if min_v < 0 else -span * 0.12
+
+    aplicar_tema_plotly(fig)
+    fig.update_layout(
+        height=370,
+        showlegend=False,
+        yaxis=dict(
+            title="Saldo Livre (R$)",
+            range=[y_bot, y_top],
+            automargin=True,
+        ),
+        xaxis=dict(title="", automargin=True, tickangle=-25),
+        bargap=0.28,
+        margin=dict(t=58, b=54, l=56, r=24),
+    )
+
+    # Até 2 anotações automáticas limpas (1º negativo + pior vale), posicionadas na base sem sobrepor rótulos
+    neg_indices = [i for i, v in enumerate(vals) if v < 0]
+    if neg_indices:
+        idx_primeiro = neg_indices[0]
+        idx_vale = min(neg_indices, key=lambda i: vals[i])
+
+        def _dd_mm(iso: str) -> str:
+            try:
+                return dt.date.fromisoformat(iso[:10]).strftime("%d/%m")
+            except ValueError:
+                return iso
+
+        if idx_primeiro == idx_vale:
+            fig.add_annotation(
+                x=datas_x[idx_vale],
+                y=vals[idx_vale],
+                text=f"1º negativo / Vale: {fmt_moeda_compacta(vals[idx_vale], com_prefixo=True)} ({_dd_mm(datas_iso[idx_vale])})",
+                showarrow=True,
+                arrowhead=2,
+                arrowsize=0.8,
+                arrowcolor="#DC2626",
+                ax=0,
+                ay=34,
+                font=dict(size=11, color="#991B1B"),
+                bgcolor="#FEE2E2",
+                bordercolor="#FCA5A5",
+                borderwidth=1,
+                borderpad=3,
+            )
+        else:
+            fig.add_annotation(
+                x=datas_x[idx_primeiro],
+                y=0,
+                text=f"1º negativo: {_dd_mm(datas_iso[idx_primeiro])} ({fmt_moeda_compacta(vals[idx_primeiro], com_prefixo=True)})",
+                showarrow=True,
+                arrowhead=2,
+                arrowsize=0.8,
+                arrowcolor="#B45309",
+                ax=-18,
+                ay=-36,
+                font=dict(size=11, color="#92400E"),
+                bgcolor="#FEF3C7",
+                bordercolor="#FCD34D",
+                borderwidth=1,
+                borderpad=3,
+            )
+            fig.add_annotation(
+                x=datas_x[idx_vale],
+                y=vals[idx_vale],
+                text=f"Vale: {fmt_moeda_compacta(vals[idx_vale], com_prefixo=True)} ({_dd_mm(datas_iso[idx_vale])})",
+                showarrow=True,
+                arrowhead=2,
+                arrowsize=0.8,
+                arrowcolor="#DC2626",
+                ax=0,
+                ay=34,
+                font=dict(size=11, color="#991B1B"),
+                bgcolor="#FEE2E2",
+                bordercolor="#FCA5A5",
+                borderwidth=1,
+                borderpad=3,
+            )
+
+    return fig
 
 
 def preparar_tabela_ultimos_8d(
@@ -243,10 +456,26 @@ def preparar_tabela_ultimos_8d(
     return pd.DataFrame(dados)
 
 
+def estilizar_tabela_ultimos_8d(df_8: pd.DataFrame):
+    """Destaca sutilmente Resultado do dia, Caixa livre e Caixa total (legível em light/dark)."""
+    if df_8 is None or df_8.empty:
+        return df_8
+
+    def _row_style(row: pd.Series) -> List[str]:
+        ind = str(row.get("Indicador") or "")
+        if ind == "Caixa total":
+            return ["font-weight: 700; background-color: #E2F2E8; color: #1A2E24"] * len(row)
+        if ind in _LINHAS_DESTAQUE_8D:
+            return ["font-weight: 600; background-color: #F0F6F3; color: #1A2E24"] * len(row)
+        return [""] * len(row)
+
+    return df_8.style.apply(_row_style, axis=1)
+
+
 def calcular_taxa_efetiva_antecipacao(bruto: float | None, juros: float | None) -> float | None:
     if bruto is None or juros is None or abs(bruto) < 1e-9 or bruto <= 0:
         return None
-    return round((float(juros) / float(bruto)) * 100.0, 2)
+    return round((abs(float(juros)) / float(bruto)) * 100.0, 2)
 
 
 def montar_resumo_antecipacoes_corrente(ant_corr: Optional[Dict[str, Any]]) -> Dict[str, Any]:
@@ -269,44 +498,163 @@ def montar_resumo_antecipacoes_corrente(ant_corr: Optional[Dict[str, Any]]) -> D
     }
 
 
-def preparar_blocos_mensais(bloco: Dict[str, Any]) -> Dict[str, List[Dict[str, str]]]:
-    """Organiza os 5 blocos gerenciais do Painel Mensal & Prazos."""
+def preparar_cards_painel_mensal(bloco: Dict[str, Any]) -> Dict[str, Any]:
+    """Prepara as 3 faixas simétricas do Painel Mensal & Prazos (ZERO coluna 'Fonte')."""
     deriv = bloco.get("derivados") or {}
-    formulas_selo = (
-        "Fallback planilha"
-        if bloco.get("formulas_fallback")
-        else ("FCerta (NRRQU)" if bloco.get("formulas") is not None else "Indisponível")
+    mom = bloco.get("comparativo_mom") or {}
+    mes_ant = mom.get("mes_anterior")
+    sufixo_mom = f" vs. {fmt_mes_curto(mes_ant)}" if mes_ant else " MoM"
+
+    # Faixa 1 — 4 KPIs principais da operação
+    fat_delta, fat_dir = fmt_delta_diario(mom.get("faturamento_mom_pct"), sufixo=sufixo_mom)
+
+    pessoal_pct = mom.get("pessoal_pct_faturamento")
+    pessoal_mom_txt, pessoal_dir = fmt_delta_diario(mom.get("pessoal_mom_pct"), sufixo=sufixo_mom)
+    pessoal_sub_partes = []
+    if pessoal_pct is not None:
+        pessoal_sub_partes.append(f"{fmt_num_br(pessoal_pct, precision=1, sufixo='%')} do fat.")
+    if pessoal_mom_txt:
+        pessoal_sub_partes.append(pessoal_mom_txt)
+    pessoal_sub = " · ".join(pessoal_sub_partes) if pessoal_sub_partes else None
+
+    formulas_val = bloco.get("formulas")
+    formulas_tag = "planilha" if bloco.get("formulas_fallback") else "FCerta"
+    ppf_sub = (
+        f"{fmt_num_br(formulas_val, precision=0)} fórmulas ({formulas_tag})"
+        if formulas_val is not None
+        else "Sem quantidade de fórmulas"
     )
 
+    pessoas_val = bloco.get("pessoas")
+    fpp_sub = (
+        f"{fmt_num_br(pessoas_val, precision=0)} pessoas"
+        if pessoas_val is not None
+        else "Sem headcount registrado"
+    )
+
+    faixa_1 = [
+        {
+            "label": "Faturamento",
+            "value": fmt_moeda_tesouraria(bloco.get("faturamento")),
+            "delta": fat_delta,
+            "delta_dir": fat_dir,
+            "tip": "Faturamento mensal Toda a Rede (resultados_consolidados · FCerta).",
+        },
+        {
+            "label": "Pessoal",
+            "value": fmt_moeda_tesouraria(bloco.get("pessoal")),
+            "delta": pessoal_sub,
+            "delta_dir": pessoal_dir,
+            "tip": "DESPESAS_PESSOAL + ENCARGOS_PESSOAL em regime de caixa (Conta Azul · critério 1A).",
+        },
+        {
+            "label": "Pessoal por Fórmula",
+            "value": fmt_moeda_tesouraria(deriv.get("pessoal_por_formula")),
+            "delta": ppf_sub,
+            "delta_dir": "flat",
+            "tip": "Pessoal / Fórmulas. Origem das fórmulas: fcerta_formulas_mensais (NRRQU) com fallback em Alimentar Gestores.",
+        },
+        {
+            "label": "Faturamento por Pessoa",
+            "value": fmt_moeda_tesouraria(deriv.get("faturamento_por_pessoa")),
+            "delta": fpp_sub,
+            "delta_dir": "flat",
+            "tip": "Faturamento Toda a Rede / Pessoas (Alimentar Gestores).",
+        },
+    ]
+
+    # Faixa 2 — Ciclo Financeiro integrado (4 colunas)
+    d_pme, _ = _fmt_delta_dias(mom.get("prazo_estoque_delta_dias"), mes_ant)
+    d_pmr, _ = _fmt_delta_dias(mom.get("prazo_recebimento_delta_dias"), mes_ant)
+    d_pmp, _ = _fmt_delta_dias(mom.get("prazo_pagamento_delta_dias"), mes_ant)
+
+    faixa_2 = [
+        {
+            "label": "Prazo de Estoque (PME)",
+            "value": fmt_num_br(deriv.get("prazo_estoque"), precision=1, sufixo=" dias"),
+            "delta": d_pme,
+            "tip": "Estoque Total (Saldos) / CMV líquido ANA (FCerta) × 30.",
+            "destaque": False,
+        },
+        {
+            "label": "Prazo de Recebimento (PMR)",
+            "value": fmt_num_br(deriv.get("prazo_recebimento"), precision=1, sufixo=" dias"),
+            "delta": d_pmr,
+            "tip": "Contas a Receber (Alimentar Gestores ou fallback Saldos) / Faturamento × 30.",
+            "destaque": False,
+        },
+        {
+            "label": "Prazo de Pagamento (PMP)",
+            "value": fmt_num_br(deriv.get("prazo_pagamento"), precision=1, sufixo=" dias"),
+            "delta": d_pmp,
+            "tip": "Fornecedores a pagar / Pedidos - QIV × 30.",
+            "destaque": False,
+        },
+        {
+            "label": "Ciclo Financeiro",
+            "value": fmt_num_br(deriv.get("ciclo_financeiro"), precision=1, sufixo=" dias"),
+            "delta": "dias de capital financiado pela operação",
+            "tip": "PME + PMR − PMP: indica quantos dias de capital de giro a operação financia.",
+            "destaque": True,
+        },
+    ]
+
+    # Faixa 3 — 2 cards simétricos (2 colunas limpas: Indicador | Valor)
+    compras_linhas = [
+        {
+            "Indicador": "Pedidos - QIV",
+            "Valor": fmt_moeda_tesouraria(bloco.get("pedidos_qiv"))
+            + _fmt_delta_mom_curto(mom.get("pedidos_qiv_mom_pct")),
+        },
+        {
+            "Indicador": "Compras Pagas",
+            "Valor": fmt_moeda_tesouraria(bloco.get("compras_pagas"))
+            + _fmt_delta_mom_curto(mom.get("compras_pagas_mom_pct")),
+        },
+        {
+            "Indicador": "Estoque Total",
+            "Valor": fmt_moeda_tesouraria(bloco.get("estoque_total"))
+            + _fmt_delta_mom_curto(mom.get("estoque_total_mom_pct")),
+        },
+    ]
+    if bloco.get("perda_estoque") is not None:
+        compras_linhas.append(
+            {
+                "Indicador": "Perda de estoque",
+                "Valor": fmt_moeda_tesouraria(bloco.get("perda_estoque"))
+                + _fmt_delta_mom_curto(mom.get("perda_estoque_mom_pct")),
+            }
+        )
+
+    ant_lojas = bloco.get("antecipacoes_pagseguro_lojas")
+    taxa_lojas = bloco.get("taxa_antecipacao_pagseguro_lojas")
+    taxa_eff_fechado = calcular_taxa_efetiva_antecipacao(ant_lojas, taxa_lojas)
+    taxa_lojas_txt = fmt_moeda_tesouraria(taxa_lojas)
+    if taxa_eff_fechado is not None:
+        taxa_lojas_txt += f" ({fmt_num_br(taxa_eff_fechado, precision=2, sufixo='%')})"
+
+    financiamento_linhas = [
+        {
+            "Indicador": "Dívidas Totais",
+            "Valor": fmt_moeda_tesouraria(bloco.get("total_dividas"))
+            + _fmt_delta_mom_curto(mom.get("total_dividas_mom_pct")),
+        },
+        {
+            "Indicador": "Antecipações PagSeguro Lojas",
+            "Valor": fmt_moeda_tesouraria(ant_lojas)
+            + _fmt_delta_mom_curto(mom.get("antecipacoes_pagseguro_lojas_mom_pct")),
+        },
+        {
+            "Indicador": "Taxa de Antecipação",
+            "Valor": taxa_lojas_txt,
+        },
+    ]
+
     return {
-        "Compras": [
-            {"Indicador": "Pedidos - QIV", "Valor": fmt_moeda_tesouraria(bloco.get("pedidos_qiv")), "Fonte": "Alimentar Gestores"},
-            {"Indicador": "Pagamentos (Compras Pagas)", "Valor": fmt_moeda_tesouraria(bloco.get("compras_pagas")), "Fonte": "Saldos"},
-            {"Indicador": "Estoque Total", "Valor": fmt_moeda_tesouraria(bloco.get("estoque_total")), "Fonte": "Saldos"},
-            {"Indicador": "Perda de estoque", "Valor": fmt_moeda_tesouraria(bloco.get("perda_estoque")), "Fonte": "Alimentar Gestores"},
-        ],
-        "Despesas & Produção": [
-            {"Indicador": "Pessoal (Salários + Encargos)", "Valor": fmt_moeda_tesouraria(bloco.get("pessoal")), "Fonte": "Conta Azul (1A)"},
-            {"Indicador": "Fórmulas", "Valor": fmt_num_br(bloco.get("formulas"), precision=0), "Fonte": formulas_selo},
-            {"Indicador": "Pessoal por fórmula", "Valor": fmt_moeda_tesouraria(deriv.get("pessoal_por_formula")), "Fonte": "Derivado"},
-        ],
-        "Prazos & Ciclo Financeiro": [
-            {"Indicador": "Prazo de Estoque (PME)", "Valor": fmt_num_br(deriv.get("prazo_estoque"), precision=1, sufixo=" dias"), "Fonte": "Estoque / CMV × 30"},
-            {"Indicador": "Prazo de Pagamento (PMP)", "Valor": fmt_num_br(deriv.get("prazo_pagamento"), precision=1, sufixo=" dias"), "Fonte": "Fornecedores / Pedidos × 30"},
-            {"Indicador": "Prazo de Recebimento (PMR)", "Valor": fmt_num_br(deriv.get("prazo_recebimento"), precision=1, sufixo=" dias"), "Fonte": "A Receber / Faturamento × 30"},
-            {"Indicador": "Ciclo Financeiro", "Valor": fmt_num_br(deriv.get("ciclo_financeiro"), precision=1, sufixo=" dias"), "Fonte": "PME + PMR − PMP"},
-        ],
-        "Financiamento (Mês Fechado)": [
-            {"Indicador": "Dívidas Totais", "Valor": fmt_moeda_tesouraria(bloco.get("total_dividas")), "Fonte": "Saldos"},
-            {"Indicador": "Antecipações PagSeguro Lojas", "Valor": fmt_moeda_tesouraria(bloco.get("antecipacoes_pagseguro_lojas")), "Fonte": "Saldos"},
-            {"Indicador": "Taxa de Antecipação", "Valor": fmt_moeda_tesouraria(bloco.get("taxa_antecipacao_pagseguro_lojas")), "Fonte": "Saldos"},
-        ],
-        "Produtividade": [
-            {"Indicador": "Faturamento (Toda a Rede)", "Valor": fmt_moeda_tesouraria(bloco.get("faturamento")), "Fonte": "FCerta"},
-            {"Indicador": "CMV (Líquido ANA)", "Valor": fmt_moeda_tesouraria(bloco.get("cmv")), "Fonte": "FCerta"},
-            {"Indicador": "Pessoas", "Valor": fmt_num_br(bloco.get("pessoas"), precision=0), "Fonte": "Alimentar Gestores"},
-            {"Indicador": "Faturamento por pessoa", "Valor": fmt_moeda_tesouraria(deriv.get("faturamento_por_pessoa")), "Fonte": "Derivado"},
-        ],
+        "faixa_1": faixa_1,
+        "faixa_2": faixa_2,
+        "compras_estoque": pd.DataFrame(compras_linhas),
+        "financiamento_fechado": pd.DataFrame(financiamento_linhas),
     }
 
 
@@ -318,11 +666,36 @@ def classificar_adquirente(conta: str) -> str:
     return "Outros"
 
 
+def recortar_serie_horizonte(df_evol: pd.DataFrame, horizonte: str) -> pd.DataFrame:
+    """Recorta a série mensal para 12M, 24M ou Todo o histórico e gera rótulo Mmm/AA."""
+    if df_evol is None or df_evol.empty:
+        return pd.DataFrame()
+    df = df_evol.copy()
+    if horizonte == "Últimos 12 meses":
+        df = df.tail(12).copy()
+    elif horizonte == "Últimos 24 meses":
+        df = df.tail(24).copy()
+    df["Mes_Label"] = df["Mês/Ano"].apply(fmt_mes_curto)
+    return df.reset_index(drop=True)
+
+
+def filtrar_estoque_inicial_vazio(df_evol: pd.DataFrame) -> pd.DataFrame:
+    """Remove meses iniciais sem dado de Estoque (None ou <= 0), evitando vazio à esquerda."""
+    if df_evol is None or df_evol.empty or "Estoque Total" not in df_evol.columns:
+        return pd.DataFrame()
+    serie = pd.to_numeric(df_evol["Estoque Total"], errors="coerce")
+    validos = serie.notna() & (serie > 0.005)
+    if not validos.any():
+        return pd.DataFrame(columns=df_evol.columns)
+    primeiro_idx = int(validos.idxmax())
+    return df_evol.loc[primeiro_idx:].reset_index(drop=True)
+
+
 def preparar_series_patrimonio(
     patrimonio: Optional[Dict[str, Any]],
     mes_selecionado: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """Prepara DataFrames de evolução mensal, dívidas por credor e recebíveis por adquirente."""
+    """Prepara DataFrames de evolução mensal, dívidas por credor (+ %) e recebíveis (+ %)."""
     pat = patrimonio or {}
     serie = pat.get("serie_historica") or []
     mes_ref = mes_selecionado or pat.get("ultimo_mes")
@@ -343,13 +716,22 @@ def preparar_series_patrimonio(
     )
 
     dividas_map = pat.get("dividas_por_credor") or {}
-    div_mes = dividas_map.get(mes_ref, []) if mes_ref else []
+    div_mes = sorted(
+        dividas_map.get(mes_ref, []) if mes_ref else [],
+        key=lambda d: -abs(float(d.get("valor") or 0.0)),
+    )
+    tot_div = sum(abs(float(d.get("valor") or 0.0)) for d in div_mes)
     df_div = pd.DataFrame(
         [
             {
                 "Credor": d.get("credor"),
                 "Valor_num": float(d.get("valor") or 0.0),
                 "Saldo em aberto": fmt_moeda_tesouraria(d.get("valor")),
+                "%": fmt_num_br(
+                    (abs(float(d.get("valor") or 0.0)) / tot_div) * 100.0 if tot_div > 0 else 0.0,
+                    precision=1,
+                    sufixo="%",
+                ),
             }
             for d in div_mes
         ]
@@ -365,14 +747,17 @@ def preparar_series_patrimonio(
         adq = classificar_adquirente(str(item.get("conta") or ""))
         agrupado[adq] = round(agrupado.get(adq, 0.0) + val, 2)
 
+    rec_ord = sorted(agrupado.items(), key=lambda kv: -abs(kv[1]))
+    tot_rec = sum(abs(v) for _, v in rec_ord)
     df_rec = pd.DataFrame(
         [
             {
                 "Adquirente": k,
                 "Valor_num": v,
                 "A Receber": fmt_moeda_tesouraria(v),
+                "%": fmt_num_br((abs(v) / tot_rec) * 100.0 if tot_rec > 0 else 0.0, precision=1, sufixo="%"),
             }
-            for k, v in sorted(agrupado.items(), key=lambda kv: -abs(kv[1]))
+            for k, v in rec_ord
         ]
     )
 
@@ -382,6 +767,157 @@ def preparar_series_patrimonio(
         "df_dividas_credor": df_div,
         "df_recebiveis_adquirente": df_rec,
     }
+
+
+def construir_grafico_evolucao_patrimonial(
+    df_evol: pd.DataFrame,
+    horizonte: str = "Últimos 12 meses",
+) -> go.Figure:
+    """Evolução Patrimonial Mensal com 4 cores semânticas distintas e legenda horizontal no topo."""
+    fig = go.Figure()
+    df_cut = recortar_serie_horizonte(df_evol, horizonte)
+    if df_cut.empty:
+        return fig
+
+    # Aplica tema base ANTES de adicionar os traces para preservar integralmente as 4 cores semânticas
+    aplicar_tema_plotly(fig)
+
+    series_cfg = [
+        ("Caixa Bancário", CORES_PATRIMONIO["Caixa Bancário"], "solid", 2.3),
+        ("A Receber Total", CORES_PATRIMONIO["A Receber Total"], "solid", 2.3),
+        ("Dívidas Totais", CORES_PATRIMONIO["Dívidas Totais"], "dash", 2.3),
+        ("Posição Líquida", CORES_PATRIMONIO["Posição Líquida"], "solid", 3.0),
+    ]
+    for col, cor, dash, width in series_cfg:
+        if col not in df_cut.columns:
+            continue
+        vals = df_cut[col]
+        hover = [fmt_moeda_tesouraria(v) for v in vals]
+        fig.add_trace(
+            go.Scatter(
+                x=df_cut["Mes_Label"],
+                y=vals,
+                mode="lines+markers",
+                name=col,
+                line=dict(color=cor, width=width, dash=dash),
+                marker=dict(size=6 if width < 3 else 7, color=cor),
+                customdata=hover,
+                hovertemplate=f"<b>%{{x}}</b><br>{col}: %{{customdata}}<extra></extra>",
+            )
+        )
+
+    tick_angle = 0 if horizonte == "Últimos 12 meses" else -35
+    fig.add_hline(y=0, line_dash="dot", line_color=MUTED, line_width=1.0)
+    fig.update_layout(
+        height=390,
+        hovermode="x unified",
+        yaxis=dict(title="R$", automargin=True),
+        xaxis=dict(title="", tickangle=tick_angle, automargin=True),
+        legend=dict(
+            orientation="h",
+            y=1.12,
+            yanchor="bottom",
+            x=0.5,
+            xanchor="center",
+            bgcolor="rgba(0,0,0,0)",
+        ),
+        margin=dict(t=76, b=52 if tick_angle == 0 else 72, l=56, r=24),
+    )
+    return fig
+
+
+def construir_grafico_endividamento(
+    df_evol: pd.DataFrame,
+    horizonte: str = "Últimos 12 meses",
+) -> go.Figure:
+    """Evolução Mensal do Endividamento respeitando horizonte e destacando último mês no topo."""
+    fig = go.Figure()
+    df_cut = recortar_serie_horizonte(df_evol, horizonte)
+    if df_cut.empty or "Dívidas Totais" not in df_cut.columns:
+        return fig
+
+    vals = [float(v) if v is not None and not pd.isna(v) else 0.0 for v in df_cut["Dívidas Totais"]]
+    textos = [""] * len(vals)
+    if vals:
+        textos[-1] = fmt_moeda_compacta(vals[-1], com_prefixo=True)
+
+    aplicar_tema_plotly(fig)
+    fig.add_trace(
+        go.Bar(
+            x=df_cut["Mes_Label"],
+            y=vals,
+            marker=dict(color=CORES_PATRIMONIO["Dívidas Totais"]),
+            text=textos,
+            textposition="outside",
+            cliponaxis=False,
+            textfont=dict(size=12, color=CORES_PATRIMONIO["Dívidas Totais"]),
+            customdata=[fmt_moeda_tesouraria(v) for v in vals],
+            hovertemplate="<b>%{x}</b><br>Dívidas: %{customdata}<extra></extra>",
+        )
+    )
+    max_v = max(vals) if vals else 0.0
+    tick_angle = 0 if horizonte == "Últimos 12 meses" else -35
+    fig.update_layout(
+        height=300,
+        showlegend=False,
+        yaxis=dict(
+            title="R$",
+            range=[0, max_v * 1.22 if max_v > 0 else 1],
+            automargin=True,
+        ),
+        xaxis=dict(title="", tickangle=tick_angle, automargin=True),
+        margin=dict(t=46, b=46 if tick_angle == 0 else 68, l=56, r=24),
+    )
+    return fig
+
+
+def construir_grafico_estoque(
+    df_evol: pd.DataFrame,
+    horizonte: str = "Últimos 12 meses",
+) -> go.Figure:
+    """Evolução Mensal do Estoque filtrando meses iniciais vazios e destacando último ponto."""
+    fig = go.Figure()
+    df_cut = recortar_serie_horizonte(df_evol, horizonte)
+    df_limpo = filtrar_estoque_inicial_vazio(df_cut)
+    if df_limpo.empty:
+        return fig
+
+    vals = [float(v) if v is not None and not pd.isna(v) else 0.0 for v in df_limpo["Estoque Total"]]
+    textos = [""] * len(vals)
+    if vals:
+        textos[-1] = fmt_moeda_compacta(vals[-1], com_prefixo=True)
+
+    aplicar_tema_plotly(fig)
+    fig.add_trace(
+        go.Scatter(
+            x=df_limpo["Mes_Label"],
+            y=vals,
+            mode="lines+markers+text",
+            line=dict(color=FOREST, width=2.5),
+            marker=dict(size=6, color=FOREST),
+            text=textos,
+            textposition="top center",
+            cliponaxis=False,
+            textfont=dict(size=12, color=FOREST),
+            customdata=[fmt_moeda_tesouraria(v) for v in vals],
+            hovertemplate="<b>%{x}</b><br>Estoque: %{customdata}<extra></extra>",
+        )
+    )
+    max_v = max(vals) if vals else 0.0
+    min_v = min(vals) if vals else 0.0
+    tick_angle = 0 if horizonte == "Últimos 12 meses" else -35
+    fig.update_layout(
+        height=300,
+        showlegend=False,
+        yaxis=dict(
+            title="R$",
+            range=[max(0.0, min_v * 0.85), max_v * 1.22 if max_v > 0 else 1],
+            automargin=True,
+        ),
+        xaxis=dict(title="", tickangle=tick_angle, automargin=True),
+        margin=dict(t=46, b=46 if tick_angle == 0 else 68, l=56, r=24),
+    )
+    return fig
 
 
 def _render_cabecalho_status(
@@ -516,61 +1052,19 @@ def _render_subaba_curto_prazo(posicao: Dict[str, Any]) -> None:
 
     with ef_card():
         st.markdown("#### Previsão de Caixa Livre · 14 dias")
+        st.caption("Barras mais suaves indicam fins de semana sem movimentação bancária.")
         if df_14.empty:
             st.info("Sem série de previsão de 14 dias disponível.")
         else:
-            cores = [
-                DANGER if (v is not None and v < 0) else ACCENT
-                for v in df_14["saldo_livre_num"]
-            ]
-            hover_vals = [fmt_moeda_tesouraria(v) for v in df_14["saldo_livre_num"]]
-
-            fig = go.Figure()
-            fig.add_trace(
-                go.Bar(
-                    x=df_14["Data"],
-                    y=df_14["saldo_livre_num"],
-                    name="Caixa Livre",
-                    marker_color=cores,
-                    customdata=hover_vals,
-                    hovertemplate="<b>%{x}</b><br>Caixa livre: %{customdata}<extra></extra>",
-                )
-            )
-            fig.add_trace(
-                go.Scatter(
-                    x=df_14["Data"],
-                    y=df_14["saldo_livre_num"],
-                    mode="lines+markers",
-                    name="Tendência",
-                    line=dict(color=FOREST, width=2.2),
-                    marker=dict(size=7, color=cores),
-                    customdata=hover_vals,
-                    hovertemplate="<b>%{x}</b><br>Caixa livre: %{customdata}<extra></extra>",
-                )
-            )
-            fig.add_hline(
-                y=0,
-                line_dash="dash",
-                line_color=DANGER,
-                line_width=1.5,
-                annotation_text="R$ 0",
-                annotation_position="top left",
-            )
-            fig.update_layout(
-                height=340,
-                showlegend=False,
-                yaxis_title="Saldo Livre (R$)",
-                xaxis_title="",
-                bargap=0.32,
-            )
-            aplicar_tema_plotly(fig)
+            fig = construir_grafico_previsao_14d(df_14)
             st.plotly_chart(fig, use_container_width=True)
 
-            st.dataframe(
-                df_14[["Data", "Tipo", "Recebimentos", "Pagamentos", "Resultado do dia", "Caixa livre"]],
-                use_container_width=True,
-                hide_index=True,
-            )
+            with st.expander("Ver detalhamento diário da projeção (14 dias)", expanded=False):
+                st.dataframe(
+                    df_14[["Data", "Tipo", "Recebimentos", "Pagamentos", "Resultado do dia", "Caixa livre"]],
+                    use_container_width=True,
+                    hide_index=True,
+                )
 
     with ef_card():
         st.markdown("#### Caixa dos últimos 8 dias")
@@ -581,26 +1075,28 @@ def _render_subaba_curto_prazo(posicao: Dict[str, Any]) -> None:
         if df_8.empty:
             st.info("Sem histórico recente dos últimos 8 dias.")
         else:
-            st.dataframe(df_8, use_container_width=True, hide_index=True)
+            try:
+                st.dataframe(estilizar_tabela_ultimos_8d(df_8), use_container_width=True, hide_index=True)
+            except Exception:
+                st.dataframe(df_8, use_container_width=True, hide_index=True)
 
     ant = montar_resumo_antecipacoes_corrente(posicao.get("antecipacoes_mes_corrente"))
     with ef_card():
-        st.markdown(f"#### Antecipações do Mês Corrente ({ant['mes_ano']})")
+        st.markdown(f"#### Antecipações · Mês Corrente ({ant['mes_ano']})")
         st.caption(
             esc_md(
-                f"Escopo exclusivo: **{ant['rotulo_escopo']}** — não mistura com os totais "
-                "do mês fechado (aba Saldos)."
+                f"Escopo exclusivo: **{ant['rotulo_escopo']}** — separado dos totais do mês fechado (Saldos)."
             )
         )
         c1, c2, c3, c4 = st.columns(4, gap="small")
         with c1:
-            kpi_card("Antecipações Bruto", ant["bruto_fmt"], tip="Soma de 'Total: R$ ...' na coluna R (Observações) no mês corrente.")
+            kpi_card("Bruto", ant["bruto_fmt"], tip="Soma de 'Total: R$ ...' na coluna R (Observações) no mês corrente.")
         with c2:
-            kpi_card("Antecipações Líquido", ant["liquido_fmt"], tip="Soma de Crédito de Antecipação (coluna G) no mês corrente.")
+            kpi_card("Líquido", ant["liquido_fmt"], tip="Soma de Crédito de Antecipação (coluna G) no mês corrente.")
         with c3:
-            kpi_card("Juros das Antecipações", ant["juros_fmt"], tip="Diferença Bruto − Líquido no mês em andamento.")
+            kpi_card("Juros", ant["juros_fmt"], tip="Diferença Bruto − Líquido no mês em andamento.")
         with c4:
-            kpi_card("Taxa Efetiva (%)", ant["taxa_fmt"], tip="Juros / Bruto × 100 no mês corrente.")
+            kpi_card("Taxa efetiva (%)", ant["taxa_fmt"], tip="Juros / Bruto × 100 no mês corrente.")
 
 
 def _render_subaba_mensal(
@@ -623,48 +1119,77 @@ def _render_subaba_mensal(
         st.info(f"Sem indicadores consolidados disponíveis para {mes_sel}.")
         return mes_sel
 
-    blocos = preparar_blocos_mensais(bloco)
+    cards = preparar_cards_painel_mensal(bloco)
 
-    col_esq, col_dir = st.columns(2, gap="medium")
-    with col_esq:
-        with ef_card():
-            st.markdown("#### Compras")
-            st.dataframe(pd.DataFrame(blocos["Compras"]), use_container_width=True, hide_index=True)
+    # Faixa 1 — 4 KPIs principais da operação
+    cols_f1 = st.columns(4, gap="small")
+    for col, item in zip(cols_f1, cards["faixa_1"]):
+        with col:
+            kpi_card(
+                item["label"],
+                item["value"],
+                delta=item.get("delta"),
+                delta_dir=item.get("delta_dir", "flat"),
+                tip=item.get("tip", ""),
+            )
 
-        with ef_card():
-            st.markdown("#### Prazos & Ciclo Financeiro")
-            st.dataframe(pd.DataFrame(blocos["Prazos & Ciclo Financeiro"]), use_container_width=True, hide_index=True)
+    # Faixa 2 — Ciclo Financeiro integrado (4 colunas simétricas)
+    with ef_card():
+        st.markdown("#### Ciclo Financeiro")
+        cols_f2 = st.columns(4, gap="small")
+        for col, item in zip(cols_f2, cards["faixa_2"]):
+            with col:
+                if item.get("destaque"):
+                    st.markdown(
+                        f"""
+<div class="ef-kpi" style="border:1.5px solid #2D6A4F;background:rgba(45,106,79,0.06);">
+  <div class="ef-kpi-label" style="font-weight:700;color:#2D6A4F;">{html.escape(item['label'])}</div>
+  <div class="ef-kpi-value" style="color:#1A2E24;">{html.escape(item['value'])}</div>
+  <div class="ef-kpi-delta flat">{html.escape(str(item.get('delta') or ''))}</div>
+</div>
+                        """,
+                        unsafe_allow_html=True,
+                    )
+                else:
+                    kpi_card(
+                        item["label"],
+                        item["value"],
+                        delta=item.get("delta"),
+                        delta_dir="flat",
+                        tip=item.get("tip", ""),
+                    )
 
+    # Faixa 3 — 2 cards simétricos lado a lado (Indicador | Valor)
+    c_esq, c_dir = st.columns(2, gap="medium")
+    with c_esq:
         with ef_card():
-            st.markdown("#### Produtividade")
-            st.dataframe(pd.DataFrame(blocos["Produtividade"]), use_container_width=True, hide_index=True)
-
-    with col_dir:
+            st.markdown("#### Compras & Estoque")
+            st.dataframe(cards["compras_estoque"], use_container_width=True, hide_index=True)
+    with c_dir:
         with ef_card():
-            st.markdown("#### Despesas & Produção")
-            st.dataframe(pd.DataFrame(blocos["Despesas & Produção"]), use_container_width=True, hide_index=True)
-
-        with ef_card():
-            st.markdown(f"#### Financiamento (Mês Fechado · {mes_sel})")
-            st.dataframe(pd.DataFrame(blocos["Financiamento (Mês Fechado)"]), use_container_width=True, hide_index=True)
+            st.markdown(f"#### Financiamento · Mês Fechado ({mes_sel})")
+            st.dataframe(cards["financiamento_fechado"], use_container_width=True, hide_index=True)
 
     meta = bloco.get("metadados_planilha") or {}
     att_info = ""
     if meta.get("atualizado_em_planilha"):
-        att_info = f" · Inputs manuais atualizados em {fmt_data_br(meta['atualizado_em_planilha'])}"
+        att_info = f" (atualizado em {fmt_data_br(meta['atualizado_em_planilha'])}"
         if meta.get("atualizado_por"):
-            att_info += f" ({meta['atualizado_por']})"
+            att_info += f" por {meta['atualizado_por']}"
+        att_info += ")"
 
-    st.caption(
-        esc_md(
-            "Fonte única por bloco: **FCerta** (`resultados_consolidados`: Faturamento e CMV Toda a Rede; "
-            "`fcerta_formulas_mensais`: Fórmulas com fallback sinalizado), "
-            "**Conta Azul** (`fluxo_caixa_consolidado`: Pessoal = DESPESAS_PESSOAL + ENCARGOS_PESSOAL), "
-            "**Saldos** (Estoque, Compras Pagas, Dívidas e Antecipações do mês fechado) e "
-            "**Alimentar Gestores** (apenas 4 inputs manuais: Pedidos - QIV, Perda de estoque, "
-            f"Pessoas e Fornecedores a pagar){att_info}."
+    origem_f = "Alimentar Gestores (fallback)" if bloco.get("formulas_fallback") else "FCerta (COUNT(DISTINCT NRRQU) em FC12100)"
+    with st.expander("Fontes e metodologia", expanded=False):
+        st.markdown(
+            esc_md(
+                f"- **Faturamento e CMV:** `resultados_consolidados` (FCerta · Toda a Rede, CMV líquido da dedução ANA; CMV em {mes_sel}: {fmt_moeda_tesouraria(bloco.get('cmv'))}).\n"
+                "- **Pessoal:** `fluxo_caixa_consolidado` (Conta Azul · critério 1A = `DESPESAS_PESSOAL + ENCARGOS_PESSOAL`, regime de caixa).\n"
+                f"- **Fórmulas:** origem atual `{origem_f}`.\n"
+                "- **Patrimônio e Financiamento:** aba `Saldos` (`saldos_patrimoniais_mensais`: Estoque Total, Compras Pagas, Dívidas Totais, Antecipações e Taxa PagSeguro Lojas).\n"
+                f"- **Inputs manuais:** aba `Alimentar Gestores` (Pedidos - QIV, Perda de estoque, Pessoas e Fornecedores a pagar){att_info}.\n"
+                "- **Fórmulas de prazo:** `PME = Estoque / CMV × 30` · `PMR = A Receber / Faturamento × 30` · `PMP = Fornecedores / Pedidos QIV × 30` · `Ciclo Financeiro = PME + PMR − PMP`."
+            )
         )
-    )
     return mes_sel
 
 
@@ -677,13 +1202,23 @@ def _render_subaba_patrimonio(
         st.info("Sem histórico patrimonial disponível em `saldos_patrimoniais_mensais`.")
         return
 
-    idx_default = meses.index(mes_padrao) if mes_padrao in meses else len(meses) - 1
-    mes_pat = st.selectbox(
-        "Mês fechado para detalhamento de dívidas e recebíveis:",
-        options=meses,
-        index=idx_default,
-        key="tesouraria_mes_patrimonio",
-    )
+    c_hor, c_mes = st.columns([1.6, 1.0], gap="medium")
+    with c_hor:
+        horizonte = st.radio(
+            "Horizonte histórico:",
+            options=list(HORIZONTES_PATRIMONIO),
+            index=0,
+            horizontal=True,
+            key="tesouraria_horizonte_patrimonio",
+        )
+    with c_mes:
+        idx_default = meses.index(mes_padrao) if mes_padrao in meses else len(meses) - 1
+        mes_pat = st.selectbox(
+            "Mês fechado (detalhamento):",
+            options=meses,
+            index=idx_default,
+            key="tesouraria_mes_patrimonio",
+        )
 
     dados = preparar_series_patrimonio(patrimonio, mes_pat)
     df_ev = dados["df_evolucao"]
@@ -691,34 +1226,8 @@ def _render_subaba_patrimonio(
     df_rec = dados["df_recebiveis_adquirente"]
 
     with ef_card():
-        st.markdown(f"#### Evolução Patrimonial Mensal ({meses[0]} → {meses[-1]})")
-        fig_ev = go.Figure()
-        series_cfg = [
-            ("Caixa Bancário", FOREST, "solid"),
-            ("A Receber Total", ACCENT, "solid"),
-            ("Dívidas Totais", DANGER, "dash"),
-            ("Posição Líquida", MINT, "solid"),
-        ]
-        for col, cor, dash in series_cfg:
-            if col not in df_ev.columns:
-                continue
-            vals = df_ev[col]
-            hover = [fmt_moeda_tesouraria(v) for v in vals]
-            fig_ev.add_trace(
-                go.Scatter(
-                    x=df_ev["Mês/Ano"],
-                    y=vals,
-                    mode="lines+markers",
-                    name=col,
-                    line=dict(color=cor, width=2.4, dash=dash),
-                    marker=dict(size=5),
-                    customdata=hover,
-                    hovertemplate=f"<b>%{{x}}</b><br>{col}: %{{customdata}}<extra></extra>",
-                )
-            )
-        fig_ev.add_hline(y=0, line_dash="dot", line_color=MUTED, line_width=1.0)
-        fig_ev.update_layout(height=360, yaxis_title="R$", xaxis_title="", hovermode="x unified")
-        aplicar_tema_plotly(fig_ev)
+        st.markdown(f"#### Evolução Patrimonial Mensal · {horizonte}")
+        fig_ev = construir_grafico_evolucao_patrimonial(df_ev, horizonte)
         st.plotly_chart(fig_ev, use_container_width=True)
 
     c_div, c_rec = st.columns(2, gap="medium")
@@ -729,89 +1238,79 @@ def _render_subaba_patrimonio(
                 st.info(f"Sem dívidas em aberto registradas em {mes_pat}.")
             else:
                 df_div_ord = df_div.sort_values("Valor_num", ascending=True)
-                fig_div = go.Figure(
+                fig_div = go.Figure()
+                aplicar_tema_plotly(fig_div)
+                fig_div.add_trace(
                     go.Bar(
                         x=df_div_ord["Valor_num"],
                         y=df_div_ord["Credor"],
                         orientation="h",
-                        marker_color=DANGER,
-                        customdata=df_div_ord["Saldo em aberto"],
-                        hovertemplate="<b>%{y}</b><br>%{customdata}<extra></extra>",
+                        marker=dict(color=CORES_PATRIMONIO["Dívidas Totais"]),
+                        text=[f"{v} ({p})" for v, p in zip(df_div_ord["Saldo em aberto"], df_div_ord["%"])],
+                        textposition="outside",
+                        cliponaxis=False,
+                        customdata=list(zip(df_div_ord["Saldo em aberto"], df_div_ord["%"])),
+                        hovertemplate="<b>%{y}</b><br>%{customdata[0]} (%{customdata[1]})<extra></extra>",
                     )
                 )
+                max_d = float(df_div_ord["Valor_num"].max() or 0.0)
                 fig_div.update_layout(
-                    height=max(240, 42 * len(df_div_ord) + 60),
-                    xaxis_title="R$",
-                    yaxis_title="",
+                    height=max(250, 42 * len(df_div_ord) + 60),
+                    xaxis=dict(title="R$", range=[0, max_d * 1.42 if max_d > 0 else 1], automargin=True),
+                    yaxis=dict(title="", automargin=True),
                     showlegend=False,
+                    margin=dict(t=24, b=40, l=12, r=36),
                 )
-                aplicar_tema_plotly(fig_div)
                 st.plotly_chart(fig_div, use_container_width=True)
-                st.dataframe(df_div[["Credor", "Saldo em aberto"]], use_container_width=True, hide_index=True)
+                st.dataframe(df_div[["Credor", "Saldo em aberto", "%"]], use_container_width=True, hide_index=True)
 
     with c_rec:
         with ef_card():
-            st.markdown(f"#### Composição de A Receber por Adquirente ({mes_pat})")
+            st.markdown(f"#### Composição de A Receber ({mes_pat})")
             if df_rec.empty:
                 st.info(f"Sem recebíveis detalhados registrados em {mes_pat}.")
             else:
                 df_rec_ord = df_rec.sort_values("Valor_num", ascending=True)
-                fig_rec = go.Figure(
+                fig_rec = go.Figure()
+                aplicar_tema_plotly(fig_rec)
+                fig_rec.add_trace(
                     go.Bar(
                         x=df_rec_ord["Valor_num"],
                         y=df_rec_ord["Adquirente"],
                         orientation="h",
-                        marker_color=ACCENT,
-                        customdata=df_rec_ord["A Receber"],
-                        hovertemplate="<b>%{y}</b><br>%{customdata}<extra></extra>",
+                        marker=dict(color=CORES_PATRIMONIO["A Receber Total"]),
+                        text=[f"{v} ({p})" for v, p in zip(df_rec_ord["A Receber"], df_rec_ord["%"])],
+                        textposition="outside",
+                        cliponaxis=False,
+                        customdata=list(zip(df_rec_ord["A Receber"], df_rec_ord["%"])),
+                        hovertemplate="<b>%{y}</b><br>%{customdata[0]} (%{customdata[1]})<extra></extra>",
                     )
                 )
+                max_r = float(df_rec_ord["Valor_num"].max() or 0.0)
                 fig_rec.update_layout(
-                    height=max(240, 42 * len(df_rec_ord) + 60),
-                    xaxis_title="R$",
-                    yaxis_title="",
+                    height=max(250, 42 * len(df_rec_ord) + 60),
+                    xaxis=dict(title="R$", range=[0, max_r * 1.42 if max_r > 0 else 1], automargin=True),
+                    yaxis=dict(title="", automargin=True),
                     showlegend=False,
+                    margin=dict(t=24, b=40, l=12, r=36),
                 )
-                aplicar_tema_plotly(fig_rec)
                 st.plotly_chart(fig_rec, use_container_width=True)
-                st.dataframe(df_rec[["Adquirente", "A Receber"]], use_container_width=True, hide_index=True)
+                st.dataframe(df_rec[["Adquirente", "A Receber", "%"]], use_container_width=True, hide_index=True)
 
     c_endiv, c_est = st.columns(2, gap="medium")
     with c_endiv:
         with ef_card():
-            st.markdown("#### Evolução Mensal do Endividamento")
-            vals_d = df_ev["Dívidas Totais"]
-            fig_endiv = go.Figure(
-                go.Bar(
-                    x=df_ev["Mês/Ano"],
-                    y=vals_d,
-                    marker_color=DANGER,
-                    customdata=[fmt_moeda_tesouraria(v) for v in vals_d],
-                    hovertemplate="<b>%{x}</b><br>Dívidas: %{customdata}<extra></extra>",
-                )
-            )
-            fig_endiv.update_layout(height=280, yaxis_title="R$", xaxis_title="", showlegend=False)
-            aplicar_tema_plotly(fig_endiv)
-            st.plotly_chart(fig_endiv, use_container_width=True)
+            st.markdown(f"#### Evolução Mensal do Endividamento · {horizonte}")
+            st.plotly_chart(construir_grafico_endividamento(df_ev, horizonte), use_container_width=True)
 
     with c_est:
         with ef_card():
-            st.markdown("#### Evolução Mensal do Estoque")
-            vals_e = df_ev["Estoque Total"]
-            fig_est = go.Figure(
-                go.Scatter(
-                    x=df_ev["Mês/Ano"],
-                    y=vals_e,
-                    mode="lines+markers",
-                    line=dict(color=FOREST, width=2.4),
-                    marker=dict(size=5, color=FOREST),
-                    customdata=[fmt_moeda_tesouraria(v) for v in vals_e],
-                    hovertemplate="<b>%{x}</b><br>Estoque: %{customdata}<extra></extra>",
-                )
-            )
-            fig_est.update_layout(height=280, yaxis_title="R$", xaxis_title="", showlegend=False)
-            aplicar_tema_plotly(fig_est)
-            st.plotly_chart(fig_est, use_container_width=True)
+            st.markdown(f"#### Evolução Mensal do Estoque · {horizonte}")
+            fig_est = construir_grafico_estoque(df_ev, horizonte)
+            if not fig_est.data:
+                st.info("Sem histórico de estoque disponível no horizonte selecionado.")
+            else:
+                st.plotly_chart(fig_est, use_container_width=True)
 
 
 def render_tesouraria(

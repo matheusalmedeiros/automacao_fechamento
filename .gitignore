@@ -1,6 +1,9 @@
 # Configurações locais e Chaves de Segurança
 .env
 .env.local
+secrets/
+*service-account*.json
+gcp-*.json
 
 # Regras de negócio operacionais (listas Ax / sementes) — não versionar
 config/business_rules.local.json

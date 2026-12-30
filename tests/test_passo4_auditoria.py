@@ -20,6 +20,7 @@ from src.schema import (
     DDL_FLUXO_CAIXA,
     DDL_RESULTADOS,
     DDL_SCHEMA_VERSION,
+    SCHEMA_VERSION,
     conectar_sqlite,
     garantir_schema,
     verificar_integridade,
@@ -69,7 +70,8 @@ def test_migration_v3_para_v4_lossless_backfill(tmp_path: Path):
     conn = conectar_sqlite(db_path, readonly=True)
     try:
         cur = conn.cursor()
-        assert cur.execute("SELECT MAX(version) FROM _schema_version").fetchone()[0] == 4
+        assert cur.execute("SELECT MAX(version) FROM _schema_version").fetchone()[0] == SCHEMA_VERSION
+        assert SCHEMA_VERSION >= 4
         assert cur.execute("PRAGMA journal_mode").fetchone()[0].lower() == "wal"
 
         total_linhas = cur.execute("SELECT COUNT(*) FROM caixa_lancamentos").fetchone()[0]

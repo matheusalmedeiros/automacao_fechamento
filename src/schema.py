@@ -9,7 +9,7 @@ from urllib.parse import quote
 
 from src.plano_contas import gerar_row_hash
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 
 DDL_RESULTADOS = '''
 CREATE TABLE IF NOT EXISTS resultados_consolidados (
@@ -89,6 +89,71 @@ CREATE TABLE IF NOT EXISTS caixa_conciliacao_faturamento (
 )
 '''
 
+DDL_TESOURARIA_DIARIA = '''
+CREATE TABLE IF NOT EXISTS tesouraria_diaria (
+    data TEXT PRIMARY KEY,
+    recebimentos REAL,
+    antecipacoes_debito REAL,
+    antecipacoes_credito REAL,
+    antecipacoes_bruto REAL,
+    pagamentos REAL,
+    resultado_dia REAL,
+    saldo_livre REAL,
+    pagbank_a_receber REAL,
+    mercado_livre_a_receber REAL,
+    observacoes TEXT,
+    tipo_dia TEXT NOT NULL,
+    atualizado_em TEXT NOT NULL
+)
+'''
+
+DDL_SALDOS_PATRIMONIAIS = '''
+CREATE TABLE IF NOT EXISTS saldos_patrimoniais_mensais (
+    mes_ano TEXT NOT NULL,
+    secao TEXT NOT NULL,
+    conta TEXT NOT NULL,
+    valor REAL,
+    eh_total INTEGER NOT NULL DEFAULT 0,
+    eh_pagseguro INTEGER NOT NULL DEFAULT 0,
+    eh_mercado_livre INTEGER NOT NULL DEFAULT 0,
+    atualizado_em TEXT NOT NULL,
+    PRIMARY KEY (mes_ano, secao, conta)
+)
+'''
+
+DDL_GESTORES_INPUTS = '''
+CREATE TABLE IF NOT EXISTS gestores_inputs_mensais (
+    mes_ano TEXT NOT NULL,
+    indicador TEXT NOT NULL,
+    valor REAL,
+    atualizado_em_planilha TEXT,
+    atualizado_por TEXT,
+    sincronizado_em TEXT NOT NULL,
+    PRIMARY KEY (mes_ano, indicador)
+)
+'''
+
+DDL_FCERTA_FORMULAS = '''
+CREATE TABLE IF NOT EXISTS fcerta_formulas_mensais (
+    mes_ano TEXT PRIMARY KEY,
+    qtde_formulas INTEGER NOT NULL,
+    origem TEXT NOT NULL,
+    atualizado_em TEXT NOT NULL
+)
+'''
+
+DDL_TESOURARIA_SYNC_LOG = '''
+CREATE TABLE IF NOT EXISTS tesouraria_sync_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    executado_em TEXT NOT NULL,
+    status TEXT NOT NULL,
+    linhas_caixa INTEGER NOT NULL DEFAULT 0,
+    linhas_saldos INTEGER NOT NULL DEFAULT 0,
+    meses_saldos INTEGER NOT NULL DEFAULT 0,
+    mensagem TEXT
+)
+'''
+
 DDL_SCHEMA_VERSION = '''
 CREATE TABLE IF NOT EXISTS _schema_version (
     version INTEGER NOT NULL,
@@ -103,6 +168,11 @@ INDEXES = [
     'CREATE INDEX IF NOT EXISTS idx_caixa_lanc_conta ON caixa_lancamentos(codigo_conta)',
     'CREATE INDEX IF NOT EXISTS idx_caixa_lanc_desc ON caixa_lancamentos(descricao)',
     'CREATE INDEX IF NOT EXISTS idx_caixa_aud_mes ON caixa_auditorias(mes_ano)',
+    'CREATE INDEX IF NOT EXISTS idx_tesouraria_diaria_tipo ON tesouraria_diaria(tipo_dia)',
+    'CREATE INDEX IF NOT EXISTS idx_saldos_patrimoniais_mes ON saldos_patrimoniais_mensais(mes_ano)',
+    'CREATE INDEX IF NOT EXISTS idx_saldos_patrimoniais_secao ON saldos_patrimoniais_mensais(secao)',
+    'CREATE INDEX IF NOT EXISTS idx_gestores_inputs_mes ON gestores_inputs_mensais(mes_ano)',
+    'CREATE INDEX IF NOT EXISTS idx_tesouraria_sync_log_exec ON tesouraria_sync_log(executado_em)',
 ]
 
 
@@ -300,6 +370,11 @@ def inicializar_schema(conn: sqlite3.Connection) -> None:
     _garantir_coluna_descricao(conn)
     cursor.execute(DDL_CAIXA_AUDITORIAS)
     cursor.execute(DDL_CAIXA_CONCILIACAO)
+    cursor.execute(DDL_TESOURARIA_DIARIA)
+    cursor.execute(DDL_SALDOS_PATRIMONIAIS)
+    cursor.execute(DDL_GESTORES_INPUTS)
+    cursor.execute(DDL_FCERTA_FORMULAS)
+    cursor.execute(DDL_TESOURARIA_SYNC_LOG)
     for idx_sql in INDEXES:
         cursor.execute(idx_sql)
     versao_atual = obter_versao_atual(conn)

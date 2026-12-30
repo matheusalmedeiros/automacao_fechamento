@@ -334,3 +334,90 @@ def listar_meses_caixa() -> list[str]:
         key=lambda m: pd.to_datetime(m, format="%m/%Y", errors="coerce"),
         reverse=True,
     )
+
+
+def salvar_formulas_mensais(
+    registros: list[dict] | pd.DataFrame,
+    *,
+    caminho_db: Path | str | None = None,
+) -> bool:
+    """Persiste contagem mensal de fórmulas (COUNT(DISTINCT NRRQU)) de forma atômica."""
+    if isinstance(registros, pd.DataFrame):
+        itens = registros.to_dict(orient="records")
+    else:
+        itens = list(registros or [])
+    if not itens:
+        logger.warning("Lista vazia para fcerta_formulas_mensais. Carga abortada.")
+        return False
+
+    db_path = Path(caminho_db) if caminho_db is not None else _obter_db()
+    garantir_schema(db_path)
+
+    agora = pd.Timestamp.now(tz="America/Sao_Paulo").isoformat(timespec="seconds")
+    payload: list[tuple[str, int, str, str]] = []
+    for item in itens:
+        mes_ano = str(item.get("mes_ano") or "").strip()
+        if not mes_ano:
+            continue
+        qtde = int(item.get("qtde_formulas") or 0)
+        origem = str(item.get("origem") or "FCERTA_FC12100").strip()
+        atualizado_em = str(item.get("atualizado_em") or agora).strip()
+        payload.append((mes_ano, qtde, origem, atualizado_em))
+
+    if not payload:
+        return False
+
+    try:
+        conn = conectar_sqlite(db_path, readonly=False)
+        try:
+            cursor = conn.cursor()
+            cursor.execute("BEGIN IMMEDIATE")
+            try:
+                cursor.executemany(
+                    """
+                    INSERT INTO fcerta_formulas_mensais (
+                        mes_ano, qtde_formulas, origem, atualizado_em
+                    ) VALUES (?, ?, ?, ?)
+                    ON CONFLICT(mes_ano) DO UPDATE SET
+                        qtde_formulas = excluded.qtde_formulas,
+                        origem = excluded.origem,
+                        atualizado_em = excluded.atualizado_em
+                    """,
+                    payload,
+                )
+                conn.commit()
+            except Exception:
+                conn.rollback()
+                raise
+            conn.execute("PRAGMA wal_checkpoint(PASSIVE)")
+        finally:
+            conn.close()
+        logger.info(f"Fórmulas mensais persistidas para {len(payload)} mês(es).")
+        return True
+    except Exception as e:
+        logger.exception(f"Falha de I/O em fcerta_formulas_mensais: {e}")
+        return False
+
+
+def carregar_formulas_mensais(
+    mes_ano: str | None = None,
+    *,
+    caminho_db: Path | str | None = None,
+) -> pd.DataFrame:
+    """Lê fcerta_formulas_mensais em modo somente leitura."""
+    db_path = Path(caminho_db) if caminho_db is not None else _obter_db_ro()
+    if db_path is None or not db_path.exists():
+        return pd.DataFrame()
+    conn = conectar_sqlite(db_path, readonly=True)
+    try:
+        if mes_ano:
+            return pd.read_sql(
+                "SELECT * FROM fcerta_formulas_mensais WHERE mes_ano = ?",
+                conn,
+                params=(mes_ano,),
+            )
+        return pd.read_sql("SELECT * FROM fcerta_formulas_mensais", conn)
+    except Exception:
+        return pd.DataFrame()
+    finally:
+        conn.close()

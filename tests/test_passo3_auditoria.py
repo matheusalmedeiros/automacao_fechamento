@@ -235,14 +235,14 @@ def test_sqlite_migration_v4_wal_backup_e_readonly(tmp_path: Path):
     garantir_schema(db)
     ok, msg = verificar_integridade(db)
     assert ok and msg == "ok"
-    assert SCHEMA_VERSION == 4
+    assert SCHEMA_VERSION >= 4
 
     conn_ro = conectar_sqlite(db, readonly=True)
     try:
         cnt = conn_ro.execute("SELECT COUNT(*) FROM resultados_consolidados").fetchone()[0]
         assert cnt == 1
         versao = conn_ro.execute("SELECT MAX(version) FROM _schema_version").fetchone()[0]
-        assert versao == 4
+        assert versao == SCHEMA_VERSION
         with pytest.raises(sqlite3.OperationalError):
             conn_ro.execute('INSERT INTO _schema_version (version) VALUES (99)')
     finally:

@@ -455,3 +455,216 @@ def test_blindagem_esc_md_em_tesouraria_py() -> None:
             continue
         if isinstance(arg0, ast.Constant) and isinstance(arg0.value, str):
             assert "$" not in arg0.value, f"Literal com '$' sem esc_md em st.{node.func.attr}: {arg0.value!r}"
+
+
+def _sample_previsao_30d() -> list[dict]:
+    """Reproduz o cenário do screenshot (29/12 +70k, 30/12 -10k 1º neg, 07/01 -279k vale) + vale pior no dia 22."""
+    inicio = dt.date(2026, 12, 29)
+    valores = [
+        70000.0,   # 0: 29/12 (ter.) positivo
+        -10000.0,  # 1: 30/12 (qua.) 1º negativo
+        -10000.0,  # 2: 31/12
+        -10000.0,  # 3: 01/01
+        -10000.0,  # 4: 02/01 (sáb.)
+        -10000.0,  # 5: 03/01 (dom.)
+        -119000.0, # 6: 04/01
+        -138000.0, # 7: 05/01
+        -126000.0, # 8: 06/01
+        -279000.0, # 9: 07/01 (vale em 14d!)
+        -263000.0, # 10: 08/01
+        -263000.0, # 11: 09/01 (sáb.)
+        -263000.0, # 12: 10/01 (dom.)
+        -187000.0, # 13: 11/01
+    ]
+    for i in range(14, 30):
+        valores.append(-345000.0 if i == 21 else -150000.0 + (i - 14) * 5000.0)
+    rows = []
+    for i, val in enumerate(valores):
+        d = inicio + dt.timedelta(days=i)
+        rows.append(
+            {
+                "data": d.isoformat(),
+                "recebimentos": 10000.0,
+                "pagamentos": -20000.0,
+                "resultado_dia": -10000.0,
+                "saldo_livre": val,
+                "tipo_dia": "realizado" if i == 0 else "previsto",
+            }
+        )
+    return rows
+
+
+def test_grafico_previsao_7_14_30_dias_e_anotacoes_sem_sobreposicao() -> None:
+    serie_30 = _sample_previsao_30d()
+
+    # 14 dias: eixo X DD/MM (dia sem.), todas as barras rotuladas, 1º neg à direita e Vale abaixo de -279k
+    df_14 = ui_tes.preparar_tabela_previsao(serie_30[:14])
+    fig_14 = ui_tes.construir_grafico_previsao(df_14, dias=14)
+    assert "(ter.)" in fig_14.data[0].x[0]
+    assert all(t != "" for t in fig_14.data[0].text)
+
+    ann_prim = next(a for a in fig_14.layout.annotations if "1º negativo" in a.text)
+    ann_vale = next(a for a in fig_14.layout.annotations if "Vale" in a.text)
+    assert "30/12" in ann_prim.text
+    assert float(ann_prim.ax) > 0
+    assert ann_prim.xanchor == "left"  # nunca cobre 29/12 à esquerda!
+    assert "07/01" in ann_vale.text and "-R$ 279k" in ann_vale.text
+    assert float(ann_vale.yshift) < 0
+    assert float(ann_vale.ay) > 0
+    assert ann_vale.yanchor == "top"
+    span_14 = 70000.0 - (-279000.0)
+    assert float(fig_14.layout.yaxis.range[0]) <= -279000.0 - span_14 * 0.45
+
+    # 30 dias: eixo X encurtado DD/MM, altura maior, rótulos filtrados e vale recalculado (-R$ 345k)
+    df_30 = ui_tes.preparar_tabela_previsao(serie_30)
+    fig_30 = ui_tes.construir_grafico_previsao(df_30, dias=30)
+    assert all("(" not in lbl for lbl in fig_30.data[0].x)
+    assert int(fig_30.layout.height) >= 400
+    textos_30 = list(fig_30.data[0].text)
+    assert sum(1 for t in textos_30 if t != "") < 30
+    assert textos_30[0] != "" and textos_30[-1] != "" and textos_30[1] != "" and textos_30[21] != ""
+    ann_vale_30 = next(a for a in fig_30.layout.annotations if "Vale" in a.text)
+    assert "-R$ 345k" in ann_vale_30.text
+
+    # 7 dias sem negativo: zero anotações
+    serie_pos = [
+        {"data": (dt.date(2026, 12, 29) + dt.timedelta(days=i)).isoformat(), "saldo_livre": 50000.0, "tipo_dia": "previsto"}
+        for i in range(9)
+    ]
+    serie_pos[8]["saldo_livre"] = -12000.0  # negativo só no dia 9
+    fig_7 = ui_tes.construir_grafico_previsao(ui_tes.preparar_tabela_previsao(serie_pos[:7]), dias=7)
+    assert len(fig_7.layout.annotations) == 0
+    fig_14_neg9 = ui_tes.construir_grafico_previsao(ui_tes.preparar_tabela_previsao(serie_pos), dias=14)
+    assert len(fig_14_neg9.layout.annotations) == 1  # idx_primeiro == idx_vale
+
+    # Caso especial: 1º negativo perto da borda direita -> flutua acima da barra positiva anterior
+    serie_borda = [
+        {"data": (dt.date(2026, 12, 29) + dt.timedelta(days=i)).isoformat(), "saldo_livre": 80000.0, "tipo_dia": "previsto"}
+        for i in range(7)
+    ]
+    serie_borda[5]["saldo_livre"] = -15000.0
+    serie_borda[6]["saldo_livre"] = -60000.0
+    fig_borda = ui_tes.construir_grafico_previsao(ui_tes.preparar_tabela_previsao(serie_borda), dias=7)
+    ann_prim_b = next(a for a in fig_borda.layout.annotations if "1º negativo" in a.text)
+    assert ann_prim_b.ayref == "y"
+    assert float(ann_prim_b.ay) > 80000.0
+    assert float(fig_borda.layout.yaxis.range[1]) > float(ann_prim_b.ay)
+
+
+def test_subaba_renomeada_curto_prazo_e_nota_parcial() -> None:
+    fake_st = MagicMock()
+    fake_st.session_state = {}
+    fake_st.columns.side_effect = lambda spec, **kw: [MagicMock() for _ in range(len(spec) if isinstance(spec, (list, tuple)) else int(spec))]
+    fake_st.tabs.side_effect = lambda labels: [MagicMock() for _ in labels]
+    fake_st.segmented_control.return_value = "30 dias"
+    fake_st.button.return_value = False
+
+    parcial = {
+        "dia_ref": "2026-12-28",
+        "dias_solicitados": 30,
+        "dias_disponiveis": 21,
+        "parcial": True,
+        "registros": _sample_previsao_30d()[:21],
+    }
+    with (
+        patch.object(ui_tes, "st", fake_st),
+        patch.object(ui_tes, "section_header"),
+        patch.object(ui_tes, "kpi_card"),
+        patch.object(ui_tes, "ef_card"),
+    ):
+        ui_tes.render_tesouraria(
+            _sample_posicao(),
+            {"meses": []},
+            None,
+            lambda _m: {"disponivel": False},
+            carregar_previsao_fn=lambda d: parcial,
+        )
+
+    tabs_labels = fake_st.tabs.call_args[0][0]
+    assert tabs_labels[0] == "Curto Prazo"
+    assert "Curto Prazo (8d & 14d)" not in tabs_labels
+    captions = [str(c[0][0]) for c in fake_st.caption.call_args_list if c[0]]
+    assert any("Exibindo 21 de 30 dias disponíveis na planilha" in c for c in captions)
+    exp_labels = [str(c[0][0]) for c in fake_st.expander.call_args_list if c[0]]
+    assert any("30 dias" in e for e in exp_labels)
+
+
+def test_botao_sync_manual_credenciais_cooldown_sucesso_e_lock_ocupado() -> None:
+    pos = _sample_posicao()
+    tz = ZoneInfo("America/Sao_Paulo")
+    agora = dt.datetime.now(tz)
+
+    def _make_fake_st(*, clicou: bool, state: dict | None = None) -> MagicMock:
+        m = MagicMock()
+        m.session_state = state if state is not None else {}
+        m.columns.side_effect = lambda spec, **kw: [MagicMock() for _ in range(len(spec) if isinstance(spec, (list, tuple)) else int(spec))]
+        m.button.return_value = clicou
+        return m
+
+    # 1. Sem credenciais -> desabilitado com tooltip explicativo
+    st_nc = _make_fake_st(clicou=False)
+    with patch.object(ui_tes, "st", st_nc):
+        ui_tes._render_cabecalho_status(
+            pos,
+            None,
+            executar_sync_fn=lambda *_a: {"ok": True},
+            credenciais_status={"configurado": False, "motivo": "Configure as variáveis."},
+        )
+    assert st_nc.button.call_args.kwargs["disabled"] is True
+    assert "Configure as variáveis." in st_nc.button.call_args.kwargs["help"]
+
+    # 2. Cooldown ativo -> desabilitado com segundos restantes
+    st_cd = _make_fake_st(clicou=False, state={"tesouraria_ultimo_sync_manual_ts": agora.isoformat(timespec="seconds")})
+    with patch.object(ui_tes, "st", st_cd):
+        ui_tes._render_cabecalho_status(
+            pos,
+            None,
+            executar_sync_fn=lambda *_a: {"ok": True},
+            credenciais_status={"configurado": True, "motivo": ""},
+        )
+    assert st_cd.button.call_args.kwargs["disabled"] is True
+    assert "Aguarde" in st_cd.button.call_args.kwargs["help"]
+
+    # 3. Clique bem-sucedido -> executa sync, limpa cache, grava feedback e rerun
+    limpar_mock = MagicMock()
+    sync_mock = MagicMock(
+        return_value={
+            "ok": True,
+            "codigo": "OK",
+            "executado_em": "2026-12-31T08:15:00-03:00",
+            "mensagem": "Planilha atualizada em 31/12 às 08:15 (60 dias em Caixa, 49 meses em Saldos).",
+        }
+    )
+    state_ok: dict = {}
+    st_ok = _make_fake_st(clicou=True, state=state_ok)
+    with patch.object(ui_tes, "st", st_ok):
+        ui_tes._render_cabecalho_status(
+            pos,
+            None,
+            executar_sync_fn=sync_mock,
+            limpar_cache_fn=limpar_mock,
+            credenciais_status={"configurado": True, "motivo": ""},
+        )
+    sync_mock.assert_called_once()
+    limpar_mock.assert_called_once()
+    st_ok.rerun.assert_called_once()
+    assert state_ok["tesouraria_sync_feedback"]["ok"] is True
+
+    # 4. Lock ocupado -> warning amigável sem rerun e sem travar cooldown
+    state_lk: dict = {}
+    st_lk = _make_fake_st(clicou=True, state=state_lk)
+    with patch.object(ui_tes, "st", st_lk):
+        ui_tes._render_cabecalho_status(
+            pos,
+            None,
+            executar_sync_fn=lambda *_a: {
+                "ok": False,
+                "codigo": "LOCK_OCUPADO",
+                "mensagem": "Já existe uma sincronização em andamento.",
+            },
+            limpar_cache_fn=MagicMock(),
+            credenciais_status={"configurado": True, "motivo": ""},
+        )
+    st_lk.warning.assert_called_once()
+    st_lk.rerun.assert_not_called()
+    assert "tesouraria_ultimo_sync_manual_ts" not in state_lk

@@ -12,22 +12,31 @@ Execução:
 from __future__ import annotations
 
 import argparse
+import contextlib
 import datetime as dt
+import errno
 import json
 import math
 import os
 import re
 import sqlite3
 import sys
+import threading
+import time
 import unicodedata
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
 from zoneinfo import ZoneInfo
+
+try:
+    import fcntl as _FCNTL
+except ImportError:
+    _FCNTL = None  # type: ignore[assignment]
 
 import requests
 from dotenv import load_dotenv
 
-from src.config import PATHS
+from src.config import BASE_DIR, PATHS
 from src.schema import conectar_sqlite, garantir_schema, obter_caminho_db
 from src.utils import configurar_logger
 
@@ -40,6 +49,9 @@ RANGE_CAIXA = "Caixa!A:S"
 RANGE_SALDOS = "Saldos!A1:ZZ120"
 RANGE_ALIMENTAR = "Alimentar Gestores!A1:D25"
 DEFAULT_MIN_DIAS_CAIXA = 30
+DEFAULT_SYNC_LOCK_PATH = BASE_DIR / "tmp" / "fcerta_etl.lock"
+SYNC_MANUAL_COOLDOWN_SEGUNDOS = 60
+_LOCAL_SYNC_THREAD_LOCK = threading.Lock()
 
 FORMULA_ERROR_TOKENS = frozenset({
     "#REF!",
@@ -119,10 +131,15 @@ _RE_REDACT = re.compile(
     r"(Bearer\s+[A-Za-z0-9\-._~+/]+=*|private_key[^\n]*|-----BEGIN [A-Z ]+-----[\s\S]*?-----END [A-Z ]+-----)",
     re.IGNORECASE,
 )
+_RE_PATHS_SENSIVEIS = re.compile(r"([A-Za-z]:\\[^\s'\"]+|/home/[^\s'\"]+)")
 
 
 class DataQualityError(RuntimeError):
     """Lançada quando o lote da planilha falha no Data Quality Gate (fail-closed)."""
+
+
+class SyncLockOcupadoError(RuntimeError):
+    """Lançada quando já existe outro sync ou ETL segurando o lock compartilhado."""
 
 
 def _agora_brt() -> dt.datetime:
@@ -1062,6 +1079,238 @@ def sincronizar_tesouraria(
             except Exception as log_exc:
                 logger.error(f"Falha ao gravar tesouraria_sync_log: {sanitizar_mensagem(log_exc)}")
         raise
+
+
+def _parse_timestamp_cooldown(
+    valor: dt.datetime | float | int | str | None,
+    tz_ref: dt.tzinfo | None,
+) -> dt.datetime | None:
+    if valor is None:
+        return None
+    ts_dt: dt.datetime | None = None
+    if isinstance(valor, dt.datetime):
+        ts_dt = valor
+    elif isinstance(valor, (int, float)) and not isinstance(valor, bool):
+        if math.isnan(valor) or math.isinf(valor):
+            return None
+        try:
+            ts_dt = dt.datetime.fromtimestamp(float(valor), tz=tz_ref or dt.timezone.utc)
+        except (OSError, OverflowError, ValueError):
+            return None
+    elif isinstance(valor, str):
+        s = valor.strip()
+        if not s:
+            return None
+        try:
+            ts_dt = dt.datetime.fromisoformat(s)
+        except ValueError:
+            return None
+    else:
+        return None
+
+    if ts_dt.tzinfo is None and tz_ref is not None:
+        ts_dt = ts_dt.replace(tzinfo=tz_ref)
+    elif ts_dt.tzinfo is not None and tz_ref is not None:
+        ts_dt = ts_dt.astimezone(tz_ref)
+    return ts_dt
+
+
+def verificar_credenciais_tesouraria(
+    *,
+    spreadsheet_id: str | None = None,
+    sa_path: Path | str | None = None,
+) -> dict[str, Any]:
+    """Valida se as credenciais Google Sheets estão presentes sem vazar caminhos ou segredos."""
+    sheet_id = (spreadsheet_id if spreadsheet_id is not None else os.getenv("TESOURARIA_SHEETS_ID") or "").strip()
+    sa_raw = str(sa_path if sa_path is not None else os.getenv("TESOURARIA_GCP_SA_PATH") or "").strip()
+    if not sheet_id or not sa_raw:
+        return {
+            "configurado": False,
+            "motivo": (
+                "Sync sob demanda indisponível: configure TESOURARIA_SHEETS_ID "
+                "e TESOURARIA_GCP_SA_PATH neste ambiente."
+            ),
+        }
+    p_sa = Path(sa_raw)
+    if not p_sa.exists() or not p_sa.is_file():
+        return {
+            "configurado": False,
+            "motivo": (
+                "Sync sob demanda indisponível: arquivo de credencial Google Sheets "
+                "não encontrado neste ambiente."
+            ),
+        }
+    return {"configurado": True, "motivo": ""}
+
+
+def avaliar_cooldown_sync_manual(
+    ultimo_sync_log: dict[str, Any] | None = None,
+    ultimo_clique_ts: dt.datetime | float | str | None = None,
+    *,
+    now: dt.datetime | None = None,
+    cooldown_segundos: int = SYNC_MANUAL_COOLDOWN_SEGUNDOS,
+) -> dict[str, Any]:
+    """Impede cliques repetidos dentro da janela de cooldown (padrão: 60s)."""
+    agora = now or _agora_brt()
+    tz_ref = agora.tzinfo
+    candidatos = [
+        _parse_timestamp_cooldown(ultimo_clique_ts, tz_ref),
+        _parse_timestamp_cooldown((ultimo_sync_log or {}).get("executado_em"), tz_ref),
+    ]
+    validos = [c for c in candidatos if c is not None]
+    if not validos:
+        return {"em_cooldown": False, "restantes": 0, "motivo": ""}
+
+    mais_recente = max(validos)
+    decorrido = (agora - mais_recente).total_seconds()
+    if 0.0 <= decorrido < float(cooldown_segundos):
+        restantes = max(1, int(math.ceil(float(cooldown_segundos) - decorrido)))
+        return {
+            "em_cooldown": True,
+            "restantes": restantes,
+            "motivo": (
+                f"Aguarde {restantes}s antes de atualizar novamente "
+                f"(cooldown de {int(cooldown_segundos)}s)."
+            ),
+        }
+    return {"em_cooldown": False, "restantes": 0, "motivo": ""}
+
+
+@contextlib.contextmanager
+def adquirir_lock_sync(
+    lock_path: Path | str | None = None,
+    *,
+    timeout_segundos: float = 2.0,
+    poll_interval: float = 0.2,
+) -> Iterator[None]:
+    """Lock compartilhado contra concorrência com cron/ETL do FCerta (fcntl no Linux)."""
+    msg_ocupado = (
+        "Já existe uma sincronização em andamento (ETL ou atualização da planilha). "
+        "Aguarde alguns instantes e tente novamente."
+    )
+    target_lock = Path(lock_path) if lock_path is not None else DEFAULT_SYNC_LOCK_PATH
+    target_lock.parent.mkdir(parents=True, exist_ok=True)
+
+    if _FCNTL is not None:
+        f = open(target_lock, "a+", encoding="utf-8")
+        adquirido = False
+        deadline = time.monotonic() + max(0.0, float(timeout_segundos))
+        try:
+            while True:
+                try:
+                    _FCNTL.flock(f.fileno(), _FCNTL.LOCK_EX | _FCNTL.LOCK_NB)
+                    adquirido = True
+                    break
+                except OSError as exc:
+                    if exc.errno not in (errno.EAGAIN, errno.EACCES) and not isinstance(exc, BlockingIOError):
+                        raise
+                    if time.monotonic() >= deadline:
+                        raise SyncLockOcupadoError(msg_ocupado) from exc
+                    restante = max(0.0, deadline - time.monotonic())
+                    time.sleep(min(max(0.01, float(poll_interval)), restante))
+            yield
+        finally:
+            if adquirido:
+                try:
+                    _FCNTL.flock(f.fileno(), _FCNTL.LOCK_UN)
+                except OSError:
+                    pass
+            f.close()
+    else:
+        timeout = max(0.0, float(timeout_segundos))
+        if timeout <= 0.0:
+            adquirido = _LOCAL_SYNC_THREAD_LOCK.acquire(blocking=False)
+        else:
+            adquirido = _LOCAL_SYNC_THREAD_LOCK.acquire(timeout=timeout)
+        if not adquirido:
+            raise SyncLockOcupadoError(msg_ocupado)
+        try:
+            yield
+        finally:
+            _LOCAL_SYNC_THREAD_LOCK.release()
+
+
+def _formatar_erro_amigavel_sync(exc: Exception) -> str:
+    """Converte exceções em mensagem segura para UI sem stacktrace, tokens ou caminhos internos."""
+    if isinstance(exc, DataQualityError):
+        detalhe = _RE_PATHS_SENSIVEIS.sub("[caminho]", sanitizar_mensagem(exc))
+        return f"Atualização rejeitada pelo controle de qualidade (base anterior preservada): {detalhe}"
+    if isinstance(exc, requests.RequestException):
+        return (
+            "Não foi possível conectar à API do Google Sheets neste momento. "
+            "A base anterior foi preservada; tente novamente em alguns instantes."
+        )
+    msg_limpa = _RE_PATHS_SENSIVEIS.sub("[caminho]", sanitizar_mensagem(exc))
+    if not msg_limpa:
+        return "Falha inesperada ao atualizar a planilha. A base anterior foi preservada."
+    return f"Não foi possível atualizar a planilha: {msg_limpa[:320]}"
+
+
+def executar_sync_sob_demanda(
+    *,
+    db_path: Path | None = None,
+    lock_path: Path | str | None = None,
+    lock_timeout: float = 2.0,
+    cooldown_segundos: int = SYNC_MANUAL_COOLDOWN_SEGUNDOS,
+    ultimo_sync_log: dict[str, Any] | None = None,
+    ultimo_clique_ts: dt.datetime | float | str | None = None,
+    now: dt.datetime | None = None,
+    lote_bruto: dict[str, list[list[Any]]] | None = None,
+    spreadsheet_id: str | None = None,
+    sa_path: Path | str | None = None,
+) -> dict[str, Any]:
+    """Executa sync manual com guardas de credenciais, cooldown de 60s e lock compartilhado."""
+    if lote_bruto is None:
+        cred = verificar_credenciais_tesouraria(spreadsheet_id=spreadsheet_id, sa_path=sa_path)
+        if not cred["configurado"]:
+            return {"ok": False, "codigo": "NAO_CONFIGURADO", "mensagem": cred["motivo"]}
+
+    cd = avaliar_cooldown_sync_manual(
+        ultimo_sync_log,
+        ultimo_clique_ts,
+        now=now,
+        cooldown_segundos=cooldown_segundos,
+    )
+    if cd["em_cooldown"]:
+        return {
+            "ok": False,
+            "codigo": "COOLDOWN",
+            "mensagem": cd["motivo"],
+            "restantes": cd["restantes"],
+        }
+
+    try:
+        with adquirir_lock_sync(lock_path=lock_path, timeout_segundos=lock_timeout):
+            resumo = sincronizar_tesouraria(
+                db_path=db_path,
+                spreadsheet_id=spreadsheet_id,
+                sa_path=sa_path,
+                dry_run=False,
+                lote_bruto=lote_bruto,
+            )
+    except SyncLockOcupadoError as exc:
+        return {"ok": False, "codigo": "LOCK_OCUPADO", "mensagem": str(exc)}
+    except DataQualityError as exc:
+        return {"ok": False, "codigo": "QUALITY_GATE", "mensagem": _formatar_erro_amigavel_sync(exc)}
+    except Exception as exc:
+        return {"ok": False, "codigo": "ERRO_API", "mensagem": _formatar_erro_amigavel_sync(exc)}
+
+    executado_em = str(resumo.get("executado_em") or "")
+    try:
+        quando = dt.datetime.fromisoformat(executado_em).strftime("%d/%m às %H:%M")
+    except ValueError:
+        quando = executado_em[:16] or "agora"
+
+    return {
+        "ok": True,
+        "codigo": "OK",
+        "executado_em": executado_em,
+        "mensagem": (
+            f"Planilha atualizada em {quando} "
+            f"({resumo['linhas_caixa']} dias em Caixa, {resumo['meses_saldos']} meses em Saldos)."
+        ),
+        "resumo": resumo,
+    }
 
 
 def build_parser() -> argparse.ArgumentParser:

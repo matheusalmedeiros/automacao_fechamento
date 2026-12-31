@@ -106,8 +106,10 @@ from src.tesouraria_metrics import (
     carregar_bloco_mensal,
     carregar_patrimonio_e_dividas,
     carregar_posicao_diaria,
+    carregar_previsao_caixa_livre,
     carregar_ultimo_sync_tesouraria,
 )
+from src.tesouraria_sheets_sync import executar_sync_sob_demanda
 from src.plano_contas import LIMITE_ALTO_RISCO
 from src.report_executivo import (
     gerar_excel_fechamento_bytes,
@@ -253,6 +255,37 @@ def _carregar_tesouraria_sync_log_cached(cache_key: tuple[int, int, int, int]) -
 def carregar_tesouraria_sync_log() -> dict | None:
     res = _carregar_tesouraria_sync_log_cached(_sqlite_cache_key(DB_PATH))
     return dict(res) if isinstance(res, dict) else None
+
+
+@st.cache_data(show_spinner=False, max_entries=4)
+def _carregar_tesouraria_previsao_cached(
+    cache_key: tuple[int, int, int, int],
+    dias: int,
+) -> dict:
+    return carregar_previsao_caixa_livre(DB_PATH, dias=dias)
+
+
+def carregar_tesouraria_previsao(dias: int = 14) -> dict:
+    return dict(_carregar_tesouraria_previsao_cached(_sqlite_cache_key(DB_PATH), int(dias)))
+
+
+def limpar_cache_tesouraria() -> None:
+    _carregar_tesouraria_posicao_cached.clear()
+    _carregar_tesouraria_patrimonio_cached.clear()
+    _carregar_tesouraria_bloco_mensal_cached.clear()
+    _carregar_tesouraria_sync_log_cached.clear()
+    _carregar_tesouraria_previsao_cached.clear()
+
+
+def executar_sync_tesouraria_manual(
+    ultimo_sync_log: dict | None = None,
+    ultimo_clique_ts=None,
+) -> dict:
+    return executar_sync_sob_demanda(
+        db_path=DB_PATH,
+        ultimo_sync_log=ultimo_sync_log,
+        ultimo_clique_ts=ultimo_clique_ts,
+    )
 
 
 def _status_icon(status: str) -> str:
@@ -1620,6 +1653,9 @@ if df_geral.empty:
                 carregar_tesouraria_patrimonio(),
                 carregar_tesouraria_sync_log(),
                 carregar_tesouraria_bloco_mensal,
+                carregar_previsao_fn=carregar_tesouraria_previsao,
+                executar_sync_fn=executar_sync_tesouraria_manual,
+                limpar_cache_fn=limpar_cache_tesouraria,
             )
         except Exception as err_tes:
             render_tesouraria(None, None, None, carregar_tesouraria_bloco_mensal, erro_carga=str(err_tes))
@@ -1679,6 +1715,9 @@ else:
                 carregar_tesouraria_patrimonio(),
                 carregar_tesouraria_sync_log(),
                 carregar_tesouraria_bloco_mensal,
+                carregar_previsao_fn=carregar_tesouraria_previsao,
+                executar_sync_fn=executar_sync_tesouraria_manual,
+                limpar_cache_fn=limpar_cache_tesouraria,
             )
         except Exception as err_tes:
             render_tesouraria(None, None, None, carregar_tesouraria_bloco_mensal, erro_carga=str(err_tes))

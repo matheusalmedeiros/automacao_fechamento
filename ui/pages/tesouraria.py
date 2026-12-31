@@ -10,10 +10,26 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
+from src.tesouraria_metrics import (
+    HORIZONTE_PREVISAO_PADRAO,
+    HORIZONTES_PREVISAO_DIAS,
+    filtrar_previsao_horizonte,
+)
+from src.tesouraria_sheets_sync import (
+    SYNC_MANUAL_COOLDOWN_SEGUNDOS,
+    avaliar_cooldown_sync_manual,
+    verificar_credenciais_tesouraria,
+)
 from ui.components import ef_card, esc_md, kpi_card, section_header
 from ui.theme import ACCENT, DANGER, FOREST, MUTED, aplicar_tema_plotly
 
 _DIAS_SEMANA_PT = ("seg.", "ter.", "qua.", "qui.", "sex.", "sáb.", "dom.")
+OPCOES_HORIZONTE_PREVISAO: Tuple[Tuple[str, int], ...] = (
+    ("7 dias", 7),
+    ("14 dias", 14),
+    ("30 dias", 30),
+)
+_MAPA_LABEL_HORIZONTE: Dict[str, int] = dict(OPCOES_HORIZONTE_PREVISAO)
 _MESES_CURTOS_PT = (
     "", "Jan", "Fev", "Mar", "Abr", "Mai", "Jun",
     "Jul", "Ago", "Set", "Out", "Nov", "Dez",
@@ -132,6 +148,16 @@ def fmt_data_br(data_iso: str | None) -> str:
     try:
         d = dt.date.fromisoformat(str(data_iso)[:10])
         return d.strftime("%d/%m/%Y")
+    except ValueError:
+        return str(data_iso)
+
+
+def fmt_data_curta(data_iso: str | None) -> str:
+    if not data_iso:
+        return "—"
+    try:
+        d = dt.date.fromisoformat(str(data_iso)[:10])
+        return d.strftime("%d/%m")
     except ValueError:
         return str(data_iso)
 
@@ -259,16 +285,17 @@ def _eh_fim_de_semana(data_iso: str) -> bool:
         return False
 
 
-def preparar_tabela_previsao_14d(previsao_14: List[Dict[str, Any]]) -> pd.DataFrame:
-    """Monta DataFrame numérico e formatado para gráfico e tabela de previsão 14 dias."""
+def preparar_tabela_previsao(previsao: List[Dict[str, Any]]) -> pd.DataFrame:
+    """Monta DataFrame numérico e formatado para gráfico e tabela de previsão (7, 14 ou 30 dias)."""
     linhas = []
-    for r in previsao_14 or []:
+    for r in previsao or []:
         d_iso = str(r.get("data") or "")
         sl = r.get("saldo_livre")
         linhas.append(
             {
                 "data_iso": d_iso,
                 "Data": fmt_data_curta_sem(d_iso),
+                "Data_curta": fmt_data_curta(d_iso),
                 "Tipo": "Realizado" if str(r.get("tipo_dia") or "") == "realizado" else "Previsto",
                 "eh_fds": _eh_fim_de_semana(d_iso),
                 "Recebimentos": fmt_moeda_tesouraria(r.get("recebimentos")),
@@ -281,16 +308,60 @@ def preparar_tabela_previsao_14d(previsao_14: List[Dict[str, Any]]) -> pd.DataFr
     return pd.DataFrame(linhas)
 
 
-def construir_grafico_previsao_14d(df_14: pd.DataFrame) -> go.Figure:
-    """Gráfico executivo somente-barras (14 dias) com rótulos compactos, fds suave e até 2 anotações."""
+def preparar_tabela_previsao_14d(previsao_14: List[Dict[str, Any]]) -> pd.DataFrame:
+    """Wrapper retrocompatível para previsão de 14 dias."""
+    return preparar_tabela_previsao(previsao_14)
+
+
+def _indices_rotulos_30d(
+    vals: List[float],
+    datas_iso: List[str],
+    neg_indices: List[int],
+) -> set[int]:
+    """Seleciona índices críticos + segundas espaçadas para evitar rótulos encavalados em 30 dias."""
+    n = len(vals)
+    if n == 0:
+        return set()
+    obrigatorios: set[int] = {0, n - 1}
+    if neg_indices:
+        obrigatorios.add(neg_indices[0])
+        obrigatorios.add(min(neg_indices, key=lambda i: vals[i]))
+    idx_pico = max(range(n), key=lambda i: vals[i])
+    if vals[idx_pico] > 0:
+        obrigatorios.add(idx_pico)
+
+    selecionados = set(obrigatorios)
+    for i, iso in enumerate(datas_iso):
+        if i in selecionados:
+            continue
+        try:
+            eh_segunda = dt.date.fromisoformat(iso[:10]).weekday() == 0
+        except ValueError:
+            eh_segunda = False
+        if eh_segunda and all(abs(i - j) >= 2 for j in selecionados):
+            selecionados.add(i)
+    return selecionados
+
+
+def construir_grafico_previsao(df_prev: pd.DataFrame, *, dias: int = 14) -> go.Figure:
+    """Gráfico executivo somente-barras parametrizado (7/14/30 dias) sem sobreposição de anotações."""
     fig = go.Figure()
-    if df_14 is None or df_14.empty:
+    if df_prev is None or df_prev.empty:
         return fig
 
-    vals = [float(v) if v is not None and not pd.isna(v) else 0.0 for v in df_14["saldo_livre_num"]]
-    datas_x = list(df_14["Data"])
-    datas_iso = list(df_14["data_iso"])
-    fds_flags = list(df_14["eh_fds"]) if "eh_fds" in df_14.columns else [_eh_fim_de_semana(d) for d in datas_iso]
+    vals = [float(v) if v is not None and not pd.isna(v) else 0.0 for v in df_prev["saldo_livre_num"]]
+    datas_iso = list(df_prev["data_iso"])
+    datas_full = list(df_prev["Data"])
+    modo_30 = (int(dias) >= 30) or (len(vals) > 16)
+    if modo_30:
+        datas_x = (
+            list(df_prev["Data_curta"])
+            if "Data_curta" in df_prev.columns
+            else [fmt_data_curta(d) for d in datas_iso]
+        )
+    else:
+        datas_x = datas_full
+    fds_flags = list(df_prev["eh_fds"]) if "eh_fds" in df_prev.columns else [_eh_fim_de_semana(d) for d in datas_iso]
 
     cores: List[str] = []
     for v, fds in zip(vals, fds_flags):
@@ -299,7 +370,28 @@ def construir_grafico_previsao_14d(df_14: pd.DataFrame) -> go.Figure:
         else:
             cores.append("rgba(22, 163, 74, 0.40)" if fds else "rgba(22, 163, 74, 0.90)")
 
-    textos_barra = [fmt_moeda_compacta(v, com_sinal=True) for v in vals]
+    neg_indices = [i for i, v in enumerate(vals) if v < 0]
+    if modo_30:
+        idxs_rotulo = _indices_rotulos_30d(vals, datas_iso, neg_indices)
+        textos_barra = [
+            fmt_moeda_compacta(v, com_sinal=True) if i in idxs_rotulo else ""
+            for i, v in enumerate(vals)
+        ]
+        bar_font_size = 9.5
+        tick_angle = -45
+        tick_font = dict(size=10)
+        fig_height = 420
+        bargap = 0.22
+        margin = dict(t=66, b=66, l=58, r=28)
+    else:
+        textos_barra = [fmt_moeda_compacta(v, com_sinal=True) for v in vals]
+        bar_font_size = 11
+        tick_angle = -25
+        tick_font = dict(size=11)
+        fig_height = 370
+        bargap = 0.28
+        margin = dict(t=60, b=56, l=56, r=24)
+
     hover_vals = [fmt_moeda_tesouraria(v) for v in vals]
     tipos_dia = ["Fim de semana" if f else "Dia útil" for f in fds_flags]
 
@@ -312,9 +404,9 @@ def construir_grafico_previsao_14d(df_14: pd.DataFrame) -> go.Figure:
             text=textos_barra,
             textposition="outside",
             cliponaxis=False,
-            textfont=dict(size=11),
-            customdata=list(zip(hover_vals, tipos_dia)),
-            hovertemplate="<b>%{x}</b> (%{customdata[1]})<br>Caixa livre: %{customdata[0]}<extra></extra>",
+            textfont=dict(size=bar_font_size),
+            customdata=list(zip(hover_vals, tipos_dia, datas_full)),
+            hovertemplate="<b>%{customdata[2]}</b> (%{customdata[1]})<br>Caixa livre: %{customdata[0]}<extra></extra>",
         )
     )
 
@@ -328,46 +420,48 @@ def construir_grafico_previsao_14d(df_14: pd.DataFrame) -> go.Figure:
     max_v = max(vals) if vals else 0.0
     min_v = min(vals) if vals else 0.0
     span = max(max_v - min_v, abs(max_v), abs(min_v), 10000.0)
-    y_top = (max_v + span * 0.28) if max_v > 0 else span * 0.22
-    y_bot = (min_v - span * 0.34) if min_v < 0 else -span * 0.12
+    y_top = (max_v + span * 0.32) if max_v > 0 else span * 0.28
+    y_bot = (min_v - span * 0.50) if min_v < 0 else -span * 0.12
 
     aplicar_tema_plotly(fig)
     fig.update_layout(
-        height=370,
+        height=fig_height,
         showlegend=False,
         yaxis=dict(
             title="Saldo Livre (R$)",
             range=[y_bot, y_top],
             automargin=True,
         ),
-        xaxis=dict(title="", automargin=True, tickangle=-25),
-        bargap=0.28,
-        margin=dict(t=58, b=54, l=56, r=24),
+        xaxis=dict(title="", automargin=True, tickangle=tick_angle, tickfont=tick_font),
+        bargap=bargap,
+        margin=margin,
     )
 
-    # Até 2 anotações automáticas limpas (1º negativo + pior vale), posicionadas na base sem sobrepor rótulos
-    neg_indices = [i for i, v in enumerate(vals) if v < 0]
+    # Anotações dinâmicas (1º negativo + pior vale) sem sobrepor barra anterior nem rótulo da barra
+    n = len(vals)
     if neg_indices:
         idx_primeiro = neg_indices[0]
         idx_vale = min(neg_indices, key=lambda i: vals[i])
 
         def _dd_mm(iso: str) -> str:
-            try:
-                return dt.date.fromisoformat(iso[:10]).strftime("%d/%m")
-            except ValueError:
-                return iso
+            return fmt_data_curta(iso)
+
+        xanchor_vale = "left" if idx_vale == 0 else ("right" if idx_vale == n - 1 else "center")
 
         if idx_primeiro == idx_vale:
             fig.add_annotation(
                 x=datas_x[idx_vale],
                 y=vals[idx_vale],
+                yshift=-22,
                 text=f"1º negativo / Vale: {fmt_moeda_compacta(vals[idx_vale], com_prefixo=True)} ({_dd_mm(datas_iso[idx_vale])})",
                 showarrow=True,
                 arrowhead=2,
                 arrowsize=0.8,
                 arrowcolor="#DC2626",
                 ax=0,
-                ay=34,
+                ay=22,
+                xanchor=xanchor_vale,
+                yanchor="top",
                 font=dict(size=11, color="#991B1B"),
                 bgcolor="#FEE2E2",
                 bordercolor="#FCA5A5",
@@ -375,32 +469,70 @@ def construir_grafico_previsao_14d(df_14: pd.DataFrame) -> go.Figure:
                 borderpad=3,
             )
         else:
+            if idx_primeiro <= n - 3:
+                viz_dir_pos = [
+                    vals[j]
+                    for j in range(idx_primeiro + 1, min(n, idx_primeiro + 5))
+                    if vals[j] > 0
+                ]
+                ann_prim_kwargs: Dict[str, Any] = dict(
+                    x=datas_x[idx_primeiro],
+                    y=0,
+                    axref="pixel",
+                    ax=38,
+                    xanchor="left",
+                    yanchor="bottom",
+                )
+                if viz_dir_pos:
+                    y_clear = max(viz_dir_pos) + span * 0.18
+                    y_top = max(y_top, y_clear + span * 0.22)
+                    ann_prim_kwargs.update(ayref="y", ay=y_clear)
+                else:
+                    ann_prim_kwargs.update(ayref="pixel", ay=-42)
+            else:
+                max_esq = max(
+                    (vals[j] for j in range(max(0, idx_primeiro - 4), idx_primeiro) if vals[j] > 0),
+                    default=0.0,
+                )
+                y_clear = max_esq + span * 0.18
+                y_top = max(y_top, y_clear + span * 0.22)
+                ann_prim_kwargs = dict(
+                    x=datas_x[idx_primeiro],
+                    y=0,
+                    axref="pixel",
+                    ax=-28,
+                    ayref="y",
+                    ay=y_clear,
+                    xanchor="right",
+                    yanchor="bottom",
+                )
+
             fig.add_annotation(
-                x=datas_x[idx_primeiro],
-                y=0,
                 text=f"1º negativo: {_dd_mm(datas_iso[idx_primeiro])} ({fmt_moeda_compacta(vals[idx_primeiro], com_prefixo=True)})",
                 showarrow=True,
                 arrowhead=2,
                 arrowsize=0.8,
                 arrowcolor="#B45309",
-                ax=-18,
-                ay=-36,
                 font=dict(size=11, color="#92400E"),
                 bgcolor="#FEF3C7",
                 bordercolor="#FCD34D",
                 borderwidth=1,
                 borderpad=3,
+                **ann_prim_kwargs,
             )
             fig.add_annotation(
                 x=datas_x[idx_vale],
                 y=vals[idx_vale],
+                yshift=-22,
                 text=f"Vale: {fmt_moeda_compacta(vals[idx_vale], com_prefixo=True)} ({_dd_mm(datas_iso[idx_vale])})",
                 showarrow=True,
                 arrowhead=2,
                 arrowsize=0.8,
                 arrowcolor="#DC2626",
                 ax=0,
-                ay=34,
+                ay=22,
+                xanchor=xanchor_vale,
+                yanchor="top",
                 font=dict(size=11, color="#991B1B"),
                 bgcolor="#FEE2E2",
                 bordercolor="#FCA5A5",
@@ -408,7 +540,13 @@ def construir_grafico_previsao_14d(df_14: pd.DataFrame) -> go.Figure:
                 borderpad=3,
             )
 
+    fig.update_yaxes(range=[y_bot, y_top])
     return fig
+
+
+def construir_grafico_previsao_14d(df_14: pd.DataFrame, *, dias: int = 14) -> go.Figure:
+    """Wrapper retrocompatível para o gráfico de previsão de caixa livre."""
+    return construir_grafico_previsao(df_14, dias=dias)
 
 
 def preparar_tabela_ultimos_8d(
@@ -923,6 +1061,10 @@ def construir_grafico_estoque(
 def _render_cabecalho_status(
     posicao: Dict[str, Any],
     sync_log: Optional[Dict[str, Any]],
+    *,
+    executar_sync_fn: Optional[Callable[[Optional[Dict[str, Any]], Any], Dict[str, Any]]] = None,
+    limpar_cache_fn: Optional[Callable[[], None]] = None,
+    credenciais_status: Optional[Dict[str, Any]] = None,
 ) -> None:
     badge = badge_status_caixa(posicao.get("status_caixa"))
     frescor = avaliar_frescor_sync(sync_log)
@@ -936,9 +1078,20 @@ def _render_cabecalho_status(
     }
     f_bg, f_fg, f_bd = frescor_cores.get(frescor["nivel"], frescor_cores["neutro"])
 
-    st.markdown(
-        f"""
-<div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:4px 0 14px 0;">
+    feedback = st.session_state.pop("tesouraria_sync_feedback", None)
+    if isinstance(feedback, dict) and feedback.get("mensagem"):
+        msg_fb = esc_md(str(feedback["mensagem"]))
+        if feedback.get("ok"):
+            try:
+                st.toast(msg_fb, icon="✅")
+            except Exception:
+                pass
+            st.success(msg_fb)
+        else:
+            st.error(msg_fb)
+
+    selos_html = f"""
+<div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:4px 0 10px 0;">
   <span style="display:inline-flex;align-items:center;padding:4px 12px;border-radius:999px;
         font-size:12px;font-weight:700;letter-spacing:0.04em;
         background:{badge['bg']};color:{badge['fg']};border:1px solid {badge['border']};">
@@ -952,9 +1105,68 @@ def _render_cabecalho_status(
     {html.escape(frescor['texto'])}
   </span>
 </div>
-        """,
-        unsafe_allow_html=True,
-    )
+    """
+
+    if executar_sync_fn is None:
+        st.markdown(selos_html, unsafe_allow_html=True)
+    else:
+        col_info, col_btn = st.columns([4.2, 1.4], gap="small", vertical_alignment="center")
+        with col_info:
+            st.markdown(selos_html, unsafe_allow_html=True)
+        with col_btn:
+            cred = (
+                credenciais_status
+                if credenciais_status is not None
+                else verificar_credenciais_tesouraria()
+            )
+            ultimo_clique_ts = st.session_state.get("tesouraria_ultimo_sync_manual_ts")
+            cd = avaliar_cooldown_sync_manual(
+                sync_log,
+                ultimo_clique_ts,
+                cooldown_segundos=SYNC_MANUAL_COOLDOWN_SEGUNDOS,
+            )
+            if not cred.get("configurado"):
+                desabilitado = True
+                tooltip = str(cred.get("motivo") or "Credenciais Google Sheets não configuradas.")
+            elif cd.get("em_cooldown"):
+                desabilitado = True
+                tooltip = str(cd.get("motivo") or "Aguarde antes de atualizar novamente.")
+            else:
+                desabilitado = False
+                tooltip = (
+                    "Busca agora a planilha de Tesouraria (Google Sheets) "
+                    "com validação de qualidade e recarrega os dados."
+                )
+
+            clicou = st.button(
+                "↻ Atualizar planilha agora",
+                key="tesouraria_btn_sync_manual",
+                disabled=desabilitado,
+                help=tooltip,
+                use_container_width=True,
+            )
+
+        if clicou and not desabilitado:
+            with st.spinner("Sincronizando planilha de Tesouraria..."):
+                res = executar_sync_fn(sync_log, ultimo_clique_ts)
+            codigo = str((res or {}).get("codigo") or "")
+            msg_res = str((res or {}).get("mensagem") or "Resposta inválida ao atualizar planilha.")
+            if res and res.get("ok"):
+                st.session_state["tesouraria_ultimo_sync_manual_ts"] = (
+                    res.get("executado_em") or _agora_brt().isoformat(timespec="seconds")
+                )
+                st.session_state["tesouraria_sync_feedback"] = {"ok": True, "mensagem": msg_res}
+                if limpar_cache_fn is not None:
+                    limpar_cache_fn()
+                st.rerun()
+            elif codigo in ("LOCK_OCUPADO", "COOLDOWN", "NAO_CONFIGURADO"):
+                st.warning(esc_md(msg_res))
+            else:
+                st.session_state["tesouraria_ultimo_sync_manual_ts"] = _agora_brt().isoformat(timespec="seconds")
+                st.session_state["tesouraria_sync_feedback"] = {"ok": False, "mensagem": msg_res}
+                if limpar_cache_fn is not None:
+                    limpar_cache_fn()
+                st.rerun()
 
     if frescor["nivel"] == "erro" and frescor.get("detalhe"):
         st.warning(esc_md(f"Última tentativa de sync retornou erro: {frescor['detalhe']}"))
@@ -1047,21 +1259,68 @@ def _render_faixa_5_kpis(posicao: Dict[str, Any]) -> None:
     )
 
 
-def _render_subaba_curto_prazo(posicao: Dict[str, Any]) -> None:
-    df_14 = preparar_tabela_previsao_14d(posicao.get("previsao_14_dias") or [])
+def _selecionar_horizonte_previsao() -> int:
+    opcoes = [lbl for lbl, _ in OPCOES_HORIZONTE_PREVISAO]
+    default_label = "14 dias"
+    if hasattr(st, "segmented_control"):
+        escolha = st.segmented_control(
+            "Horizonte da previsão",
+            options=opcoes,
+            default=default_label,
+            selection_mode="single",
+            label_visibility="collapsed",
+            key="tesouraria_horizonte_previsao",
+        )
+    else:
+        escolha = st.radio(
+            "Horizonte da previsão",
+            options=opcoes,
+            index=1,
+            horizontal=True,
+            label_visibility="collapsed",
+            key="tesouraria_horizonte_previsao",
+        )
+    if escolha in _MAPA_LABEL_HORIZONTE:
+        return _MAPA_LABEL_HORIZONTE[str(escolha)]
+    return HORIZONTE_PREVISAO_PADRAO
 
+
+def _render_subaba_curto_prazo(
+    posicao: Dict[str, Any],
+    *,
+    carregar_previsao_fn: Optional[Callable[[int], Dict[str, Any]]] = None,
+) -> None:
     with ef_card():
-        st.markdown("#### Previsão de Caixa Livre · 14 dias")
-        st.caption("Barras mais suaves indicam fins de semana sem movimentação bancária.")
-        if df_14.empty:
-            st.info("Sem série de previsão de 14 dias disponível.")
+        c_tit, c_sel = st.columns([3.0, 1.5], gap="small", vertical_alignment="center")
+        with c_sel:
+            dias = _selecionar_horizonte_previsao()
+        if dias not in HORIZONTES_PREVISAO_DIAS:
+            dias = HORIZONTE_PREVISAO_PADRAO
+        with c_tit:
+            st.markdown(f"#### Previsão de Caixa Livre · {dias} dias")
+
+        if carregar_previsao_fn is not None:
+            prev_info = carregar_previsao_fn(dias)
         else:
-            fig = construir_grafico_previsao_14d(df_14)
+            fonte_prev = posicao.get("previsao_30_dias") or posicao.get("previsao_14_dias") or []
+            prev_info = filtrar_previsao_horizonte(fonte_prev, posicao.get("dia_ref"), dias=dias)
+
+        registros_prev = prev_info.get("registros") or []
+        dias_disp = int(prev_info.get("dias_disponiveis") or len(registros_prev))
+        st.caption("Barras mais suaves indicam fins de semana sem movimentação bancária.")
+        if prev_info.get("parcial") and 0 < dias_disp < dias:
+            st.caption(esc_md(f"Exibindo {dias_disp} de {dias} dias disponíveis na planilha"))
+
+        df_prev = preparar_tabela_previsao(registros_prev)
+        if df_prev.empty:
+            st.info(f"Sem série de previsão de {dias} dias disponível.")
+        else:
+            fig = construir_grafico_previsao(df_prev, dias=dias)
             st.plotly_chart(fig, use_container_width=True)
 
-            with st.expander("Ver detalhamento diário da projeção (14 dias)", expanded=False):
+            with st.expander(f"Ver detalhamento diário da projeção ({dias} dias)", expanded=False):
                 st.dataframe(
-                    df_14[["Data", "Tipo", "Recebimentos", "Pagamentos", "Resultado do dia", "Caixa livre"]],
+                    df_prev[["Data", "Tipo", "Recebimentos", "Pagamentos", "Resultado do dia", "Caixa livre"]],
                     use_container_width=True,
                     hide_index=True,
                 )
@@ -1320,11 +1579,15 @@ def render_tesouraria(
     carregar_bloco_fn: Callable[[Optional[str]], Dict[str, Any]],
     *,
     erro_carga: str = "",
+    carregar_previsao_fn: Optional[Callable[[int], Dict[str, Any]]] = None,
+    executar_sync_fn: Optional[Callable[[Optional[Dict[str, Any]], Any], Dict[str, Any]]] = None,
+    limpar_cache_fn: Optional[Callable[[], None]] = None,
+    credenciais_status: Optional[Dict[str, Any]] = None,
 ) -> None:
     """Renderiza a aba de 1º nível Tesouraria & Gestores."""
     section_header(
         "Tesouraria & Gestores",
-        "Posição diária de caixa, previsão de 14 dias, indicadores mensais em fonte única e evolução patrimonial.",
+        "Posição diária de caixa, previsão de caixa livre (7/14/30 dias), indicadores mensais em fonte única e evolução patrimonial.",
         tip="Sincronizado automaticamente 3x/dia da planilha de Tesouraria + bases oficiais FCerta e Conta Azul.",
         kicker="Tesouraria",
     )
@@ -1338,19 +1601,31 @@ def render_tesouraria(
     meses_saldos = pat.get("meses") or []
 
     if not pos.get("dia_ref") and not meses_saldos:
-        _render_cabecalho_status({"status_caixa": "SEM DADO", "dia_ref": None}, sync_log)
+        _render_cabecalho_status(
+            {"status_caixa": "SEM DADO", "dia_ref": None},
+            sync_log,
+            executar_sync_fn=executar_sync_fn,
+            limpar_cache_fn=limpar_cache_fn,
+            credenciais_status=credenciais_status,
+        )
         st.info(
             "Os dados de Tesouraria & Gestores ainda não foram sincronizados neste banco. "
             "Assim que o sync automático de Tesouraria (3x/dia) ou `python -m src.tesouraria_sheets_sync` "
-            "executar, a posição diária, previsão de 14 dias e histórico patrimonial aparecerão aqui."
+            "executar, a posição diária, previsão de caixa livre e histórico patrimonial aparecerão aqui."
         )
         return
 
-    _render_cabecalho_status(pos, sync_log)
+    _render_cabecalho_status(
+        pos,
+        sync_log,
+        executar_sync_fn=executar_sync_fn,
+        limpar_cache_fn=limpar_cache_fn,
+        credenciais_status=credenciais_status,
+    )
     _render_faixa_5_kpis(pos)
 
     tab_cp, tab_mensal, tab_pat = st.tabs([
-        "Curto Prazo (8d & 14d)",
+        "Curto Prazo",
         "Painel Mensal & Prazos",
         "Patrimônio & Dívidas (Histórico)",
     ])
@@ -1359,7 +1634,7 @@ def render_tesouraria(
         if not pos.get("dia_ref"):
             st.info("Ainda não há registros diários sincronizados em `tesouraria_diaria`.")
         else:
-            _render_subaba_curto_prazo(pos)
+            _render_subaba_curto_prazo(pos, carregar_previsao_fn=carregar_previsao_fn)
 
     mes_escolhido: Optional[str] = meses_saldos[-1] if meses_saldos else None
     with tab_mensal:

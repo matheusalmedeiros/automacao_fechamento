@@ -9,8 +9,11 @@ from __future__ import annotations
 import datetime as dt
 import sqlite3
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
 import pytest
+import requests
 
 from src.database import carregar_formulas_mensais, salvar_formulas_mensais
 from src.schema import SCHEMA_VERSION, conectar_sqlite, garantir_schema, verificar_integridade
@@ -19,13 +22,20 @@ from src.tesouraria_metrics import (
     carregar_bloco_mensal,
     carregar_patrimonio_e_dividas,
     carregar_posicao_diaria,
+    carregar_previsao_caixa_livre,
 )
+from src import tesouraria_sheets_sync as sync_mod
 from src.tesouraria_sheets_sync import (
     DataQualityError,
+    SyncLockOcupadoError,
+    adquirir_lock_sync,
+    avaliar_cooldown_sync_manual,
+    executar_sync_sob_demanda,
     extrair_antecipacoes_bruto,
     parse_saldos_values,
     sanitizar_mensagem,
     sincronizar_tesouraria,
+    verificar_credenciais_tesouraria,
 )
 
 _EXCEL_EPOCH = dt.date(1899, 12, 30)
@@ -661,3 +671,216 @@ def test_bloco_mensal_calcula_variacao_mom_11_vs_10_2026(tmp_path: Path) -> None
     assert mom["pessoal_pct_faturamento"] == pytest.approx(round((575410.77 / 1442437.32) * 100.0, 2))
     assert mom["estoque_total_mom_pct"] == pytest.approx(round(((420000.0 - 410000.0) / 410000.0) * 100.0, 2))
     assert mom["total_dividas_mom_pct"] == pytest.approx(round(((130000.0 - 140000.0) / 140000.0) * 100.0, 2))
+
+
+def test_previsao_parametrizada_7_14_30_dias_e_parcial(tmp_path: Path) -> None:
+    db_cheio = tmp_path / "cheio.db"
+    lote_cheio = _fixture_planilha_real_28_12()
+    # Estende de 12/01/2027 até 02/02/2027 -> mais de 30 dias a partir de 28/12/2026
+    for i in range(1, 23):
+        d_ext = dt.date(2027, 1, 11) + dt.timedelta(days=i)
+        lote_cheio["caixa"].append(
+            _montar_linha_caixa(
+                d_ext,
+                receb=30000.0,
+                pagamentos=-20000.0,
+                saldo_livre=90000.0 + i * 1000.0,
+                pagbank=None,
+                ml=None,
+            )
+        )
+    sincronizar_tesouraria(
+        db_path=db_cheio,
+        dry_run=False,
+        ref_date=dt.date(2026, 12, 29),
+        lote_bruto=lote_cheio,
+    )
+
+    for dias in (7, 14, 30):
+        res = carregar_previsao_caixa_livre(db_cheio, dias=dias, ref_date=dt.date(2026, 12, 29))
+        assert res["dia_ref"] == "2026-12-28"
+        assert res["dias_solicitados"] == dias
+        assert res["dias_disponiveis"] == dias
+        assert res["parcial"] is False
+        assert len(res["registros"]) == dias
+
+    with pytest.raises(ValueError, match="Horizonte inválido"):
+        carregar_previsao_caixa_livre(db_cheio, dias=10, ref_date=dt.date(2026, 12, 29))
+
+    # Cenário parcial: planilha com 21 dias disponíveis ao pedir 30 dias
+    db_parcial = tmp_path / "parcial.db"
+    lote_parcial = _fixture_planilha_real_28_12()
+    # _fixture tem 28/12..11/01 (15 dias) -> adiciona mais 6 dias (12/01..17/01) = 21 dias
+    for i in range(1, 7):
+        d_ext = dt.date(2027, 1, 11) + dt.timedelta(days=i)
+        lote_parcial["caixa"].append(
+            _montar_linha_caixa(
+                d_ext,
+                receb=20000.0,
+                pagamentos=-15000.0,
+                saldo_livre=50000.0 + i * 500.0,
+                pagbank=None,
+                ml=None,
+            )
+        )
+    sincronizar_tesouraria(
+        db_path=db_parcial,
+        dry_run=False,
+        ref_date=dt.date(2026, 12, 29),
+        lote_bruto=lote_parcial,
+    )
+
+    res_p = carregar_previsao_caixa_livre(db_parcial, dias=30, ref_date=dt.date(2026, 12, 29))
+    assert res_p["dias_solicitados"] == 30
+    assert res_p["dias_disponiveis"] == 21
+    assert res_p["parcial"] is True
+    assert len(res_p["registros"]) == 21
+
+    # retrocompatibilidade em carregar_posicao_diaria
+    pos = carregar_posicao_diaria(db_parcial, ref_date=dt.date(2026, 12, 29))
+    assert len(pos["previsao_14_dias"]) == 14
+    assert len(pos["previsao_30_dias"]) == 21
+
+
+def test_sync_sob_demanda_guardas_credenciais_cooldown_lock_e_erros(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    db_path = tmp_path / "sync_manual.db"
+    lock_path = tmp_path / "fcerta_etl.lock"
+    sa_file = tmp_path / "sa.json"
+    sa_file.write_text("{}", encoding="utf-8")
+
+    # 1. Ambiente sem variáveis de credenciais -> NAO_CONFIGURADO sem exceção
+    monkeypatch.delenv("TESOURARIA_SHEETS_ID", raising=False)
+    monkeypatch.delenv("TESOURARIA_GCP_SA_PATH", raising=False)
+    cred_vazio = verificar_credenciais_tesouraria()
+    assert cred_vazio["configurado"] is False
+    res_nc = executar_sync_sob_demanda(db_path=db_path, lock_path=lock_path)
+    assert res_nc["ok"] is False
+    assert res_nc["codigo"] == "NAO_CONFIGURADO"
+
+    # Arquivo SA inexistente -> NAO_CONFIGURADO sem vazar caminho completo
+    monkeypatch.setenv("TESOURARIA_SHEETS_ID", "sheet-teste")
+    monkeypatch.setenv("TESOURARIA_GCP_SA_PATH", str(tmp_path / "nao_existe_sa.json"))
+    cred_arq = verificar_credenciais_tesouraria()
+    assert cred_arq["configurado"] is False
+    assert str(tmp_path) not in cred_arq["motivo"]
+
+    # 2. Cooldown de 60s via ultimo_clique_ts e via ultimo_sync_log
+    agora = dt.datetime(2026, 12, 31, 9, 0, 30, tzinfo=dt.timezone(dt.timedelta(hours=-3)))
+    cd_clique = avaliar_cooldown_sync_manual(
+        None,
+        agora - dt.timedelta(seconds=20),
+        now=agora,
+        cooldown_segundos=60,
+    )
+    assert cd_clique["em_cooldown"] is True
+    assert cd_clique["restantes"] == 40
+
+    cd_log = avaliar_cooldown_sync_manual(
+        {"executado_em": (agora - dt.timedelta(seconds=15)).isoformat(timespec="seconds")},
+        None,
+        now=agora,
+        cooldown_segundos=60,
+    )
+    assert cd_log["em_cooldown"] is True
+    assert cd_log["restantes"] == 45
+
+    res_cd = executar_sync_sob_demanda(
+        db_path=db_path,
+        lock_path=lock_path,
+        ultimo_clique_ts=agora - dt.timedelta(seconds=10),
+        now=agora,
+        lote_bruto=_fixture_planilha_real_28_12(),
+    )
+    assert res_cd["ok"] is False
+    assert res_cd["codigo"] == "COOLDOWN"
+    assert res_cd["restantes"] == 50
+
+    cd_liberado = avaliar_cooldown_sync_manual(
+        {"executado_em": (agora - dt.timedelta(seconds=61)).isoformat(timespec="seconds")},
+        None,
+        now=agora,
+        cooldown_segundos=60,
+    )
+    assert cd_liberado["em_cooldown"] is False
+
+    # 3. Lock POSIX ocupado (fcntl mockado no Windows) -> LOCK_OCUPADO sem chamar sync
+    def _flock_ocupado(_fd: int, _op: int) -> None:
+        raise BlockingIOError(11, "Resource temporarily unavailable")
+
+    fake_fcntl = SimpleNamespace(LOCK_EX=2, LOCK_NB=4, LOCK_UN=8, flock=_flock_ocupado)
+    with patch.object(sync_mod, "_FCNTL", fake_fcntl):
+        with pytest.raises(SyncLockOcupadoError):
+            with adquirir_lock_sync(lock_path=lock_path, timeout_segundos=0.0):
+                pass
+        with patch.object(sync_mod, "sincronizar_tesouraria") as mock_sync:
+            res_lock = executar_sync_sob_demanda(
+                db_path=db_path,
+                lock_path=lock_path,
+                lock_timeout=0.0,
+                lote_bruto=_fixture_planilha_real_28_12(),
+            )
+            assert res_lock["ok"] is False
+            assert res_lock["codigo"] == "LOCK_OCUPADO"
+            mock_sync.assert_not_called()
+
+    # 4. Sucesso com lote_bruto
+    res_ok = executar_sync_sob_demanda(
+        db_path=db_path,
+        lock_path=lock_path,
+        lock_timeout=0.1,
+        now=agora,
+        lote_bruto=_fixture_planilha_real_28_12(),
+    )
+    assert res_ok["ok"] is True
+    assert res_ok["codigo"] == "OK"
+    assert "Planilha atualizada em" in res_ok["mensagem"]
+
+    # 5. Quality Gate rejeita #REF! e preserva base anterior
+    lote_ref = _fixture_planilha_real_28_12()
+    lote_ref["caixa"][5][11] = "#REF!"
+    res_qg = executar_sync_sob_demanda(
+        db_path=db_path,
+        lock_path=lock_path,
+        lock_timeout=0.1,
+        ultimo_sync_log={"executado_em": (agora - dt.timedelta(seconds=120)).isoformat(timespec="seconds")},
+        now=agora,
+        lote_bruto=lote_ref,
+    )
+    assert res_qg["ok"] is False
+    assert res_qg["codigo"] == "QUALITY_GATE"
+    assert "#REF!" in res_qg["mensagem"]
+    assert "Traceback" not in res_qg["mensagem"]
+
+    # 6. Erro de API sanitizado (sem Bearer token nem caminho local)
+    monkeypatch.setenv("TESOURARIA_SHEETS_ID", "sheet-teste")
+    monkeypatch.setenv("TESOURARIA_GCP_SA_PATH", str(sa_file))
+    with patch.object(
+        sync_mod,
+        "sincronizar_tesouraria",
+        side_effect=RuntimeError("Falha Bearer ya29.SECRET em /home/bifarmaciaeficac/segredo.json"),
+    ):
+        res_api = executar_sync_sob_demanda(
+            db_path=db_path,
+            lock_path=lock_path,
+            lock_timeout=0.1,
+            now=agora,
+        )
+    assert res_api["ok"] is False
+    assert res_api["codigo"] == "ERRO_API"
+    assert "ya29.SECRET" not in res_api["mensagem"]
+    assert "/home/bifarmaciaeficac" not in res_api["mensagem"]
+
+    with patch.object(
+        sync_mod,
+        "sincronizar_tesouraria",
+        side_effect=requests.ConnectionError("boom"),
+    ):
+        res_req = executar_sync_sob_demanda(
+            db_path=db_path,
+            lock_path=lock_path,
+            lock_timeout=0.1,
+            now=agora,
+        )
+    assert res_req["ok"] is False
+    assert res_req["codigo"] == "ERRO_API"
+    assert "Google Sheets" in res_req["mensagem"]

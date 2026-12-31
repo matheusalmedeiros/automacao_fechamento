@@ -21,6 +21,101 @@ from src.tesouraria_sheets_sync import (
 )
 
 MACROS_PESSOAL = ("DESPESAS_PESSOAL", "ENCARGOS_PESSOAL")
+HORIZONTES_PREVISAO_DIAS: tuple[int, ...] = (7, 14, 30)
+HORIZONTE_PREVISAO_PADRAO: int = 14
+
+
+def _validar_horizonte_previsao(dias: int) -> int:
+    d_int = int(dias)
+    if d_int not in HORIZONTES_PREVISAO_DIAS:
+        raise ValueError(
+            f"Horizonte inválido: {dias}. Valores aceitos: {HORIZONTES_PREVISAO_DIAS}."
+        )
+    return d_int
+
+
+def filtrar_previsao_horizonte(
+    registros: list[dict[str, Any]],
+    dia_ref: dt.date | str | None,
+    *,
+    dias: int = HORIZONTE_PREVISAO_PADRAO,
+) -> dict[str, Any]:
+    """Recorta registros de tesouraria_diaria para o horizonte (7, 14 ou 30 dias) a partir de dia_ref."""
+    d_solicitados = _validar_horizonte_previsao(dias)
+    if dia_ref is None or not registros:
+        return {
+            "dia_ref": None,
+            "dias_solicitados": d_solicitados,
+            "dias_disponiveis": 0,
+            "parcial": False,
+            "registros": [],
+        }
+
+    d_ref = (
+        dia_ref
+        if isinstance(dia_ref, dt.date)
+        else dt.date.fromisoformat(str(dia_ref)[:10])
+    )
+    fim_prev = d_ref + dt.timedelta(days=d_solicitados - 1)
+    serie = sorted(
+        [
+            r for r in registros
+            if r.get("data") and d_ref <= dt.date.fromisoformat(str(r["data"])[:10]) <= fim_prev
+        ],
+        key=lambda r: str(r["data"]),
+    )
+    return {
+        "dia_ref": d_ref.isoformat(),
+        "dias_solicitados": d_solicitados,
+        "dias_disponiveis": len(serie),
+        "parcial": 0 < len(serie) < d_solicitados,
+        "registros": serie,
+    }
+
+
+def carregar_previsao_caixa_livre(
+    db_path: Path | str | None = None,
+    *,
+    dias: int = HORIZONTE_PREVISAO_PADRAO,
+    ref_date: dt.date | None = None,
+) -> dict[str, Any]:
+    """Carrega a projeção diária de Caixa Livre para 7, 14 ou 30 dias em modo somente leitura."""
+    d_solicitados = _validar_horizonte_previsao(dias)
+    caminho = _resolver_db(db_path)
+    hoje = ref_date or _hoje_brt()
+    vazio = {
+        "dia_ref": None,
+        "dias_solicitados": d_solicitados,
+        "dias_disponiveis": 0,
+        "parcial": False,
+        "registros": [],
+    }
+    if not caminho.exists():
+        return vazio
+
+    conn = conectar_sqlite(caminho, readonly=True)
+    try:
+        if not _tabela_existe(conn, "tesouraria_diaria"):
+            return vazio
+        cur = conn.execute(
+            """
+            SELECT data, recebimentos, antecipacoes_debito, antecipacoes_credito,
+                   antecipacoes_bruto, pagamentos, resultado_dia, saldo_livre,
+                   pagbank_a_receber, mercado_livre_a_receber, observacoes,
+                   tipo_dia, atualizado_em
+            FROM tesouraria_diaria
+            ORDER BY data ASC
+            """
+        )
+        cols = [d[0] for d in cur.description]
+        registros = [dict(zip(cols, r)) for r in cur.fetchall()]
+    finally:
+        conn.close()
+
+    if not registros:
+        return vazio
+    dia_ref = resolver_dia_referencia_registros(registros, hoje)
+    return filtrar_previsao_horizonte(registros, dia_ref, dias=d_solicitados)
 
 
 def _hoje_brt() -> dt.date:
@@ -208,6 +303,7 @@ def carregar_posicao_diaria(
         "status_caixa": "SEM DADO",
         "ultimos_8_dias": [],
         "previsao_14_dias": [],
+        "previsao_30_dias": [],
         "antecipacoes_mes_corrente": {
             "mes_ano": hoje.strftime("%m/%Y"),
             "bruto": 0.0,
@@ -335,11 +431,8 @@ def carregar_posicao_diaria(
 
     # Tabelas de curto prazo
     ultimos_8 = registros[max(0, idx_ref - 7) : idx_ref + 1]
-    fim_prev = dia_ref + dt.timedelta(days=13)
-    previsao_14 = [
-        r for r in registros
-        if dia_ref <= dt.date.fromisoformat(r["data"]) <= fim_prev
-    ]
+    previsao_14 = filtrar_previsao_horizonte(registros, dia_ref, dias=14)["registros"]
+    previsao_30 = filtrar_previsao_horizonte(registros, dia_ref, dias=30)["registros"]
 
     # Antecipações Mês Corrente (somente da aba Caixa, mês de dia_ref — sem mistura!)
     prefixo_mes_corrente = dia_ref.strftime("%Y-%m")
@@ -377,6 +470,7 @@ def carregar_posicao_diaria(
         "status_caixa": status_caixa,
         "ultimos_8_dias": ultimos_8,
         "previsao_14_dias": previsao_14,
+        "previsao_30_dias": previsao_30,
         "antecipacoes_mes_corrente": {
             "mes_ano": dia_ref.strftime("%m/%Y"),
             "bruto": ant_bruto,

@@ -126,7 +126,7 @@ from ui.theme import (
 )
 from ui.sidebar import PAGINA_TITULOS, maybe_scroll_to_top, render_sidebar_nav
 from ui.filters_panel import render_context_bar, render_sidebar_resumo, render_topbar_filters
-from ui.pages.hub import render_hub
+from ui.pages.hub import render_hub, render_hub_header_bar
 from ui.pages.operacional import render_operacional
 from ui.pages.caixa import render_caixa
 from ui.pages.fpna import render_fpna
@@ -1668,11 +1668,14 @@ if df_geral.empty:
         st.info("Com a base FCERTA vazia, use **Tesouraria & Gestores**, **Conciliação FP&A** ou **Fluxo de Caixa** no menu.")
         render_fpna(render_aba_conciliacao_fpna)
 else:
-    filtros = render_topbar_filters(
-        df_geral,
-        pagina_label=pagina_label,
-        exibir_topbar=(pagina not in ("caixa", "fpna", "tesouraria")),
-    )
+    if pagina == "hub":
+        filtros = render_hub_header_bar(df_geral)
+    else:
+        filtros = render_topbar_filters(
+            df_geral,
+            pagina_label=pagina_label,
+            exibir_topbar=(pagina not in ("caixa", "fpna", "tesouraria")),
+        )
 
     with st.sidebar:
         render_sidebar_resumo(
@@ -1696,6 +1699,14 @@ else:
             tes_pos_hub = carregar_tesouraria_posicao()
         except Exception:
             tes_pos_hub = None
+        try:
+            tes_bloco_hub = carregar_tesouraria_bloco_mensal()
+        except Exception:
+            tes_bloco_hub = None
+        try:
+            tes_pat_hub = carregar_tesouraria_patrimonio()
+        except Exception:
+            tes_pat_hub = None
         render_hub(
             df_atual,
             df_ant,
@@ -1707,6 +1718,9 @@ else:
             fmt_br,
             calcular_variacao,
             tesouraria_posicao=tes_pos_hub,
+            tesouraria_bloco_mensal=tes_bloco_hub,
+            tesouraria_patrimonio=tes_pat_hub,
+            header_ja_renderizado=True,
         )
     elif pagina == "tesouraria":
         try:

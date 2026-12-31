@@ -395,7 +395,13 @@ def test_catalogo_hub_3_kpis_tesouraria_e_layout_padrao_preservado() -> None:
     kpi_ids = {c.id for c in list_kpis()}
     novos = {"tesouraria_caixa_livre", "tesouraria_pagbank_receber", "tesouraria_dias_negativo"}
     assert novos.issubset(kpi_ids)
-    assert not (novos & set(DEFAULT_KPIS))
+    # No Redesign Executivo v2 (2x4), Caixa Livre, Caixa Total e Dias até o Negativo fazem parte do padrão;
+    # A Receber PagBank permanece opcional no catálogo.
+    assert "tesouraria_caixa_livre" in DEFAULT_KPIS
+    assert "tesouraria_caixa_total" in DEFAULT_KPIS
+    assert "tesouraria_dias_negativo" in DEFAULT_KPIS
+    assert "tesouraria_pagbank_receber" not in DEFAULT_KPIS
+    assert len(DEFAULT_KPIS) == 8
     assert "venda_total" in DEFAULT_KPIS
     assert "calendario_du" in DEFAULT_WIDGETS
 

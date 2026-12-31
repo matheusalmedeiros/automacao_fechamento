@@ -1,4 +1,4 @@
-"""Persistência local do layout do Hub Executivo."""
+"""Persistência local do layout do Hub Executivo (schema v2 — 8 KPIs em 2×4)."""
 from __future__ import annotations
 
 import json
@@ -9,13 +9,19 @@ from typing import Any, Dict, List
 
 LAYOUT_PATH = Path(__file__).resolve().parents[1] / "data" / "processed" / "hub_layout.json"
 
+SCHEMA_VERSION: int = 2
+
 DEFAULT_KPIS: List[str] = [
+    # Linha 1 — Performance Operacional (período selecionado)
     "venda_total",
     "margem_bruta",
     "cmv_total",
     "venda_du",
-    "du_mes",
+    # Linha 2 — Resultado & Pulso de Caixa (visão executiva integrada)
     "ebitda_caixa",
+    "tesouraria_caixa_livre",
+    "tesouraria_caixa_total",
+    "tesouraria_dias_negativo",
 ]
 
 LEGACY_DEFAULT_KPIS: List[str] = [
@@ -26,6 +32,33 @@ LEGACY_DEFAULT_KPIS: List[str] = [
     "du_mes",
     "caixa_saldo",
 ]
+
+LEGACY_DEFAULT_KPIS_V1_5: List[str] = [
+    "venda_total",
+    "margem_bruta",
+    "cmv_total",
+    "venda_du",
+    "du_mes",
+]
+
+LEGACY_DEFAULT_KPIS_V1_6: List[str] = [
+    "venda_total",
+    "margem_bruta",
+    "cmv_total",
+    "venda_du",
+    "du_mes",
+    "ebitda_caixa",
+]
+
+_LEGACY_KPI_DEFAULTS = (
+    LEGACY_DEFAULT_KPIS,
+    LEGACY_DEFAULT_KPIS_V1_5,
+    LEGACY_DEFAULT_KPIS_V1_6,
+)
+
+_KPI_ALIASES: Dict[str, str] = {
+    "pct_margem": "margem_bruta_pct",
+}
 
 DEFAULT_WIDGETS: List[str] = [
     "calendario_du",
@@ -42,6 +75,11 @@ def default_layout() -> Dict[str, List[str]]:
     }
 
 
+def _normalizar_kpi_id(kpi_id: str) -> str:
+    s = str(kpi_id)
+    return _KPI_ALIASES.get(s, s)
+
+
 def load_layout() -> Dict[str, List[str]]:
     if not LAYOUT_PATH.exists():
         return default_layout()
@@ -52,11 +90,21 @@ def load_layout() -> Dict[str, List[str]]:
         widgets = data.get("pinned_widgets")
         if not isinstance(kpis, list) or not isinstance(widgets, list):
             return default_layout()
+
+        raw_version = data.get("schema_version")
+        try:
+            schema_ver = int(raw_version) if raw_version is not None else 0
+        except (TypeError, ValueError):
+            schema_ver = 0
+
         kpis_str = [str(x) for x in kpis]
-        if kpis_str == LEGACY_DEFAULT_KPIS:
-            kpis_str = list(DEFAULT_KPIS)
+        if schema_ver < SCHEMA_VERSION or kpis_str in _LEGACY_KPI_DEFAULTS:
+            kpis_final = list(DEFAULT_KPIS)
+        else:
+            kpis_final = [_normalizar_kpi_id(x) for x in kpis_str]
+
         return {
-            "pinned_kpis": kpis_str,
+            "pinned_kpis": kpis_final,
             "pinned_widgets": [str(x) for x in widgets],
         }
     except Exception:
@@ -69,8 +117,9 @@ def save_layout(pinned_kpis: List[str], pinned_widgets: List[str]) -> bool:
         LAYOUT_PATH.parent.mkdir(parents=True, exist_ok=True)
         payload = json.dumps(
             {
-                "pinned_kpis": list(pinned_kpis),
-                "pinned_widgets": list(pinned_widgets),
+                "schema_version": SCHEMA_VERSION,
+                "pinned_kpis": [_normalizar_kpi_id(x) for x in pinned_kpis],
+                "pinned_widgets": [str(x) for x in pinned_widgets],
             },
             ensure_ascii=False,
             indent=2,

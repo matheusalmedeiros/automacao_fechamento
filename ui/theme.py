@@ -830,6 +830,16 @@ def inject_styles() -> None:
     font-weight: 700;
     line-height: 1.25;
   }}
+  .ef-kpi .ef-kpi-value.compact {{
+    font-size: var(--ef-text-md);
+    line-height: 1.3;
+  }}
+  .ef-kpi .ef-kpi-sub {{
+    color: var(--ef-muted);
+    font-size: var(--ef-text-xs);
+    line-height: 1.3;
+    margin-top: 2px;
+  }}
   .ef-kpi .ef-kpi-label {{
     color: {MUTED} !important;
     font-size: var(--ef-text-sm);
@@ -870,6 +880,72 @@ def inject_styles() -> None:
   .ef-hub-meta b {{
     color: var(--ef-text);
     font-weight: 600;
+  }}
+  /* Barra executiva compacta exclusiva do Hub Executivo */
+  .ef-hub-header-mark {{
+    display: none !important;
+  }}
+  [data-testid="stHorizontalBlock"]:has(.ef-hub-header-mark) {{
+    align-items: center !important;
+    background: var(--ef-card);
+    border: 1px solid var(--ef-border);
+    border-radius: var(--ef-radius-md);
+    padding: 8px 14px;
+    margin: 0 0 12px 0;
+    box-shadow: 0 2px 10px rgba(26, 51, 46, 0.04);
+    gap: var(--ef-space-1) !important;
+  }}
+  [data-testid="stHorizontalBlock"]:has(.ef-hub-header-mark) [data-testid="stMarkdownContainer"],
+  [data-testid="stHorizontalBlock"]:has(.ef-hub-header-mark) [data-testid="stMarkdownContainer"] p {{
+    margin: 0 !important;
+    padding: 0 !important;
+  }}
+  .ef-hub-title-wrap {{
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    line-height: 1.2;
+  }}
+  .ef-hub-title {{
+    font-size: 1.15rem;
+    font-weight: 700;
+    color: var(--ef-label);
+    letter-spacing: -0.01em;
+    margin: 0;
+  }}
+  .ef-hub-ctx-pill {{
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 10px;
+    border-radius: var(--ef-radius-pill);
+    background: var(--ef-mint-soft);
+    border: 1px solid var(--ef-border);
+    color: var(--ef-text);
+    font-size: var(--ef-text-xs);
+    font-weight: 600;
+    white-space: nowrap;
+  }}
+  html[data-ef-theme="dark"] .ef-hub-ctx-pill {{
+    background: rgba(93, 220, 163, 0.14);
+    border-color: {BORDER_DARK};
+    color: {TEXT_DARK};
+  }}
+  .ef-hub-integrity-ok {{
+    background: var(--ef-mint-soft);
+    border: 1px solid var(--ef-border);
+    border-radius: var(--ef-radius-md);
+    padding: 8px 14px;
+    color: var(--ef-label);
+    font-size: var(--ef-text-xs);
+    font-weight: 600;
+    margin-top: var(--ef-space-1);
+    margin-bottom: var(--ef-space-1);
+  }}
+  html[data-ef-theme="dark"] .ef-hub-integrity-ok {{
+    background: {CARD_DARK};
+    border-color: {ACCENT};
+    color: {TEXT_DARK};
   }}
   .ef-page-kicker {{
     font-size: var(--ef-text-xs);
@@ -1107,6 +1183,103 @@ def inject_styles() -> None:
     margin-bottom: 0.5rem;
     color: var(--ef-muted);
     font-size: 0.88rem;
+  }}
+  .ef-cal-header-row {{
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--ef-space-1);
+    margin-bottom: 0.4rem;
+  }}
+  .ef-cal-title {{
+    font-size: 1.08rem;
+    font-weight: 700;
+    color: var(--ef-label);
+    margin: 0;
+  }}
+  .ef-cal-mode-pill {{
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 9px;
+    border-radius: var(--ef-radius-pill);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    background: var(--ef-mint-soft);
+    color: var(--ef-forest);
+    border: 1px solid var(--ef-border);
+  }}
+  .ef-cal-mode-pill.past {{
+    background: #EEF2F0;
+    color: var(--ef-muted);
+  }}
+  .ef-cal-mode-pill.future {{
+    background: #E6F4EC;
+    color: {ACCENT};
+    border-color: {MINT};
+  }}
+  html[data-ef-theme="dark"] .ef-cal-mode-pill {{
+    background: rgba(93, 220, 163, 0.16);
+    color: {MINT};
+    border-color: {BORDER_DARK};
+  }}
+  html[data-ef-theme="dark"] .ef-cal-mode-pill.past {{
+    background: rgba(156, 163, 175, 0.14);
+    color: {MUTED_DARK};
+  }}
+  .ef-cal-progress-wrap {{
+    margin: 0.35rem 0 0.55rem 0;
+  }}
+  .ef-cal-progress-meta {{
+    display: flex;
+    justify-content: space-between;
+    font-size: 11px;
+    color: var(--ef-muted);
+    font-weight: 600;
+    margin-bottom: 3px;
+  }}
+  .ef-cal-progress-track {{
+    width: 100%;
+    height: 6px;
+    border-radius: var(--ef-radius-pill);
+    background: var(--ef-mint-soft);
+    overflow: hidden;
+    border: 1px solid var(--ef-border);
+  }}
+  .ef-cal-progress-fill {{
+    height: 100%;
+    border-radius: var(--ef-radius-pill);
+    background: var(--ef-accent);
+  }}
+  .ef-cal-cell.future {{
+    background: #EAF6EE;
+    color: var(--ef-text);
+    border: 1px solid #CFE7D7;
+  }}
+  html[data-ef-theme="dark"] .ef-cal-cell.future {{
+    background: #23382F;
+    color: {TEXT_DARK};
+    border: 1px solid #3D5F50;
+  }}
+  .ef-cal-cell.facultativo {{
+    border: 1px dashed {ACCENT};
+    position: relative;
+  }}
+  .ef-cal-footer {{
+    margin-top: 0.45rem;
+    padding-top: 0.4rem;
+    border-top: 1px solid var(--ef-border);
+    font-size: 11px;
+    color: var(--ef-muted);
+    line-height: 1.4;
+  }}
+  .ef-cal-footer strong {{
+    color: var(--ef-text);
+  }}
+  .ef-hub-rank-sub {{
+    color: var(--ef-muted);
+    font-size: var(--ef-text-xs);
+    margin: -0.35rem 0 0.4rem 0;
   }}
 
   /* Plotly: labels da série seguem o tema visível (não o JSON cacheado) */

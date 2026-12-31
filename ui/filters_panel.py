@@ -229,6 +229,114 @@ def _on_periodo_change() -> None:
     )
 
 
+def _montar_filtros_dict(
+    df_geral: pd.DataFrame,
+    loja_selecionada: str,
+    periodo_selecionado: str,
+    periodo_anterior: str,
+) -> Dict[str, Any]:
+    loja_s = _norm(loja_selecionada)
+    per_s = _norm(periodo_selecionado)
+    ant_s = _norm(periodo_anterior)
+
+    if loja_s != "Toda a Rede":
+        df_historico = df_geral[
+            df_geral["Nome da Loja"].astype(str).str.strip() == loja_s
+        ].copy()
+    else:
+        df_historico = df_geral.copy()
+
+    try:
+        dt_base = pd.to_datetime(per_s, format="%d/%m/%Y")
+    except Exception:
+        dt_base = pd.to_datetime(per_s, dayfirst=True, errors="coerce")
+
+    df_atual = df_historico[df_historico["Data Fim"].map(_norm) == per_s].copy()
+    df_ant = (
+        df_historico[df_historico["Data Fim"].map(_norm) == ant_s].copy()
+        if ant_s
+        else pd.DataFrame()
+    )
+
+    return {
+        "loja_selecionada": loja_s,
+        "periodo_selecionado": per_s,
+        "periodo_anterior": ant_s,
+        "dt_base": dt_base,
+        "df_historico": df_historico,
+        "df_atual": df_atual,
+        "df_ant": df_ant,
+    }
+
+
+def resolver_contexto_filtros(df_geral: pd.DataFrame) -> Dict[str, Any]:
+    """Lê o contexto global ativo (loja / período base / comparação) sem renderizar widgets."""
+    lojas_unicas = sorted(_norm(x) for x in df_geral["Nome da Loja"].unique().tolist())
+    opcoes_loja = ["Toda a Rede"] + lojas_unicas
+    default_loja = "Toda a Rede" if "Toda a Rede" in opcoes_loja else (opcoes_loja[0] if opcoes_loja else "")
+
+    loja = _norm(st.session_state.get(KEY_LOJA) or st.session_state.get(PERSIST_LOJA) or default_loja)
+    if loja not in opcoes_loja:
+        loja = default_loja
+
+    opcoes_periodos = _periodos_loja(df_geral, loja)
+    du_map = _du_por_periodo_loja(df_geral, loja)
+    default_per = opcoes_periodos[0] if opcoes_periodos else ""
+    default_ant = _sugerir_periodo_ant(opcoes_periodos, default_per, du_map) if opcoes_periodos else ""
+
+    per = _norm(st.session_state.get(KEY_PER) or st.session_state.get(PERSIST_PER) or default_per)
+    if opcoes_periodos and per not in opcoes_periodos:
+        per = default_per
+
+    ant = _norm(st.session_state.get(KEY_ANT) or st.session_state.get(PERSIST_ANT) or default_ant)
+    if opcoes_periodos and ant not in opcoes_periodos:
+        ant = default_ant
+
+    return _montar_filtros_dict(df_geral, loja, per, ant)
+
+
+def render_filtros_seletores_compactos(df_geral: pd.DataFrame) -> Dict[str, Any]:
+    """Renderiza os seletores globais verticalmente (para uso dentro de popover no Hub)."""
+    global _DF_GERAL_REF
+    _DF_GERAL_REF = df_geral
+
+    lojas_unicas = sorted(_norm(x) for x in df_geral["Nome da Loja"].unique().tolist())
+    opcoes_loja = ["Toda a Rede"] + lojas_unicas
+    default_loja = "Toda a Rede" if "Toda a Rede" in opcoes_loja else (opcoes_loja[0] if opcoes_loja else "")
+
+    _hydrate_widget_from_persist(KEY_LOJA, PERSIST_LOJA, default_loja, opcoes_loja)
+    loja_selecionada = st.selectbox(
+        "Unidade",
+        opcoes_loja,
+        key=KEY_LOJA,
+        on_change=_on_loja_change,
+    )
+
+    opcoes_periodos = _periodos_loja(df_geral, loja_selecionada)
+    du_map = _du_por_periodo_loja(df_geral, loja_selecionada)
+    default_per = opcoes_periodos[0] if opcoes_periodos else ""
+    default_ant = _sugerir_periodo_ant(opcoes_periodos, default_per, du_map) if opcoes_periodos else ""
+
+    _hydrate_widget_from_persist(KEY_PER, PERSIST_PER, default_per, opcoes_periodos)
+    _hydrate_widget_from_persist(KEY_ANT, PERSIST_ANT, default_ant, opcoes_periodos)
+
+    periodo_selecionado = st.selectbox(
+        "Período base",
+        opcoes_periodos,
+        key=KEY_PER,
+        on_change=_on_periodo_change,
+    )
+    periodo_anterior = st.selectbox(
+        "Período comparação",
+        opcoes_periodos,
+        key=KEY_ANT,
+        on_change=_on_periodo_change,
+    )
+
+    _write_mirrors(loja_selecionada, periodo_selecionado, periodo_anterior)
+    return _montar_filtros_dict(df_geral, loja_selecionada, periodo_selecionado, periodo_anterior)
+
+
 def render_topbar_filters(
     df_geral: pd.DataFrame,
     pagina_label: str = "",
@@ -309,37 +417,7 @@ def render_topbar_filters(
 
     # Sempre espelha após render (sobrevive se o próximo frame abortar antes da topbar)
     _write_mirrors(loja_selecionada, periodo_selecionado, periodo_anterior)
-
-    if loja_selecionada != "Toda a Rede":
-        df_historico = df_geral[
-            df_geral["Nome da Loja"].astype(str).str.strip() == _norm(loja_selecionada)
-        ].copy()
-    else:
-        df_historico = df_geral.copy()
-
-    try:
-        dt_base = pd.to_datetime(periodo_selecionado, format="%d/%m/%Y")
-    except Exception:
-        dt_base = pd.to_datetime(periodo_selecionado, dayfirst=True, errors="coerce")
-
-    per_s = _norm(periodo_selecionado)
-    ant_s = _norm(periodo_anterior)
-    df_atual = df_historico[df_historico["Data Fim"].map(_norm) == per_s].copy()
-    df_ant = (
-        df_historico[df_historico["Data Fim"].map(_norm) == ant_s].copy()
-        if ant_s
-        else pd.DataFrame()
-    )
-
-    return {
-        "loja_selecionada": _norm(loja_selecionada),
-        "periodo_selecionado": per_s,
-        "periodo_anterior": ant_s,
-        "dt_base": dt_base,
-        "df_historico": df_historico,
-        "df_atual": df_atual,
-        "df_ant": df_ant,
-    }
+    return _montar_filtros_dict(df_geral, loja_selecionada, periodo_selecionado, periodo_anterior)
 
 
 def _fmt_du_periodo(df: pd.DataFrame) -> str | None:

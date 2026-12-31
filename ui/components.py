@@ -80,8 +80,12 @@ def kpi_card(
     delta: Optional[str] = None,
     tip: str = "",
     delta_dir: str = "flat",
+    subtitle: Optional[str] = None,
 ) -> None:
     tip_html = tooltip_icon(tip)
+    val_str = str(value)
+    val_cls = "ef-kpi-value compact" if len(val_str) > 16 else "ef-kpi-value"
+    sub_html = f'<div class="ef-kpi-sub">{html.escape(subtitle)}</div>' if subtitle else ""
     delta_html = ""
     if delta:
         cls = delta_dir if delta_dir in {"up", "down", "flat"} else "flat"
@@ -90,7 +94,8 @@ def kpi_card(
         f"""
 <div class="ef-kpi">
   <div class="ef-kpi-label">{html.escape(label)} {tip_html}</div>
-  <div class="ef-kpi-value">{html.escape(value)}</div>
+  <div class="{val_cls}">{html.escape(val_str)}</div>
+  {sub_html}
   {delta_html}
 </div>
         """,

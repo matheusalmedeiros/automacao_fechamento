@@ -1,27 +1,36 @@
-"""Catálogo de cards do Hub Executivo (KPIs + widgets)."""
+"""Catálogo de cards do Hub Executivo (8 KPIs padrão + catálogo expandido + widgets)."""
 from __future__ import annotations
 
-from calendar import monthcalendar
 from dataclasses import dataclass
-from datetime import date
 from typing import Any, Callable, Dict, List, Optional
 
 import pandas as pd
 import plotly.express as px
 import streamlit as st
 
-from src.utils import (
-    apurar_calendario_comercial,
-    feriados_comerciais,
-    nome_feriado_comercial,
-    peso_comercial_dia,
-)
 from src.config import LOJAS_OCULTAS_GRAFICOS
 from src.forecast_baseline import _eh_ultimo_dia_mes, dias_uteis_mes_cheio
+from src.tesouraria_metrics import mes_anterior_mm_aaaa
 from ui.caixa_metrics import totais_operacionais_mes
-from ui.components import ef_card, kpi_card, tooltip_icon, tooltip_label
-from ui.pages.tesouraria import fmt_data_br, fmt_delta_diario, fmt_moeda_tesouraria
-from ui.theme import ACCENT, CHART_LINE, DANGER, mapa_cores_status, aplicar_tema_plotly, estilo_linha_stenix
+from ui.components import ef_card, esc_md, kpi_card
+from ui.hub_calendar import render_calendario_comercial
+from ui.pages.tesouraria import (
+    fmt_data_br,
+    fmt_delta_diario,
+    fmt_mes_curto,
+    fmt_moeda_compacta,
+    fmt_moeda_tesouraria,
+)
+from ui.theme import (
+    ACCENT,
+    CHART_LINE,
+    CHART_LINE_DARK,
+    FOREST,
+    _theme_type,
+    aplicar_tema_plotly,
+    estilo_linha_stenix,
+    mapa_cores_status,
+)
 
 
 @dataclass
@@ -36,6 +45,8 @@ class HubCtx:
     fmt_br: Callable
     calcular_variacao: Callable
     tesouraria_posicao: Optional[Dict[str, Any]] = None
+    tesouraria_bloco_mensal: Optional[Dict[str, Any]] = None
+    tesouraria_patrimonio: Optional[Dict[str, Any]] = None
 
 
 def _sum(df: pd.DataFrame, col: str) -> float:
@@ -60,10 +71,53 @@ def _delta_dir(atual: float, anterior: float) -> str:
     return "flat"
 
 
+def _fmt_pct_br(val: float, precision: int = 1) -> str:
+    return f"{val:,.{precision}f}%".replace(",", "X").replace(".", ",").replace("X", ".")
+
+
+def _fmt_data_curta(iso: str | None) -> str:
+    full = fmt_data_br(iso)
+    return full[:5] if len(full) >= 10 else full
+
+
+def _dt_fim_atual(df: pd.DataFrame) -> pd.Timestamp | None:
+    if df is None or df.empty:
+        return None
+    if "Data Fim DT" in df.columns:
+        s = pd.to_datetime(df["Data Fim DT"], errors="coerce").dropna()
+        if not s.empty:
+            return pd.Timestamp(s.iloc[0])
+    if "Data Fim" in df.columns:
+        s = pd.to_datetime(df["Data Fim"], dayfirst=True, errors="coerce").dropna()
+        if not s.empty:
+            return pd.Timestamp(s.iloc[0])
+    return None
+
+
 def _mes_ano(ctx: HubCtx) -> str:
-    if not ctx.df_atual.empty and "Mês/Ano" in ctx.df_atual.columns:
+    if ctx.df_atual is not None and not ctx.df_atual.empty and "Mês/Ano" in ctx.df_atual.columns:
         return str(ctx.df_atual["Mês/Ano"].iloc[0])
+    dt = _dt_fim_atual(ctx.df_atual)
+    if dt is not None:
+        return dt.strftime("%m/%Y")
     return ""
+
+
+def _mes_caixa_alvo(ctx: HubCtx) -> str:
+    if ctx.df_caixa is None or ctx.df_caixa.empty or "Mês/Ano" not in ctx.df_caixa.columns:
+        return ""
+    meses_disp = [str(m) for m in ctx.df_caixa["Mês/Ano"].dropna().unique().tolist()]
+    if not meses_disp:
+        return ""
+    mes_base = _mes_ano(ctx)
+    if mes_base and mes_base in meses_disp:
+        return mes_base
+    # Fallback: último mês disponível em fluxo_caixa_consolidado
+    ordenados = sorted(
+        set(meses_disp),
+        key=lambda m: pd.to_datetime(m, format="%m/%Y", errors="coerce"),
+    )
+    return ordenados[-1] if ordenados else ""
 
 
 def _hist_mensal(ctx: HubCtx) -> pd.DataFrame:
@@ -99,21 +153,43 @@ def _ranking_delta(ctx: HubCtx, col: str) -> pd.DataFrame:
     return m.sort_values("Delta")
 
 
-# ----- KPI compute -----
+# ----- KPI compute (8 padrão + catálogo expandido) -----
 
 def _kpi_venda(ctx: HubCtx) -> Dict[str, Any]:
     at, ant = _sum(ctx.df_atual, "Venda Total"), _sum(ctx.df_ant, "Venda Total")
-    return {"value": ctx.fmt_br(at, precision=2), "delta": ctx.calcular_variacao(at, ant) if not ctx.df_ant.empty else None, "dir": _delta_dir(at, ant)}
+    sub = f"vs. {ctx.periodo_anterior}" if ctx.periodo_anterior and not ctx.df_ant.empty else None
+    return {
+        "value": ctx.fmt_br(at, precision=2),
+        "subtitle": sub,
+        "delta": ctx.calcular_variacao(at, ant) if not ctx.df_ant.empty else None,
+        "dir": _delta_dir(at, ant),
+    }
 
 
 def _kpi_margem(ctx: HubCtx) -> Dict[str, Any]:
     at, ant = _sum(ctx.df_atual, "Margem Bruta Total"), _sum(ctx.df_ant, "Margem Bruta Total")
-    return {"value": ctx.fmt_br(at, precision=2), "delta": ctx.calcular_variacao(at, ant) if not ctx.df_ant.empty else None, "dir": _delta_dir(at, ant)}
+    v = _sum(ctx.df_atual, "Venda Total")
+    pct = (at / v * 100.0) if v > 0 else None
+    sub = f"{_fmt_pct_br(pct)} da Venda" if pct is not None else None
+    return {
+        "value": ctx.fmt_br(at, precision=2),
+        "subtitle": sub,
+        "delta": ctx.calcular_variacao(at, ant) if not ctx.df_ant.empty else None,
+        "dir": _delta_dir(at, ant),
+    }
 
 
 def _kpi_cmv(ctx: HubCtx) -> Dict[str, Any]:
     at, ant = _sum(ctx.df_atual, "CMV Total"), _sum(ctx.df_ant, "CMV Total")
-    return {"value": ctx.fmt_br(at, precision=2), "delta": ctx.calcular_variacao(at, ant) if not ctx.df_ant.empty else None, "dir": _delta_dir(at, ant)}
+    v = _sum(ctx.df_atual, "Venda Total")
+    pct = (at / v * 100.0) if v > 0 else None
+    sub = f"{_fmt_pct_br(pct)} da Venda" if pct is not None else None
+    return {
+        "value": ctx.fmt_br(at, precision=2),
+        "subtitle": sub,
+        "delta": ctx.calcular_variacao(at, ant) if not ctx.df_ant.empty else None,
+        "dir": _delta_dir(at, ant),
+    }
 
 
 def _kpi_venda_du(ctx: HubCtx) -> Dict[str, Any]:
@@ -121,23 +197,90 @@ def _kpi_venda_du(ctx: HubCtx) -> Dict[str, Any]:
     du_ant = _max(ctx.df_ant, "Qtde Dias Uteis")
     at = _sum(ctx.df_atual, "Venda Total") / du if du > 0 else 0.0
     ant = _sum(ctx.df_ant, "Venda Total") / du_ant if du_ant > 0 else 0.0
-    return {"value": ctx.fmt_br(at, precision=2), "delta": ctx.calcular_variacao(at, ant) if not ctx.df_ant.empty else None, "dir": _delta_dir(at, ant)}
 
+    sub: Optional[str] = None
+    dt_fim = _dt_fim_atual(ctx.df_atual)
+    if dt_fim is not None and du > 0:
+        du_mes = dias_uteis_mes_cheio(dt_fim)
+        if not _eh_ultimo_dia_mes(dt_fim):
+            proj = at * du_mes
+            sub = f"Projeção mês: {fmt_moeda_compacta(proj, com_prefixo=True)}"
+        else:
+            sub = f"{du:.1f}".replace(".", ",") + " DU · mês fechado"
 
-def _kpi_pct_margem(ctx: HubCtx) -> Dict[str, Any]:
-    v, m = _sum(ctx.df_atual, "Venda Total"), _sum(ctx.df_atual, "Margem Bruta Total")
-    va, ma = _sum(ctx.df_ant, "Venda Total"), _sum(ctx.df_ant, "Margem Bruta Total")
-    at = (m / v * 100) if v else 0.0
-    ant = (ma / va * 100) if va else 0.0
     return {
-        "value": f"{at:,.1f}%".replace(".", ","),
+        "value": ctx.fmt_br(at, precision=2),
+        "subtitle": sub,
         "delta": ctx.calcular_variacao(at, ant) if not ctx.df_ant.empty else None,
         "dir": _delta_dir(at, ant),
     }
 
 
+def _kpi_projecao_venda_mes(ctx: HubCtx) -> Dict[str, Any]:
+    du = _max(ctx.df_atual, "Qtde Dias Uteis")
+    dt_fim = _dt_fim_atual(ctx.df_atual)
+    if du <= 0 or dt_fim is None:
+        return {"value": "—", "subtitle": None, "delta": None, "dir": "flat"}
+    du_mes = dias_uteis_mes_cheio(dt_fim)
+    vdu = _sum(ctx.df_atual, "Venda Total") / du
+    proj = vdu * du_mes
+    du_txt = f"{du_mes:.1f}".replace(".", ",")
+    sub = f"Ritmo {fmt_moeda_compacta(vdu, com_prefixo=True)}/DU × {du_txt} DU"
+
+    delta: Optional[str] = None
+    direcao = "flat"
+    if ctx.df_ant is not None and not ctx.df_ant.empty:
+        du_ant = _max(ctx.df_ant, "Qtde Dias Uteis")
+        dt_ant = _dt_fim_atual(ctx.df_ant)
+        if du_ant > 0 and dt_ant is not None:
+            venda_ant = _sum(ctx.df_ant, "Venda Total")
+            ref_ant = (
+                venda_ant
+                if _eh_ultimo_dia_mes(dt_ant)
+                else (venda_ant / du_ant) * dias_uteis_mes_cheio(dt_ant)
+            )
+            if ref_ant > 0:
+                delta = ctx.calcular_variacao(proj, ref_ant)
+                direcao = _delta_dir(proj, ref_ant)
+
+    return {"value": ctx.fmt_br(proj, precision=2), "subtitle": sub, "delta": delta, "dir": direcao}
+
+
+def _kpi_pct_margem(ctx: HubCtx) -> Dict[str, Any]:
+    v, m = _sum(ctx.df_atual, "Venda Total"), _sum(ctx.df_atual, "Margem Bruta Total")
+    va, ma = _sum(ctx.df_ant, "Venda Total"), _sum(ctx.df_ant, "Margem Bruta Total")
+    at = (m / v * 100.0) if v else 0.0
+    ant = (ma / va * 100.0) if va else 0.0
+    return {
+        "value": _fmt_pct_br(at),
+        "subtitle": f"Margem: {fmt_moeda_compacta(m, com_prefixo=True)}" if v > 0 else None,
+        "delta": ctx.calcular_variacao(at, ant) if not ctx.df_ant.empty else None,
+        "dir": _delta_dir(at, ant),
+    }
+
+
+def _kpi_cmv_pct(ctx: HubCtx) -> Dict[str, Any]:
+    v, c = _sum(ctx.df_atual, "Venda Total"), _sum(ctx.df_atual, "CMV Total")
+    va, ca = _sum(ctx.df_ant, "Venda Total"), _sum(ctx.df_ant, "CMV Total")
+    if v <= 0:
+        return {"value": "—", "subtitle": None, "delta": None, "dir": "flat"}
+    at = (c / v * 100.0)
+    ant = (ca / va * 100.0) if va > 0 else 0.0
+    delta: Optional[str] = None
+    direcao = "flat"
+    if not ctx.df_ant.empty and va > 0:
+        delta = ctx.calcular_variacao(at, ant)
+        # CMV% menor é favorável
+        direcao = "up" if at < ant else ("down" if at > ant else "flat")
+    return {
+        "value": _fmt_pct_br(at),
+        "subtitle": f"CMV: {fmt_moeda_compacta(c, com_prefixo=True)}",
+        "delta": delta,
+        "dir": direcao,
+    }
+
+
 def _kpi_markup(ctx: HubCtx) -> Dict[str, Any]:
-    # Markup Total na base é por loja; média ponderada aproximada: venda/cmv
     v, c = _sum(ctx.df_atual, "Venda Total"), _sum(ctx.df_atual, "CMV Total")
     va, ca = _sum(ctx.df_ant, "Venda Total"), _sum(ctx.df_ant, "CMV Total")
     at = v / c if c else 0.0
@@ -151,7 +294,11 @@ def _kpi_markup(ctx: HubCtx) -> Dict[str, Any]:
 
 def _kpi_desconto(ctx: HubCtx) -> Dict[str, Any]:
     at, ant = _sum(ctx.df_atual, "Desconto Total"), _sum(ctx.df_ant, "Desconto Total")
-    return {"value": ctx.fmt_br(at, precision=2), "delta": ctx.calcular_variacao(at, ant) if not ctx.df_ant.empty else None, "dir": _delta_dir(at, ant)}
+    return {
+        "value": ctx.fmt_br(at, precision=2),
+        "delta": ctx.calcular_variacao(at, ant) if not ctx.df_ant.empty else None,
+        "dir": _delta_dir(at, ant),
+    }
 
 
 def _kpi_pct_desconto(ctx: HubCtx) -> Dict[str, Any]:
@@ -159,10 +306,10 @@ def _kpi_pct_desconto(ctx: HubCtx) -> Dict[str, Any]:
     va, da = _sum(ctx.df_ant, "Venda Total"), _sum(ctx.df_ant, "Desconto Total")
     base = v + d
     base_a = va + da
-    at = (d / base * 100) if base else 0.0
-    ant = (da / base_a * 100) if base_a else 0.0
+    at = (d / base * 100.0) if base else 0.0
+    ant = (da / base_a * 100.0) if base_a else 0.0
     return {
-        "value": f"{at:,.1f}%".replace(".", ","),
+        "value": _fmt_pct_br(at),
         "delta": ctx.calcular_variacao(at, ant) if not ctx.df_ant.empty else None,
         "dir": _delta_dir(at, ant),
     }
@@ -170,26 +317,101 @@ def _kpi_pct_desconto(ctx: HubCtx) -> Dict[str, Any]:
 
 def _kpi_venda_rev(ctx: HubCtx) -> Dict[str, Any]:
     at, ant = _sum(ctx.df_atual, "Venda Revenda"), _sum(ctx.df_ant, "Venda Revenda")
-    return {"value": ctx.fmt_br(at, precision=2), "delta": ctx.calcular_variacao(at, ant) if not ctx.df_ant.empty else None, "dir": _delta_dir(at, ant)}
+    return {
+        "value": ctx.fmt_br(at, precision=2),
+        "delta": ctx.calcular_variacao(at, ant) if not ctx.df_ant.empty else None,
+        "dir": _delta_dir(at, ant),
+    }
 
 
 def _kpi_venda_req(ctx: HubCtx) -> Dict[str, Any]:
     at, ant = _sum(ctx.df_atual, "Venda Requisição"), _sum(ctx.df_ant, "Venda Requisição")
-    return {"value": ctx.fmt_br(at, precision=2), "delta": ctx.calcular_variacao(at, ant) if not ctx.df_ant.empty else None, "dir": _delta_dir(at, ant)}
+    return {
+        "value": ctx.fmt_br(at, precision=2),
+        "delta": ctx.calcular_variacao(at, ant) if not ctx.df_ant.empty else None,
+        "dir": _delta_dir(at, ant),
+    }
 
 
 def _kpi_caixa_op(ctx: HubCtx, chave: str) -> Dict[str, Any]:
-    mes = _mes_ano(ctx)
+    mes = _mes_caixa_alvo(ctx)
     if not mes or ctx.df_caixa is None or ctx.df_caixa.empty:
-        return {"value": "—", "delta": None, "dir": "flat"}
-    if mes not in ctx.df_caixa["Mês/Ano"].astype(str).values:
-        return {"value": "—", "delta": None, "dir": "flat"}
+        return {"value": "—", "subtitle": None, "delta": None, "dir": "flat"}
     info = totais_operacionais_mes(ctx.df_caixa, mes)
     val = float(info.get(chave, 0.0))
+    rec_op = float(info.get("receitas_op", 0.0))
+
     direction = "flat"
     if chave in ("ebitda_caixa", "saldo_liquido"):
         direction = "up" if val > 0.01 else ("down" if val < -0.01 else "flat")
-    return {"value": ctx.fmt_br(val, precision=2), "delta": None, "dir": direction}
+
+    sub: Optional[str] = None
+    delta: Optional[str] = None
+    if chave == "ebitda_caixa":
+        mes_curto = fmt_mes_curto(mes)
+        if rec_op > 0:
+            sub = f"{mes_curto} · {_fmt_pct_br((val / rec_op) * 100.0)} da rec."
+        else:
+            sub = mes_curto
+
+        mes_ant = mes_anterior_mm_aaaa(mes)
+        meses_set = set(ctx.df_caixa["Mês/Ano"].astype(str).unique().tolist())
+        if mes_ant and mes_ant in meses_set:
+            info_ant = totais_operacionais_mes(ctx.df_caixa, mes_ant)
+            val_ant = float(info_ant.get("ebitda_caixa", 0.0))
+            if abs(val_ant) > 1e-6:
+                pct_mom = ((val - val_ant) / abs(val_ant)) * 100.0
+                sinal = "+" if pct_mom > 0 else ""
+                pct_txt = f"{sinal}{pct_mom:,.1f}%".replace(",", "X").replace(".", ",").replace("X", ".")
+                delta = f"{pct_txt} vs. {fmt_mes_curto(mes_ant)}"
+                direction = "up" if val > val_ant else ("down" if val < val_ant else "flat")
+
+    return {"value": ctx.fmt_br(val, precision=2), "subtitle": sub, "delta": delta, "dir": direction}
+
+
+def _kpi_pessoal_pct_fat(ctx: HubCtx) -> Dict[str, Any]:
+    bm = ctx.tesouraria_bloco_mensal or {}
+    mom = bm.get("comparativo_mom") or {}
+    pct = mom.get("pessoal_pct_faturamento")
+    pessoal = bm.get("pessoal")
+    mes_ref = bm.get("mes_ano")
+
+    # Fallback somente-leitura sobre df_caixa + df_atual quando bloco mensal não veio injetado
+    if pct is None and ctx.df_caixa is not None and not ctx.df_caixa.empty:
+        mes_cx = _mes_caixa_alvo(ctx)
+        fat = _sum(ctx.df_atual, "Venda Total")
+        if mes_cx and fat > 0 and "Macro_Categoria" in ctx.df_caixa.columns:
+            df_m = ctx.df_caixa[
+                (ctx.df_caixa["Mês/Ano"].astype(str) == mes_cx)
+                & (ctx.df_caixa["Macro_Categoria"].isin(["DESPESAS_PESSOAL", "ENCARGOS_PESSOAL"]))
+            ]
+            if not df_m.empty:
+                pessoal = float(abs(df_m["Valor (R$)"].sum()))
+                pct = round((pessoal / fat) * 100.0, 2)
+                mes_ref = mes_cx
+
+    if pct is None:
+        return {"value": "—", "subtitle": None, "delta": None, "dir": "flat"}
+
+    sub_partes: List[str] = []
+    if pessoal is not None:
+        sub_partes.append(fmt_moeda_compacta(pessoal, com_prefixo=True))
+    if mes_ref:
+        sub_partes.append(fmt_mes_curto(str(mes_ref)))
+    sub = " · ".join(sub_partes) if sub_partes else "Critério 1A (Folha + Encargos)"
+
+    delta_txt: Optional[str] = None
+    direcao = "flat"
+    p_mom = mom.get("pessoal_mom_pct")
+    m_ant = mom.get("mes_anterior")
+    if p_mom is not None:
+        sinal = "+" if p_mom > 0 else ""
+        ref_ant = f" vs. {fmt_mes_curto(str(m_ant))}" if m_ant else " MoM"
+        pct_txt = f"{sinal}{p_mom:,.1f}%".replace(",", "X").replace(".", ",").replace("X", ".")
+        delta_txt = f"Pessoal {pct_txt}{ref_ant}"
+        direcao = "down" if p_mom > 0 else ("up" if p_mom < 0 else "flat")
+
+    return {"value": _fmt_pct_br(float(pct)), "subtitle": sub, "delta": delta_txt, "dir": direcao}
 
 
 def ultimo_mes_eh_parcial(df_agg: pd.DataFrame) -> bool:
@@ -215,23 +437,34 @@ def _kpi_deducoes(ctx: HubCtx) -> Dict[str, Any]:
 
 
 def _kpi_du_mes(ctx: HubCtx) -> Dict[str, Any]:
-    """Dias úteis comerciais ponderados do mês cheio do período selecionado."""
-    if ctx.df_atual.empty or "Data Fim DT" not in ctx.df_atual.columns:
+    dt = _dt_fim_atual(ctx.df_atual)
+    if dt is None:
         return {"value": "—", "delta": None, "dir": "flat"}
-    dt = ctx.df_atual["Data Fim DT"].dropna()
-    if dt.empty:
-        return {"value": "—", "delta": None, "dir": "flat"}
-    du = dias_uteis_mes_cheio(dt.iloc[0])
+    du = dias_uteis_mes_cheio(dt)
     return {"value": f"{du:.1f}".replace(".", ","), "delta": None, "dir": "flat"}
 
 
 def _kpi_tesouraria_caixa_livre(ctx: HubCtx) -> Dict[str, Any]:
     pos = ctx.tesouraria_posicao or {}
     if not pos.get("dia_ref") or pos.get("caixa_livre") is None:
-        return {"value": "—", "delta": None, "dir": "flat"}
+        return {"value": "—", "subtitle": None, "delta": None, "dir": "flat"}
     delta_txt, direcao = fmt_delta_diario(pos.get("caixa_livre_delta_pct"))
     return {
         "value": fmt_moeda_tesouraria(pos.get("caixa_livre")),
+        "subtitle": f"Ref. {fmt_data_br(pos.get('dia_ref'))}",
+        "delta": delta_txt,
+        "dir": direcao,
+    }
+
+
+def _kpi_tesouraria_caixa_total(ctx: HubCtx) -> Dict[str, Any]:
+    pos = ctx.tesouraria_posicao or {}
+    if not pos.get("dia_ref") or pos.get("caixa_total") is None:
+        return {"value": "—", "subtitle": None, "delta": None, "dir": "flat"}
+    delta_txt, direcao = fmt_delta_diario(pos.get("caixa_total_delta_pct"))
+    return {
+        "value": fmt_moeda_tesouraria(pos.get("caixa_total")),
+        "subtitle": f"Livre + PagBank + Outros · {_fmt_data_curta(pos.get('dia_ref'))}",
         "delta": delta_txt,
         "dir": direcao,
     }
@@ -240,10 +473,11 @@ def _kpi_tesouraria_caixa_livre(ctx: HubCtx) -> Dict[str, Any]:
 def _kpi_tesouraria_pagbank(ctx: HubCtx) -> Dict[str, Any]:
     pos = ctx.tesouraria_posicao or {}
     if not pos.get("dia_ref") or pos.get("pagbank_a_receber") is None:
-        return {"value": "—", "delta": None, "dir": "flat"}
+        return {"value": "—", "subtitle": None, "delta": None, "dir": "flat"}
     delta_txt, direcao = fmt_delta_diario(pos.get("pagbank_delta_pct"))
     return {
         "value": fmt_moeda_tesouraria(pos.get("pagbank_a_receber")),
+        "subtitle": f"Agenda 213d · Ref. {fmt_data_br(pos.get('dia_ref'))}",
         "delta": delta_txt,
         "dir": direcao,
     }
@@ -252,11 +486,16 @@ def _kpi_tesouraria_pagbank(ctx: HubCtx) -> Dict[str, Any]:
 def _kpi_tesouraria_dias_negativo(ctx: HubCtx) -> Dict[str, Any]:
     pos = ctx.tesouraria_posicao or {}
     if not pos.get("dia_ref"):
-        return {"value": "—", "delta": None, "dir": "flat"}
+        return {"value": "—", "subtitle": None, "delta": None, "dir": "flat"}
     dias = pos.get("dias_ate_negativo")
     prox = pos.get("proximo_dia_negativo")
     if dias is None:
-        return {"value": "Sem previsão negativa", "delta": "Horizonte positivo", "dir": "up"}
+        return {
+            "value": "Sem previsão negativa",
+            "subtitle": f"Projeção desde {_fmt_data_curta(pos.get('dia_ref'))}",
+            "delta": "Horizonte positivo",
+            "dir": "up",
+        }
     valor_txt = "Hoje (0 dias)" if int(dias) == 0 else f"{int(dias)} dias"
     sub = (
         f"{fmt_data_br(prox.get('data'))} · {fmt_moeda_tesouraria(prox.get('valor'))}"
@@ -265,130 +504,160 @@ def _kpi_tesouraria_dias_negativo(ctx: HubCtx) -> Dict[str, Any]:
     )
     return {
         "value": valor_txt,
-        "delta": sub,
+        "subtitle": sub,
+        "delta": "Atenção imediata" if int(dias) <= 7 else "Monitorar fluxo",
         "dir": "down" if int(dias) <= 7 else "flat",
     }
 
 
-# ----- Widgets -----
+def _kpi_tesouraria_dividas_totais(ctx: HubCtx) -> Dict[str, Any]:
+    bm = ctx.tesouraria_bloco_mensal or {}
+    total = bm.get("total_dividas")
+    mes_ref = bm.get("mes_ano")
+    mom = bm.get("comparativo_mom") or {}
+    d_mom = mom.get("total_dividas_mom_pct")
+    m_ant = mom.get("mes_anterior")
 
-def _render_calendario_du(ctx: HubCtx) -> None:
-    import html as html_mod
+    if total is None:
+        pat = ctx.tesouraria_patrimonio or {}
+        serie = pat.get("serie_historica") or []
+        if serie:
+            ultimo = serie[-1]
+            total = ultimo.get("total_dividas")
+            mes_ref = ultimo.get("mes_ano")
 
-    df = ctx.df_atual
-    if df.empty or "Data inicial" not in df.columns:
-        st.markdown("#### Calendário comercial")
-        st.info("Sem datas para montar o calendário comercial.")
-        return
+    if total is None:
+        return {"value": "—", "subtitle": None, "delta": None, "dir": "flat"}
 
-    dt_ini = pd.to_datetime(df["Data inicial"].iloc[0], dayfirst=True, errors="coerce")
-    dt_fim = pd.to_datetime(df["Data Fim"].iloc[0], dayfirst=True, errors="coerce")
-    if pd.isna(dt_ini) or pd.isna(dt_fim):
-        st.markdown("#### Calendário comercial")
-        st.info("Datas do período inválidas.")
-        return
+    delta_txt: Optional[str] = None
+    direcao = "flat"
+    if d_mom is not None:
+        sinal = "+" if d_mom > 0 else ""
+        ref_ant = f" vs. {fmt_mes_curto(str(m_ant))}" if m_ant else " MoM"
+        pct_txt = f"{sinal}{d_mom:,.1f}%".replace(",", "X").replace(".", ",").replace("X", ".")
+        delta_txt = f"{pct_txt}{ref_ant}"
+        # Dívida menor é favorável
+        direcao = "up" if d_mom < 0 else ("down" if d_mom > 0 else "flat")
 
-    d0, d1 = dt_ini.date(), dt_fim.date()
-    du = _max(df, "Qtde Dias Uteis")
-    if du <= 0:
-        du = apurar_calendario_comercial(d0, d1)
-    # Mês cheio (1º → último dia), mesmo com fechamento parcial / dias ainda fora do período
-    du_mes = dias_uteis_mes_cheio(d1)
-    venda = _sum(df, "Venda Total")
-    vdu = venda / du if du > 0 else 0.0
+    sub = f"Saldos {fmt_mes_curto(str(mes_ref))}" if mes_ref else None
+    return {"value": fmt_moeda_tesouraria(total), "subtitle": sub, "delta": delta_txt, "dir": direcao}
 
-    tip_du_mes = (
-        "Total de dias úteis comerciais do mês "
-        f"({d1.strftime('%m/%Y')}), do dia 1 ao último dia — "
-        "inclui dias ainda fora do período de fechamento. "
-        "Seg–sex 1,0; sáb 0,2; domingo/feriado 0,0."
+
+def _kpi_tesouraria_ciclo_financeiro(ctx: HubCtx) -> Dict[str, Any]:
+    bm = ctx.tesouraria_bloco_mensal or {}
+    deriv = bm.get("derivados") or {}
+    ciclo = deriv.get("ciclo_financeiro")
+    if ciclo is None:
+        return {"value": "—", "subtitle": None, "delta": None, "dir": "flat"}
+    mom = bm.get("comparativo_mom") or {}
+    d_dias = mom.get("ciclo_financeiro_delta_dias")
+    m_ant = mom.get("mes_anterior")
+    mes_ref = bm.get("mes_ano")
+
+    delta_txt: Optional[str] = None
+    direcao = "flat"
+    if d_dias is not None:
+        sinal = "+" if d_dias > 0 else ""
+        ref_ant = f" vs. {fmt_mes_curto(str(m_ant))}" if m_ant else " MoM"
+        dias_txt = f"{sinal}{d_dias:,.1f} dias".replace(",", "X").replace(".", ",").replace("X", ".")
+        delta_txt = f"{dias_txt}{ref_ant}"
+        direcao = "up" if d_dias < 0 else ("down" if d_dias > 0 else "flat")
+
+    sub = f"PME + PMR − PMP · {fmt_mes_curto(str(mes_ref))}" if mes_ref else "PME + PMR − PMP"
+    val_txt = f"{float(ciclo):,.1f} dias".replace(",", "X").replace(".", ",").replace("X", ".")
+    return {"value": val_txt, "subtitle": sub, "delta": delta_txt, "dir": direcao}
+
+
+# ----- Widgets polidos -----
+
+def construir_grafico_tendencia_hub(
+    df_agg: pd.DataFrame,
+    col: str,
+    kind: str = "line",
+    *,
+    fmt_br: Optional[Callable] = None,
+):
+    """Monta gráfico de tendência do Hub com escala Y focada e rótulos compactos."""
+    df_plot = df_agg.copy()
+    if "Mês" not in df_plot.columns:
+        df_plot["Mês"] = df_plot["Data Fim DT"].dt.strftime("%m/%Y")
+
+    textos = [fmt_moeda_compacta(v, com_prefixo=True) for v in df_plot[col].tolist()]
+    n = len(df_plot)
+    if kind == "bar":
+        fig = px.bar(df_plot, x="Mês", y=col, text=textos, color_discrete_sequence=[ACCENT])
+        fig.update_traces(textposition="outside", cliponaxis=False)
+        aplicar_tema_plotly(fig)
+        max_v = float(df_plot[col].max() or 0.0)
+        fig.update_yaxes(range=[0.0, max_v * 1.22 if max_v > 0 else 1.0])
+        fig.update_layout(xaxis_title="", yaxis_title="", margin=dict(l=48, r=28, t=28, b=46))
+        return fig
+
+    fig = px.line(
+        df_plot,
+        x="Mês",
+        y=col,
+        markers=True,
+        text=textos,
+        color_discrete_sequence=[CHART_LINE],
     )
-    tip_du = (
-        "Soma dos pesos comerciais do intervalo filtrado. "
-        "Seg–sex 1,0; sáb 0,2; domingo/feriado 0,0."
+    estilo_linha_stenix(fig)
+    aplicar_tema_plotly(fig)
+
+    # Sem área tozeroy quando escala não começa em zero — mantém variação mensal legível
+    vals = pd.to_numeric(df_plot[col], errors="coerce").dropna().tolist()
+    if vals:
+        min_v, max_v = min(vals), max(vals)
+        if min_v > 0 and max_v > min_v:
+            span = max_v - min_v
+            pad_inf = max(span * 0.28, max_v * 0.04)
+            pad_sup = max(span * 0.36, max_v * 0.06)
+            y_min = max(0.0, min_v - pad_inf)
+            y_max = max_v + pad_sup
+        else:
+            span = max(abs(max_v - min_v), abs(max_v), 1.0)
+            y_min = min_v - span * 0.20 if min_v < 0 else 0.0
+            y_max = max_v + span * 0.30
+    else:
+        y_min, y_max = 0.0, 1.0
+
+    dark = _theme_type() == "dark"
+    line_color = CHART_LINE_DARK if dark else CHART_LINE
+    marker_sizes = [8] * n
+    marker_line_widths = [0] * n
+    marker_line_colors = [line_color] * n
+    if n >= 1:
+        marker_sizes[-1] = 12
+        marker_line_widths[-1] = 2.5
+        marker_line_colors[-1] = FOREST if not dark else "#FFFFFF"
+
+    textos_destaque = list(textos)
+    if textos_destaque:
+        textos_destaque[-1] = f"<b>{textos_destaque[-1]}</b>"
+
+    fig.update_traces(
+        fill="none",
+        text=textos_destaque,
+        textposition="top center",
+        cliponaxis=False,
+        marker=dict(
+            size=marker_sizes,
+            color=line_color,
+            line=dict(width=marker_line_widths, color=marker_line_colors),
+        ),
+        selector=dict(type="scatter"),
     )
-    tip_vdu = (
-        "Ritmo de venda no período. "
-        "Venda Total ÷ DU ponderados."
-    )
-    du_txt = str(round(du, 1)).replace(".", ",")
-    du_mes_txt = str(round(du_mes, 1)).replace(".", ",")
-    vdu_txt = ctx.fmt_br(vdu, precision=2)
-
-    st.markdown("#### Calendário comercial")
-    tip_html = tooltip_icon(tip_du_mes)
-    st.markdown(
-        f"<div class='ef-cal-du-badge'>"
-        f"<span class='ef-cal-du-label'>DU mês {d1.strftime('%m/%Y')} {tip_html}</span>"
-        f"<span class='ef-cal-du-value'>{du_mes_txt}</span>"
-        f"</div>",
-        unsafe_allow_html=True,
-    )
-    st.markdown(
-        f"<div class='ef-cal-hint'>"
-        f"{tooltip_label('Peso DU por dia', 'Mostra quanto cada dia conta no calendário comercial. Seg–sex 1,0; sábado 0,2; domingo/feriado 0,0 — passe o mouse no ponto âmbar para o nome do feriado.')}</div>",
-        unsafe_allow_html=True,
-    )
-    st.markdown(
-        f"<div class='ef-cal-meta'>"
-        f"<b>Período:</b> {d0.strftime('%d/%m/%Y')} → {d1.strftime('%d/%m/%Y')} · "
-        f"{tooltip_label('DU período', tip_du)}: <b>{du_txt}</b> · "
-        f"{tooltip_label('Venda/DU', tip_vdu)}: <b>{vdu_txt}</b>"
-        f"</div>",
-        unsafe_allow_html=True,
-    )
-
-    year, month = d1.year, d1.month
-    feriados = feriados_comerciais([year])
-    weeks = monthcalendar(year, month)
-    headers = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"]
-    cells = [f'<div class="ef-cal-cell header">{h}</div>' for h in headers]
-
-    for week in weeks:
-        for i, day in enumerate(week):
-            if day == 0:
-                cells.append('<div class="ef-cal-cell empty"></div>')
-                continue
-            cur = date(year, month, day)
-            peso = peso_comercial_dia(cur, feriados)
-            peso_txt = f"{peso:.1f}".replace(".", ",")
-            in_range = d0 <= cur <= d1
-            nome_fer = nome_feriado_comercial(cur)
-            eh_feriado = nome_fer is not None
-
-            cls = "ef-cal-cell"
-            if eh_feriado:
-                cls += " holiday"
-            if in_range:
-                cls += " in-range"
-            else:
-                cls += " out-range"
-            if i >= 5 and not in_range and not eh_feriado:
-                cls += " weekend"
-
-            title_attr = ""
-            dot = ""
-            if eh_feriado:
-                safe_nome = html_mod.escape(nome_fer, quote=True)
-                title_attr = f' title="{safe_nome}" data-feriado="{safe_nome}"'
-                dot = '<span class="ef-cal-holiday-dot" aria-hidden="true"></span>'
-
-            cells.append(
-                f'<div class="{cls}"{title_attr}>'
-                f"{dot}"
-                f'<span class="ef-cal-day">{day}</span>'
-                f'<span class="ef-cal-peso">{peso_txt}</span>'
-                f"</div>"
-            )
-
-    st.markdown(f'<div class="ef-cal-grid">{"".join(cells)}</div>', unsafe_allow_html=True)
-    st.markdown(
-        '<div class="ef-cal-legend">'
-        "1,0 útil · 0,2 sábado · 0,0 domingo · "
-        "<strong>feriado</strong> (ponto âmbar — passe o mouse para o nome)"
-        "</div>",
-        unsafe_allow_html=True,
-    )
+    if fmt_br is not None:
+        custom = [fmt_br(v, precision=2) for v in df_plot[col].tolist()]
+        fig.update_traces(
+            customdata=custom,
+            hovertemplate="%{x}: %{customdata}<extra></extra>",
+            selector=dict(type="scatter"),
+        )
+    fig.update_xaxes(range=[-0.45, max(n - 0.55, 0.55)], title="")
+    fig.update_yaxes(range=[y_min, y_max], title="", tickformat=",.0s")
+    fig.update_layout(showlegend=False, margin=dict(l=54, r=32, t=28, b=46))
+    return fig
 
 
 def _render_trend(ctx: HubCtx, col: str, titulo: str, kind: str = "line", show_omit_toggle: bool = False) -> None:
@@ -400,94 +669,152 @@ def _render_trend(ctx: HubCtx, col: str, titulo: str, kind: str = "line", show_o
 
     if show_omit_toggle:
         st.toggle(
-            "Omitir último mês da tendência",
+            "Omitir último mês aberto",
             key="hub_omit_ultimo_mes",
             help="Ativado automaticamente quando o mês mais recente ainda está aberto (corte parcial).",
         )
         if eh_parcial and st.session_state.get("hub_omit_ultimo_mes"):
-            st.caption("Mês mais recente ainda aberto — omitido automaticamente das tendências de Venda e Margem.")
-        else:
-            st.caption("Quando ativo, remove o último ponto das tendências de Venda e Margem.")
+            st.caption("Último mês aberto omitido — destaque no último mês fechado.")
+        elif len(df_agg) >= 1:
+            st.caption("Destaque visual no último mês da série.")
 
-    if df_agg.empty or len(df_agg) < 1:
+    if df_agg.empty:
         st.info("Sem histórico para tendência.")
         return
     df_agg = df_agg.tail(8).copy()
     if st.session_state.get("hub_omit_ultimo_mes") and len(df_agg) > 1:
         df_agg = df_agg.iloc[:-1]
-    df_agg["Mês"] = df_agg["Data Fim DT"].dt.strftime("%m/%Y")
-    if kind == "bar":
-        fig = px.bar(df_agg, x="Mês", y=col, color_discrete_sequence=[ACCENT])
-    else:
-        fig = px.line(
-            df_agg,
-            x="Mês",
-            y=col,
-            markers=True,
-            color_discrete_sequence=[CHART_LINE],
-        )
-        estilo_linha_stenix(fig)
-    aplicar_tema_plotly(fig)
+    fig = construir_grafico_tendencia_hub(df_agg, col, kind=kind, fmt_br=ctx.fmt_br)
     st.plotly_chart(fig, use_container_width=True)
 
 
-def _render_ranking(ctx: HubCtx, col: str, titulo: str) -> None:
-    st.markdown(f"#### {titulo}")
-    m = _ranking_delta(ctx, col)
-    if m.empty:
-        st.info("Selecione um período comparativo para o ranking.")
-        return
-    m = m.copy()
-    m["Status"] = m["Delta"].apply(lambda x: "Queda" if x < 0 else "Crescimento")
+def construir_grafico_ranking_hub(
+    m: pd.DataFrame,
+    col: str,
+    fmt_br: Callable,
+):
+    """Monta ranking horizontal Δ com folga lateral suficiente após aplicar tema."""
+    df_plot = m.copy()
+    df_plot["Status"] = df_plot["Delta"].apply(lambda x: "Queda" if x < 0 else "Crescimento")
 
     def _fmt_delta(x: float) -> str:
-        txt = ctx.fmt_br(x, precision=0)
+        txt = fmt_br(x, precision=0)
         if x > 0 and txt and not txt.startswith("+"):
             return f"+{txt}"
         return txt
 
-    min_v = float(m["Delta"].min())
-    max_v = float(m["Delta"].max())
+    min_v = float(df_plot["Delta"].min())
+    max_v = float(df_plot["Delta"].max())
     span = max(abs(min_v), abs(max_v), 1.0)
-    x_min = min(0.0, min_v) - span * 0.32
-    x_max = max(0.0, max_v) + span * 0.32
+    x_min = min(0.0, min_v) - span * 0.44
+    x_max = max(0.0, max_v) + span * 0.44
 
     fig = px.bar(
-        m,
+        df_plot,
         y="Nome da Loja",
         x="Delta",
         orientation="h",
         color="Status",
         color_discrete_map=mapa_cores_status(),
-        text=m["Delta"].apply(_fmt_delta),
+        text=df_plot["Delta"].apply(_fmt_delta),
     )
     fig.update_traces(textposition="outside", cliponaxis=False)
-    fig.update_xaxes(range=[x_min, x_max])
-    fig.update_yaxes(automargin=True, title="")
-    fig.update_layout(margin=dict(l=130, r=90, t=30, b=40))
     aplicar_tema_plotly(fig)
+    # Aplicado DEPOIS do tema para garantir que margin e range não sejam sobrescritos
+    fig.update_xaxes(range=[x_min, x_max], title="")
+    fig.update_yaxes(automargin=True, title="")
+    fig.update_layout(margin=dict(l=140, r=105, t=24, b=44))
+    return fig
+
+
+def _render_ranking(ctx: HubCtx, col: str, titulo: str) -> None:
+    st.markdown(f"#### {titulo}")
+    if ctx.periodo_selecionado and ctx.periodo_anterior:
+        st.markdown(
+            f"<div class='ef-hub-rank-sub'>Comparativo: <b>{esc_md(ctx.periodo_selecionado)}</b> vs <b>{esc_md(ctx.periodo_anterior)}</b></div>",
+            unsafe_allow_html=True,
+        )
+    m = _ranking_delta(ctx, col)
+    if m.empty:
+        st.info("Selecione um período comparativo para o ranking.")
+        return
+    fig = construir_grafico_ranking_hub(m, col, fmt_br=ctx.fmt_br)
     st.plotly_chart(fig, use_container_width=True)
 
 
-def _render_alertas(ctx: HubCtx) -> None:
-    st.markdown("#### Alertas CHECK1 / CHECK2")
-    if ctx.df_atual.empty:
-        st.info("Sem dados do período.")
-        return
-    cols = [c for c in ["Nome da Loja", "CHECK1", "CHECK2", "Venda Total", "CMV Total"] if c in ctx.df_atual.columns]
-    mask = pd.Series(False, index=ctx.df_atual.index)
-    if "CHECK1" in ctx.df_atual.columns:
-        mask = mask | (ctx.df_atual["CHECK1"] == "ERRO")
-    if "CHECK2" in ctx.df_atual.columns:
-        mask = mask | (ctx.df_atual["CHECK2"] == "ERRO")
-    err = ctx.df_atual[mask]
+def resumir_integridade_checks(df_atual: pd.DataFrame) -> Dict[str, Any]:
+    """Resume status CHECK1 / CHECK2 em 1 linha compacta separando alertas técnicos."""
+    if df_atual is None or df_atual.empty:
+        return {
+            "total": 0,
+            "ok": 0,
+            "erros_n": 0,
+            "todos_ok": True,
+            "eh_tecnico": False,
+            "nomes": [],
+            "resumo": "Integridade FCerta: sem dados no período selecionado.",
+            "df_erros": pd.DataFrame(),
+        }
+
+    cols = [c for c in ["Nome da Loja", "CHECK1", "CHECK2", "Venda Total", "CMV Total"] if c in df_atual.columns]
+    mask = pd.Series(False, index=df_atual.index)
+    if "CHECK1" in df_atual.columns:
+        mask = mask | (df_atual["CHECK1"] == "ERRO")
+    if "CHECK2" in df_atual.columns:
+        mask = mask | (df_atual["CHECK2"] == "ERRO")
+    err = df_atual[mask].copy()
+    total = len(df_atual)
+    erros_n = len(err)
+    ok_n = max(0, total - erros_n)
+
     if err.empty:
+        return {
+            "total": total,
+            "ok": total,
+            "erros_n": 0,
+            "todos_ok": True,
+            "eh_tecnico": False,
+            "nomes": [],
+            "resumo": f"Integridade FCerta: {total}/{total} unidades OK · Nenhum erro CHECK1/CHECK2",
+            "df_erros": err,
+        }
+
+    nomes = [str(x) for x in err["Nome da Loja"].dropna().tolist()] if "Nome da Loja" in err.columns else []
+    eh_tecnico = bool(nomes) and all(n in LOJAS_OCULTAS_GRAFICOS for n in nomes)
+    if eh_tecnico:
+        tipo_txt = "alerta técnico" if erros_n == 1 else "alertas técnicos"
+    else:
+        tipo_txt = "alerta" if erros_n == 1 else "alertas"
+    nomes_txt = f" ({', '.join(nomes)})" if nomes else ""
+    resumo = f"Integridade FCerta: {ok_n}/{total} unidades OK · {erros_n} {tipo_txt}{nomes_txt}"
+    return {
+        "total": total,
+        "ok": ok_n,
+        "erros_n": erros_n,
+        "todos_ok": False,
+        "eh_tecnico": eh_tecnico,
+        "nomes": nomes,
+        "resumo": resumo,
+        "df_erros": err[cols] if cols else err,
+    }
+
+
+def _render_alertas(ctx: HubCtx) -> None:
+    info = resumir_integridade_checks(ctx.df_atual)
+    if info["total"] == 0:
         st.markdown(
-            "<div class='ef-check-ok'>Nenhum erro CHECK1/CHECK2 no período.</div>",
+            f"<div class='ef-hub-integrity-ok'>{esc_md(info['resumo'])}</div>",
             unsafe_allow_html=True,
         )
         return
-    st.dataframe(err[cols], use_container_width=True, hide_index=True)
+    if info["todos_ok"]:
+        st.markdown(
+            f"<div class='ef-hub-integrity-ok'>✓ {esc_md(info['resumo'])}</div>",
+            unsafe_allow_html=True,
+        )
+        return
+    with st.expander(esc_md(f"⚠️ {info['resumo']}"), expanded=False):
+        st.dataframe(info["df_erros"], use_container_width=True, hide_index=True)
 
 
 @dataclass
@@ -502,15 +829,11 @@ class CardDef:
 
 
 CATALOG: List[CardDef] = [
+    # --- Linha 1 padrão (Performance Operacional) ---
     CardDef(
         "venda_total", "Competência", "Venda Total", "kpi",
         "Faturamento de competência da seleção (loja e período). Soma da coluna Venda Total do FCERTA.",
         _kpi_venda,
-    ),
-    CardDef(
-        "venda_du", "Competência", "Venda/DU", "kpi",
-        "Ritmo de venda por dia útil do período. Venda Total ÷ DU ponderados (seg–sex 1,0; sáb 0,2; domingo/feriado 0,0).",
-        _kpi_venda_du,
     ),
     CardDef(
         "margem_bruta", "Competência", "Margem Bruta", "kpi",
@@ -518,14 +841,72 @@ CATALOG: List[CardDef] = [
         _kpi_margem,
     ),
     CardDef(
-        "pct_margem", "Competência", "% Margem", "kpi",
+        "cmv_total", "Competência", "CMV Total", "kpi",
+        "Custo das mercadorias do período. CMV Revenda + CMV Requisição Final (após deduções ANA).",
+        _kpi_cmv,
+    ),
+    CardDef(
+        "venda_du", "Competência", "Venda/DU", "kpi",
+        "Ritmo de venda por dia útil do período. Venda Total ÷ DU ponderados (seg–sex 1,0; sáb 0,2; domingo/feriado 0,0).",
+        _kpi_venda_du,
+    ),
+    # --- Linha 2 padrão (Resultado & Pulso de Caixa) ---
+    CardDef(
+        "ebitda_caixa", "Caixa", "EBITDA Caixa", "kpi",
+        "Resultado operacional de caixa no mês (Entradas Op. − Saídas Op., Conta Azul). "
+        "Exclui financeiras, juros, IR/CSLL, empréstimos, retiradas e transferências.",
+        lambda c: _kpi_caixa_op(c, "ebitda_caixa"),
+    ),
+    CardDef(
+        "tesouraria_caixa_livre", "Tesouraria", "Caixa Livre", "kpi",
+        "Saldo final livre diário consolidado (BB + CEF + Caixinha) na última posição da Tesouraria.",
+        _kpi_tesouraria_caixa_livre,
+    ),
+    CardDef(
+        "tesouraria_caixa_total", "Tesouraria", "Caixa Total", "kpi",
+        "Disponibilidade consolidada diária: Caixa Livre + A Receber PagBank + A Receber Outros.",
+        _kpi_tesouraria_caixa_total,
+    ),
+    CardDef(
+        "tesouraria_dias_negativo", "Tesouraria", "Dias até o Negativo", "kpi",
+        "Dias corridos até o primeiro dia previsto com Saldo Livre abaixo de R$ 0,00 (com data e valor previsto).",
+        _kpi_tesouraria_dias_negativo,
+    ),
+    # --- Catálogo opcional expandido ---
+    CardDef(
+        "tesouraria_pagbank_receber", "Tesouraria", "A Receber PagBank", "kpi",
+        "Previsto líquido PagBank (Agenda PagSeguro Lojas — 213 dias) na última posição da Tesouraria.",
+        _kpi_tesouraria_pagbank,
+    ),
+    CardDef(
+        "projecao_venda_mes", "Competência", "Projeção de Fechamento do Mês", "kpi",
+        "Estimativa linear de fechamento do mês: ritmo Venda/DU × DU totais do mês cheio.",
+        _kpi_projecao_venda_mes,
+    ),
+    CardDef(
+        "margem_bruta_pct", "Competência", "Margem Bruta (%)", "kpi",
         "Quanto da venda sobra como margem bruta. Margem Bruta Total ÷ Venda Total × 100.",
         _kpi_pct_margem,
     ),
     CardDef(
-        "cmv_total", "Competência", "CMV Total", "kpi",
-        "Custo das mercadorias do período. CMV Revenda + CMV Requisição Final (após deduções ANA).",
-        _kpi_cmv,
+        "cmv_pct", "Competência", "CMV (%)", "kpi",
+        "Peso do custo das mercadorias sobre a venda: CMV Total ÷ Venda Total × 100.",
+        _kpi_cmv_pct,
+    ),
+    CardDef(
+        "pessoal_pct_fat", "Tesouraria", "Pessoal (% do Fat.)", "kpi",
+        "Gasto com Pessoal (critério 1A: DESPESAS_PESSOAL + ENCARGOS_PESSOAL) dividido pelo faturamento do mês.",
+        _kpi_pessoal_pct_fat,
+    ),
+    CardDef(
+        "tesouraria_dividas_totais", "Tesouraria", "Dívidas Totais", "kpi",
+        "Total consolidado de dívidas financeiras em aberto no último fechamento da aba Saldos.",
+        _kpi_tesouraria_dividas_totais,
+    ),
+    CardDef(
+        "tesouraria_ciclo_financeiro", "Tesouraria", "Ciclo Financeiro (dias)", "kpi",
+        "Dias de capital financiado pela operação: Prazo Médio de Estoque + Recebimento − Pagamento.",
+        _kpi_tesouraria_ciclo_financeiro,
     ),
     CardDef(
         "markup_total", "Competência", "Markup", "kpi",
@@ -553,10 +934,10 @@ CATALOG: List[CardDef] = [
         _kpi_venda_req,
     ),
     CardDef(
-        "ebitda_caixa", "Caixa", "EBITDA Caixa (Operacional)", "kpi",
-        "Resultado operacional de caixa no mês (Entradas Op. − Saídas Op., Conta Azul). "
-        "Exclui financeiras, juros, IR/CSLL, empréstimos, retiradas e transferências.",
-        lambda c: _kpi_caixa_op(c, "ebitda_caixa"),
+        "du_mes", "Competência", "DU mês cheio", "kpi",
+        "Total de dias úteis comerciais ponderados do mês corrente (1º ao último dia). "
+        "Seg–sex 1,0; sáb 0,2; domingo/feriado 0,0.",
+        _kpi_du_mes,
     ),
     CardDef(
         "caixa_receita", "Caixa", "Receita Caixa (Op.)", "kpi",
@@ -590,36 +971,16 @@ CATALOG: List[CardDef] = [
         "Ajustes automáticos de CMV aplicados na carga. Soma de Deducao CMV ANA no período.",
         _kpi_deducoes,
     ),
-    CardDef(
-        "du_mes", "Competência", "DU mês cheio", "kpi",
-        "Total de dias úteis comerciais ponderados do mês corrente (1º ao último dia). "
-        "Seg–sex 1,0; sáb 0,2; domingo/feriado 0,0.",
-        _kpi_du_mes,
-    ),
-    CardDef(
-        "tesouraria_caixa_livre", "Tesouraria", "Caixa Livre", "kpi",
-        "Saldo final livre diário consolidado (BB + CEF + Caixinha) na última posição da Tesouraria.",
-        _kpi_tesouraria_caixa_livre,
-    ),
-    CardDef(
-        "tesouraria_pagbank_receber", "Tesouraria", "A Receber PagBank", "kpi",
-        "Previsto líquido PagBank (Agenda PagSeguro Lojas — 213 dias) na última posição da Tesouraria.",
-        _kpi_tesouraria_pagbank,
-    ),
-    CardDef(
-        "tesouraria_dias_negativo", "Tesouraria", "Dias até o Negativo", "kpi",
-        "Dias corridos até o primeiro dia previsto com Saldo Livre abaixo de R$ 0,00 (com data e valor previsto).",
-        _kpi_tesouraria_dias_negativo,
-    ),
+    # --- Widgets ---
     CardDef(
         "calendario_du", "Widgets", "Calendário comercial", "widget",
-        "Mapa do mês com peso de cada dia útil e feriados. Seg–sex 1,0; sáb 0,2; domingo/feriado 0,0 — hover no feriado mostra o nome.",
+        "Mapa interativo do mês com navegação para meses anteriores e futuros, peso DU e feriados.",
         None,
-        _render_calendario_du,
+        render_calendario_comercial,
     ),
     CardDef(
         "trend_venda", "Widgets", "Tendência de Venda", "widget",
-        "Evolução recente da venda mensal da seleção. Últimos meses cheios agregados por Mês/Ano.",
+        "Evolução recente da venda mensal da seleção. Escala focada e rótulos compactos.",
         None,
         lambda c: _render_trend(c, "Venda Total", "Tendência — Venda", "line", show_omit_toggle=True),
     ),
@@ -643,13 +1004,15 @@ CATALOG: List[CardDef] = [
     ),
     CardDef(
         "alertas_check", "Widgets", "Alertas CHECK", "widget",
-        "Lista rápida de lojas com erro estrutural de CMV. Filtra CHECK1 ou CHECK2 = ERRO no período atual.",
+        "Faixa compacta de integridade FCerta (CHECK1/CHECK2) no período atual.",
         None,
         _render_alertas,
     ),
 ]
 
 CATALOG_BY_ID: Dict[str, CardDef] = {c.id: c for c in CATALOG}
+# Alias de retrocompatibilidade para layouts antigos
+CATALOG_BY_ID["pct_margem"] = CATALOG_BY_ID["margem_bruta_pct"]
 
 
 def list_kpis() -> List[CardDef]:
@@ -664,28 +1027,42 @@ def render_kpi_card(card: CardDef, ctx: HubCtx) -> None:
     if not card.compute:
         return
     data = card.compute(ctx)
-    eh_caixa_filial = (
-        card.grupo == "Caixa"
+    eh_escopo_rede = (
+        card.grupo in ("Caixa", "Tesouraria")
         and bool(ctx.loja_selecionada)
         and ctx.loja_selecionada != "Toda a Rede"
     )
-    titulo = f"{card.titulo} · Rede" if eh_caixa_filial else card.titulo
+    titulo = f"{card.titulo} · Rede" if eh_escopo_rede else card.titulo
     delta = data.get("delta")
     delta_dir = data.get("dir", "flat")
-    if eh_caixa_filial and not delta:
+    subtitle = data.get("subtitle")
+    if eh_escopo_rede and not delta:
         delta = "Escopo: Rede"
         delta_dir = "flat"
-    kpi_card(
-        titulo,
-        data.get("value", "—"),
-        delta=delta,
-        tip=card.tip,
-        delta_dir=delta_dir,
-    )
+    try:
+        kpi_card(
+            titulo,
+            data.get("value", "—"),
+            delta=delta,
+            tip=card.tip,
+            delta_dir=delta_dir,
+            subtitle=subtitle,
+        )
+    except TypeError:
+        kpi_card(
+            titulo,
+            data.get("value", "—"),
+            delta=delta,
+            tip=card.tip,
+            delta_dir=delta_dir,
+        )
 
 
 def render_widget(card: CardDef, ctx: HubCtx) -> None:
     if not card.render:
+        return
+    if card.id == "alertas_check":
+        card.render(ctx)
         return
     with ef_card():
         card.render(ctx)

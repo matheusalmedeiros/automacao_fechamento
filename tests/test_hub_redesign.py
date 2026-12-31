@@ -711,10 +711,31 @@ def test_render_calendario_comercial_meses_passado_atual_e_futuro(
     with patch.object(hub_calendar, "st", fake_st):
         hub_calendar.render_calendario_comercial(ctx)
 
-    # Setas de navegação não devem ter help= (tooltip não cobre o título)
+    # Toolbar usa container horizontal nativo e controles compactos sem help= nas setas
+    nav_containers = [
+        c for c in fake_st.container.call_args_list
+        if c.kwargs.get("key") == "hub_cal_nav_bar"
+    ]
+    assert len(nav_containers) == 1
+    assert nav_containers[0].kwargs.get("horizontal") is True
+    assert nav_containers[0].kwargs.get("vertical_alignment") == "center"
+
     for call in fake_st.button.call_args_list:
-        if call.kwargs.get("key") in ("hub_cal_prev", "hub_cal_next"):
+        btn_key = call.kwargs.get("key")
+        if btn_key in ("hub_cal_prev", "hub_cal_next"):
             assert "help" not in call.kwargs
+            assert call.kwargs.get("width") == "content"
+            assert not call.kwargs.get("use_container_width")
+        elif btn_key == "hub_cal_reset":
+            assert call.kwargs.get("width") == "content"
+            assert call.kwargs.get("icon") == ":material/today:"
+
+    sel_calls = [
+        c for c in fake_st.selectbox.call_args_list
+        if c.kwargs.get("key") == hub_calendar.STATE_CAL_SELECT
+    ]
+    assert len(sel_calls) == 1
+    assert sel_calls[0].kwargs.get("width") == 148
 
     htmls = [str(c[0][0]) for c in fake_st.markdown.call_args_list if c[0]]
     junto = "\n".join(htmls)

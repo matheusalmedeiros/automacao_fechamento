@@ -1297,7 +1297,130 @@ def inject_styles() -> None:
     align-items: center;
     justify-content: space-between;
     gap: var(--ef-space-1);
-    margin-bottom: 0.45rem;
+    margin-bottom: var(--ef-space-1);
+  }}
+  /* Toolbar de navegação do Calendário — escopo estrito via .st-key-hub_cal_* */
+  .st-key-hub_cal_nav_bar {{
+    margin: 0 0 var(--ef-space-1) 0 !important;
+  }}
+  .st-key-hub_cal_prev button,
+  .st-key-hub_cal_next button {{
+    width: 38px !important;
+    min-width: 38px !important;
+    height: 38px !important;
+    min-height: 38px !important;
+    padding: 0 !important;
+    gap: 0 !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    border-radius: var(--ef-radius-sm) !important;
+    background: var(--ef-card) !important;
+    border: 1px solid var(--ef-border) !important;
+    color: var(--ef-forest) !important;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06) !important;
+    transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  }}
+  .st-key-hub_cal_prev button [data-testid="stMarkdownContainer"],
+  .st-key-hub_cal_next button [data-testid="stMarkdownContainer"] {{
+    display: none !important;
+  }}
+  .st-key-hub_cal_prev button:hover:not(:disabled),
+  .st-key-hub_cal_next button:hover:not(:disabled) {{
+    background: rgba(45, 106, 79, 0.09) !important;
+    border-color: var(--ef-accent) !important;
+    color: var(--ef-forest) !important;
+  }}
+  .st-key-hub_cal_prev button:active:not(:disabled),
+  .st-key-hub_cal_next button:active:not(:disabled) {{
+    background: var(--ef-mint-soft) !important;
+    border-color: var(--ef-forest) !important;
+  }}
+  .st-key-hub_cal_prev button:disabled,
+  .st-key-hub_cal_next button:disabled {{
+    background: var(--ef-bg) !important;
+    border-color: var(--ef-border) !important;
+    color: var(--ef-muted) !important;
+    opacity: 0.45 !important;
+    box-shadow: none !important;
+  }}
+  .st-key-hub_cal_select [data-baseweb="select"] > div {{
+    min-height: 38px !important;
+    height: 38px !important;
+    border-radius: var(--ef-radius-md) !important;
+    background: var(--ef-card) !important;
+    border-color: var(--ef-border) !important;
+    color: var(--ef-text) !important;
+    font-size: var(--ef-text-sm) !important;
+    font-weight: 600 !important;
+  }}
+  .st-key-hub_cal_reset button {{
+    height: 38px !important;
+    min-height: 38px !important;
+    padding: 0 12px !important;
+    white-space: nowrap !important;
+    border-radius: var(--ef-radius-sm) !important;
+    background: var(--ef-mint-soft) !important;
+    border: 1px solid var(--ef-border) !important;
+    color: var(--ef-forest) !important;
+    font-size: var(--ef-text-xs) !important;
+    font-weight: 600 !important;
+    box-shadow: none !important;
+    transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  }}
+  .st-key-hub_cal_reset button:hover:not(:disabled) {{
+    background: rgba(45, 106, 79, 0.12) !important;
+    border-color: var(--ef-forest) !important;
+    color: var(--ef-forest) !important;
+  }}
+  .st-key-hub_cal_reset button:active:not(:disabled) {{
+    background: var(--ef-forest) !important;
+    border-color: var(--ef-forest) !important;
+    color: #FFFFFF !important;
+  }}
+  html[data-ef-theme="dark"] .st-key-hub_cal_prev button,
+  html[data-ef-theme="dark"] .st-key-hub_cal_next button {{
+    background: var(--ef-card) !important;
+    border-color: var(--ef-border) !important;
+    color: var(--ef-mint) !important;
+    box-shadow: none !important;
+  }}
+  html[data-ef-theme="dark"] .st-key-hub_cal_prev button:hover:not(:disabled),
+  html[data-ef-theme="dark"] .st-key-hub_cal_next button:hover:not(:disabled) {{
+    background: var(--ef-mint-soft) !important;
+    border-color: var(--ef-mint) !important;
+    color: var(--ef-mint-bright) !important;
+  }}
+  html[data-ef-theme="dark"] .st-key-hub_cal_prev button:active:not(:disabled),
+  html[data-ef-theme="dark"] .st-key-hub_cal_next button:active:not(:disabled) {{
+    background: var(--ef-forest) !important;
+    border-color: var(--ef-mint) !important;
+    color: #FFFFFF !important;
+  }}
+  html[data-ef-theme="dark"] .st-key-hub_cal_prev button:disabled,
+  html[data-ef-theme="dark"] .st-key-hub_cal_next button:disabled {{
+    background: var(--ef-sidebar) !important;
+    border-color: var(--ef-border) !important;
+    color: var(--ef-muted) !important;
+    opacity: 0.40 !important;
+  }}
+  html[data-ef-theme="dark"] .st-key-hub_cal_select [data-baseweb="select"] > div {{
+    background: var(--ef-card) !important;
+    border-color: var(--ef-border) !important;
+    color: var(--ef-text) !important;
+  }}
+  html[data-ef-theme="dark"] .st-key-hub_cal_select [data-baseweb="select"] * {{
+    color: var(--ef-text) !important;
+  }}
+  html[data-ef-theme="dark"] .st-key-hub_cal_reset button {{
+    background: var(--ef-mint-soft) !important;
+    border-color: var(--ef-border) !important;
+    color: var(--ef-mint) !important;
+  }}
+  html[data-ef-theme="dark"] .st-key-hub_cal_reset button:hover:not(:disabled) {{
+    background: var(--ef-forest) !important;
+    border-color: var(--ef-mint) !important;
+    color: #FFFFFF !important;
   }}
   .ef-cal-title {{
     font-size: 1.08rem;

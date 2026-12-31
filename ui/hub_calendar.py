@@ -373,7 +373,7 @@ def _nav_button(
     on_click,
     args: tuple,
 ) -> None:
-    """Botão compacto de seta usando ícone nativo Material sem tooltip (help=None)."""
+    """Botão compacto quadrado de seta usando ícone nativo Material sem tooltip (help=None)."""
     try:
         st.button(
             "",
@@ -382,7 +382,7 @@ def _nav_button(
             disabled=disabled,
             on_click=on_click,
             args=args,
-            use_container_width=True,
+            width="content",
         )
     except TypeError:
         st.button(
@@ -394,11 +394,60 @@ def _nav_button(
         )
 
 
-def _nav_columns(spec: List[float]):
+def _nav_reset_button(*, on_click, args: tuple) -> None:
+    """Botão compacto 'Mês base' ajustado ao conteúdo com ícone discreto."""
     try:
-        return st.columns(spec, gap="small", vertical_alignment="center")
+        st.button(
+            "Mês base",
+            icon=":material/today:",
+            key="hub_cal_reset",
+            on_click=on_click,
+            args=args,
+            width="content",
+        )
     except TypeError:
-        return st.columns(spec, gap="small")
+        st.button(
+            "↺ Mês base",
+            key="hub_cal_reset",
+            on_click=on_click,
+            args=args,
+        )
+
+
+def _nav_selectbox(opcoes: List[Tuple[int, int]]) -> None:
+    """Seletor compacto Mês/Ano proporcional ao rótulo (ex.: 'Jan/2027')."""
+    try:
+        st.selectbox(
+            "Mês / Ano",
+            options=opcoes,
+            format_func=formatar_mes_ano_curto,
+            key=STATE_CAL_SELECT,
+            label_visibility="collapsed",
+            width=148,
+            on_change=_ao_selecionar_mes,
+        )
+    except TypeError:
+        st.selectbox(
+            "Mês / Ano",
+            options=opcoes,
+            format_func=formatar_mes_ano_curto,
+            key=STATE_CAL_SELECT,
+            label_visibility="collapsed",
+            on_change=_ao_selecionar_mes,
+        )
+
+
+def _abrir_toolbar_nav():
+    """Container horizontal nativo do Streamlit 1.62+ (com fallback seguro)."""
+    try:
+        return st.container(
+            horizontal=True,
+            vertical_alignment="center",
+            gap="xsmall",
+            key="hub_cal_nav_bar",
+        )
+    except TypeError:
+        return st.container()
 
 
 def render_calendario_comercial(ctx: Any) -> None:
@@ -459,18 +508,15 @@ def render_calendario_comercial(ctx: Any) -> None:
         unsafe_allow_html=True,
     )
 
-    # Controles de navegação enxutos (sem help= nas setas para não cobrir o título)
+    # Toolbar compacta e agrupada (sem esticar em monitores largos e sem help= nas setas)
     fora_do_base = ym_atual != base_ym
     prev_ym = deslocar_mes(ym_atual[0], ym_atual[1], -1)
     next_ym = deslocar_mes(ym_atual[0], ym_atual[1], 1)
 
-    if fora_do_base:
-        c_prev, c_sel, c_next, c_reset = _nav_columns([0.55, 2.8, 0.55, 1.4])
-    else:
-        c_prev, c_sel, c_next = _nav_columns([0.55, 3.8, 0.55])
-        c_reset = None
+    if st.session_state.get(STATE_CAL_SELECT) != ym_atual:
+        st.session_state[STATE_CAL_SELECT] = ym_atual
 
-    with c_prev:
+    with _abrir_toolbar_nav():
         _nav_button(
             key="hub_cal_prev",
             material_icon=":material/chevron_left:",
@@ -479,18 +525,7 @@ def render_calendario_comercial(ctx: Any) -> None:
             on_click=_ir_para_mes,
             args=(prev_ym, opcoes),
         )
-    with c_sel:
-        if st.session_state.get(STATE_CAL_SELECT) != ym_atual:
-            st.session_state[STATE_CAL_SELECT] = ym_atual
-        st.selectbox(
-            "Mês / Ano",
-            options=opcoes,
-            format_func=formatar_mes_ano_curto,
-            key=STATE_CAL_SELECT,
-            label_visibility="collapsed",
-            on_change=_ao_selecionar_mes,
-        )
-    with c_next:
+        _nav_selectbox(opcoes)
         _nav_button(
             key="hub_cal_next",
             material_icon=":material/chevron_right:",
@@ -499,14 +534,10 @@ def render_calendario_comercial(ctx: Any) -> None:
             on_click=_ir_para_mes,
             args=(next_ym, opcoes),
         )
-    if c_reset is not None:
-        with c_reset:
-            st.button(
-                "↺ Mês base",
-                key="hub_cal_reset",
+        if fora_do_base:
+            _nav_reset_button(
                 on_click=_ir_para_mes,
                 args=(base_ym, opcoes),
-                use_container_width=True,
             )
 
     du_mes_txt = _fmt_du(resumo["du_mes"])

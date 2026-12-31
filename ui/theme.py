@@ -1056,41 +1056,50 @@ def inject_styles() -> None:
     line-height: 1.1;
   }}
 
-  /* 1. Dia útil (Seg-Sex, 1,0) */
+  /* 1. Dia útil (Seg-Sex, 1,0) — Paleta 6 oficial */
   .ef-cal-cell.day-work.state-done {{
-    background: #2F7D57;
-    border-color: #256647;
+    background: {FOREST};
+    border-color: {FOREST};
     color: #FFFFFF;
   }}
   .ef-cal-cell.day-work.state-done .ef-cal-peso {{
     color: rgba(255, 255, 255, 0.92);
   }}
   .ef-cal-cell.day-work.state-future {{
-    background: #D8EFE2;
-    border-color: #74B494;
-    color: #164E35;
+    background: {MINT_SOFT};
+    border-color: {ACCENT};
+    color: {TEXT};
+  }}
+  .ef-cal-cell.day-work.state-future .ef-cal-day {{
+    color: {FOREST};
   }}
   .ef-cal-cell.day-work.state-future .ef-cal-peso {{
-    color: #1E6143;
+    color: {TEXT};
   }}
 
-  /* 2. Sábado (0,2) — azul-ardósia suave distinto dos dias úteis */
+  /* 2. Sábado (0,2) — subtom verde suave da Paleta 6 (sem azul) */
   .ef-cal-cell.day-saturday.state-done {{
-    background: #DCE9F2;
-    border-color: #8FB3CE;
-    color: #1E3A5F;
+    background: rgba(200, 230, 201, 0.55);
+    border-color: {BORDER};
+    color: {FOREST};
+  }}
+  .ef-cal-cell.day-saturday.state-done .ef-cal-peso {{
+    color: {MUTED};
   }}
   .ef-cal-cell.day-saturday.state-future {{
-    background: #EBF3F9;
-    border-color: #B3CCE0;
-    color: #334E68;
+    background: rgba(200, 230, 201, 0.42);
+    border-color: {BORDER};
+    color: {MUTED};
   }}
 
-  /* 3. Domingo (0,0) — cinza neutro claro distinto */
+  /* 3. Domingo (0,0) — subtom verde-neve mais discreto da Paleta 6 */
   .ef-cal-cell.day-sunday {{
-    background: #ECEFF3;
-    border-color: #CBD5E1;
-    color: #64748B;
+    background: {BG};
+    border-color: {BORDER};
+    color: {MUTED};
+  }}
+  .ef-cal-cell.day-sunday .ef-cal-peso {{
+    opacity: 0.85;
   }}
 
   /* 4. Feriado (0,0) — âmbar/terracota forte em TODOS os meses */
@@ -1130,41 +1139,43 @@ def inject_styles() -> None:
     background: #D97706;
   }}
 
-  /* Dark mode para os 4 tipos de dia */
+  /* Dark mode para os 4 tipos de dia — tokens oficiais Dark */
   html[data-ef-theme="dark"] .ef-cal-cell.header {{
-    color: #C5D5CC;
+    color: {MUTED_DARK};
   }}
   html[data-ef-theme="dark"] .ef-cal-cell.empty {{
-    border-color: #5A7A6A;
+    border-color: {BORDER_DARK};
     opacity: 0.65;
   }}
   html[data-ef-theme="dark"] .ef-cal-cell.day-work.state-done {{
-    background: #2F7D57;
-    border-color: #48A878;
+    background: {ACCENT};
+    border-color: {MINT};
     color: #FFFFFF;
   }}
   html[data-ef-theme="dark"] .ef-cal-cell.day-work.state-future {{
-    background: #234737;
-    border-color: #4D8C6D;
-    color: #DDF5E8;
+    background: {FOREST};
+    border-color: {ACCENT};
+    color: {TEXT_DARK};
+  }}
+  html[data-ef-theme="dark"] .ef-cal-cell.day-work.state-future .ef-cal-day {{
+    color: {TEXT_DARK};
   }}
   html[data-ef-theme="dark"] .ef-cal-cell.day-work.state-future .ef-cal-peso {{
-    color: #B4E5CC;
+    color: {MINT_BRIGHT};
   }}
-  html[data-ef-theme="dark"] .ef-cal-cell.day-saturday.state-done {{
-    background: #223B4F;
-    border-color: #5483A8;
-    color: #D7E9F7;
-  }}
+  html[data-ef-theme="dark"] .ef-cal-cell.day-saturday.state-done,
   html[data-ef-theme="dark"] .ef-cal-cell.day-saturday.state-future {{
-    background: #1C3040;
-    border-color: #456E8E;
-    color: #C3DDF2;
+    background: {MINT_SOFT_DARK};
+    border-color: {BORDER_DARK};
+    color: {TEXT_DARK};
+  }}
+  html[data-ef-theme="dark"] .ef-cal-cell.day-saturday .ef-cal-peso {{
+    color: {MUTED_DARK};
   }}
   html[data-ef-theme="dark"] .ef-cal-cell.day-sunday {{
-    background: #2C333B;
-    border-color: #4B5563;
-    color: #9CA3AF;
+    background: {SIDEBAR_BG_DARK};
+    border-color: rgba(78, 107, 92, 0.55);
+    color: {MUTED_DARK};
   }}
   html[data-ef-theme="dark"] .ef-cal-cell.day-holiday {{
     background: #C2570A !important;
@@ -1214,20 +1225,36 @@ def inject_styles() -> None:
     flex-shrink: 0;
   }}
   .ef-cal-swatch.work {{
-    background: #2F7D57;
-    border: 1px solid #256647;
+    background: {FOREST};
+    border: 1px solid {FOREST};
   }}
   .ef-cal-swatch.sat {{
-    background: #DCE9F2;
-    border: 1px solid #8FB3CE;
+    background: rgba(200, 230, 201, 0.55);
+    border: 1px solid {BORDER};
   }}
   .ef-cal-swatch.sun {{
-    background: #ECEFF3;
-    border: 1px solid #CBD5E1;
+    background: {BG};
+    border: 1px solid {BORDER};
   }}
   .ef-cal-swatch.hol {{
     background: #C2570A;
     border: 1px solid #9A3412;
+  }}
+  html[data-ef-theme="dark"] .ef-cal-swatch.work {{
+    background: {ACCENT};
+    border-color: {MINT};
+  }}
+  html[data-ef-theme="dark"] .ef-cal-swatch.sat {{
+    background: {MINT_SOFT_DARK};
+    border-color: {BORDER_DARK};
+  }}
+  html[data-ef-theme="dark"] .ef-cal-swatch.sun {{
+    background: {SIDEBAR_BG_DARK};
+    border-color: rgba(78, 107, 92, 0.55);
+  }}
+  html[data-ef-theme="dark"] .ef-cal-swatch.hol {{
+    background: #C2570A;
+    border-color: #F59E0B;
   }}
   .ef-cal-meta {{
     margin: 0.35rem 0 0.7rem 0;
@@ -1295,9 +1322,9 @@ def inject_styles() -> None:
     color: var(--ef-muted);
   }}
   .ef-cal-mode-pill.future {{
-    background: #D8EFE2;
-    color: #164E35;
-    border-color: #74B494;
+    background: {MINT_SOFT};
+    color: {FOREST};
+    border-color: {ACCENT};
   }}
   html[data-ef-theme="dark"] .ef-cal-mode-pill {{
     background: rgba(93, 220, 163, 0.16);

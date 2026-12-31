@@ -333,6 +333,29 @@ def _kpi_venda_req(ctx: HubCtx) -> Dict[str, Any]:
     }
 
 
+def _mes_caixa_eh_parcial(ctx: HubCtx, mes: str) -> bool:
+    """Retorna True quando o mês de caixa consultado ainda está aberto (último corte < fim do mês)."""
+    if not mes:
+        return False
+    for df_ref in (ctx.df_historico, ctx.df_atual):
+        if df_ref is None or df_ref.empty:
+            continue
+        if "Data Fim DT" in df_ref.columns:
+            dts = pd.to_datetime(df_ref["Data Fim DT"], errors="coerce")
+        elif "Data Fim" in df_ref.columns:
+            dts = pd.to_datetime(df_ref["Data Fim"], dayfirst=True, errors="coerce")
+        else:
+            continue
+        if "Mês/Ano" in df_ref.columns:
+            mask = df_ref["Mês/Ano"].astype(str) == mes
+        else:
+            mask = dts.dt.strftime("%m/%Y") == mes
+        dts_mes = dts[mask].dropna()
+        if not dts_mes.empty:
+            return not _eh_ultimo_dia_mes(pd.Timestamp(dts_mes.max()))
+    return False
+
+
 def _kpi_caixa_op(ctx: HubCtx, chave: str) -> Dict[str, Any]:
     mes = _mes_caixa_alvo(ctx)
     if not mes or ctx.df_caixa is None or ctx.df_caixa.empty:
@@ -349,10 +372,12 @@ def _kpi_caixa_op(ctx: HubCtx, chave: str) -> Dict[str, Any]:
     delta: Optional[str] = None
     if chave == "ebitda_caixa":
         mes_curto = fmt_mes_curto(mes)
+        eh_parcial = _mes_caixa_eh_parcial(ctx, mes)
+        rotulo_mes = f"{mes_curto} (parcial)" if eh_parcial else mes_curto
         if rec_op > 0:
-            sub = f"{mes_curto} · {_fmt_pct_br((val / rec_op) * 100.0)} da rec."
+            sub = f"{rotulo_mes} · {_fmt_pct_br((val / rec_op) * 100.0)} da rec."
         else:
-            sub = mes_curto
+            sub = rotulo_mes
 
         mes_ant = mes_anterior_mm_aaaa(mes)
         meses_set = set(ctx.df_caixa["Mês/Ano"].astype(str).unique().tolist())
@@ -477,7 +502,7 @@ def _kpi_tesouraria_pagbank(ctx: HubCtx) -> Dict[str, Any]:
     delta_txt, direcao = fmt_delta_diario(pos.get("pagbank_delta_pct"))
     return {
         "value": fmt_moeda_tesouraria(pos.get("pagbank_a_receber")),
-        "subtitle": f"Agenda 213d · Ref. {fmt_data_br(pos.get('dia_ref'))}",
+        "subtitle": f"Recebíveis PagBank · Ref. {fmt_data_br(pos.get('dia_ref'))}",
         "delta": delta_txt,
         "dir": direcao,
     }
@@ -875,7 +900,7 @@ CATALOG: List[CardDef] = [
     # --- Catálogo opcional expandido ---
     CardDef(
         "tesouraria_pagbank_receber", "Tesouraria", "A Receber PagBank", "kpi",
-        "Previsto líquido PagBank (Agenda PagSeguro Lojas — 213 dias) na última posição da Tesouraria.",
+        "Previsto líquido de recebíveis PagBank na última posição da Tesouraria.",
         _kpi_tesouraria_pagbank,
     ),
     CardDef(

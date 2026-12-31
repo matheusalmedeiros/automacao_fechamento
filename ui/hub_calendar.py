@@ -512,7 +512,7 @@ def render_calendario_comercial(ctx: Any) -> None:
     year, month = ym_atual
     feriados = feriados_comerciais([year])
     facultativos_map = resumo["eventos"]["facultativos_map"]
-    weeks = monthcalendar(year, month)
+    weeks = calendar.monthcalendar(year, month)
     headers = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"]
     cells = [f'<div class="ef-cal-cell header">{h}</div>' for h in headers]
 

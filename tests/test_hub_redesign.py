@@ -229,16 +229,35 @@ def test_default_kpis_2x4_e_novos_kpis_do_catalogo() -> None:
 
     ebitda = hub_catalog.CATALOG_BY_ID["ebitda_caixa"].compute(ctx)
     assert ebitda["value"] == "R$ 100.000,00"
-    assert "Dez/26" in (ebitda["subtitle"] or "")
+    assert "Dez/26 (parcial)" in (ebitda["subtitle"] or "")
     assert "8,3% da rec." in (ebitda["subtitle"] or "")
     assert "vs. Nov/26" in (ebitda["delta"] or "")
+
+    # Mês fechado (30/11/2026) NÃO exibe "(parcial)" no subtítulo do EBITDA Caixa
+    df_nov_fechado = _df_historico_sample()
+    df_nov_fechado = df_nov_fechado[df_nov_fechado["Data Fim"] == "30/11/2026"].copy()
+    ctx_fechado = hub_catalog.HubCtx(
+        df_atual=df_nov_fechado,
+        df_ant=pd.DataFrame(),
+        df_historico=df_nov_fechado,
+        df_caixa=_df_caixa_sample(),
+        periodo_selecionado="30/11/2026",
+        periodo_anterior="",
+        loja_selecionada="Toda a Rede",
+        fmt_br=dashboard.fmt_br,
+        calcular_variacao=dashboard.calcular_variacao,
+    )
+    ebitda_fechado = hub_catalog.CATALOG_BY_ID["ebitda_caixa"].compute(ctx_fechado)
+    assert "Nov/26" in (ebitda_fechado["subtitle"] or "")
+    assert "(parcial)" not in (ebitda_fechado["subtitle"] or "")
 
     cx_tot = hub_catalog.CATALOG_BY_ID["tesouraria_caixa_total"].compute(ctx)
     assert cx_tot["value"] == "R$ 436.538,06"
     assert "Livre + PagBank + Outros" in (cx_tot["subtitle"] or "")
 
     pagb = hub_catalog.CATALOG_BY_ID["tesouraria_pagbank_receber"].compute(ctx)
-    assert "Agenda 213d" in (pagb["subtitle"] or "")
+    assert "Recebíveis PagBank · Ref. 28/12/2026" == pagb["subtitle"]
+    assert "213d" not in (pagb["subtitle"] or "")
 
     proj = hub_catalog.CATALOG_BY_ID["projecao_venda_mes"].compute(ctx)
     assert proj["value"].startswith("R$ ")
@@ -510,7 +529,103 @@ def test_render_hub_header_bar_popover_e_fallback_expander() -> None:
     fake_st_no_pop.expander.assert_called_once_with("⚙ Filtros", expanded=False)
 
 
-# --- 6. Auditoria AST de esc_md nos arquivos do Hub ---
+# --- 6. Renderização end-to-end (blindagem contra NameError / AttributeError / KeyError) ---
+
+@pytest.mark.parametrize(
+    ("ym_alvo", "esperado_pill", "esperado_trecho"),
+    [
+        ((2026, 11), "Encerrado", "Venda real"),
+        ((2026, 12), "Mês base", "DU decorridos"),
+        ((2027, 1), "Futuro", "Confraternização Universal"),
+        ((2027, 2), "Futuro", "Carnaval"),
+    ],
+)
+def test_render_calendario_comercial_meses_passado_atual_e_futuro(
+    ym_alvo: tuple[int, int],
+    esperado_pill: str,
+    esperado_trecho: str,
+) -> None:
+    ctx = hub_catalog.HubCtx(
+        df_atual=_df_atual_sample(),
+        df_ant=_df_ant_sample(),
+        df_historico=_df_historico_sample(),
+        df_caixa=_df_caixa_sample(),
+        periodo_selecionado="26/12/2026",
+        periodo_anterior="26/11/2026",
+        loja_selecionada="Toda a Rede",
+        fmt_br=dashboard.fmt_br,
+        calcular_variacao=dashboard.calcular_variacao,
+        tesouraria_posicao=_tes_posicao_sample(),
+        tesouraria_bloco_mensal=_tes_bloco_sample(),
+    )
+
+    fake_st = MagicMock()
+    fake_st.session_state = {
+        hub_calendar.STATE_CAL_YM: ym_alvo,
+        hub_calendar.STATE_CAL_SELECT: ym_alvo,
+        hub_calendar.STATE_CAL_BASE_REF: "26/12/2026",
+    }
+    fake_st.columns.side_effect = lambda spec, **kw: [
+        MagicMock() for _ in range(len(spec) if isinstance(spec, (list, tuple)) else int(spec))
+    ]
+    fake_st.button.return_value = False
+    fake_st.selectbox.return_value = ym_alvo
+
+    with patch.object(hub_calendar, "st", fake_st):
+        hub_calendar.render_calendario_comercial(ctx)
+
+    htmls = [str(c[0][0]) for c in fake_st.markdown.call_args_list if c[0]]
+    junto = "\n".join(htmls)
+    assert "ef-cal-grid" in junto
+    assert "ef-cal-day" in junto
+    assert esperado_pill in junto
+    assert esperado_trecho in junto
+
+
+def test_render_hub_completo_sem_excecoes() -> None:
+    fake_st = MagicMock()
+    fake_st.session_state = {
+        "hub_pinned_kpis": list(hub_prefs.DEFAULT_KPIS),
+        "hub_pinned_widgets": list(hub_prefs.DEFAULT_WIDGETS),
+    }
+    fake_st.columns.side_effect = lambda spec, **kw: [
+        MagicMock() for _ in range(len(spec) if isinstance(spec, (list, tuple)) else int(spec))
+    ]
+    fake_st.button.return_value = False
+    fake_st.selectbox.side_effect = lambda label, options, **kw: options[0]
+    fake_st.toggle.return_value = True
+    exp_ctx = MagicMock()
+    exp_ctx.__enter__ = MagicMock(return_value=exp_ctx)
+    exp_ctx.__exit__ = MagicMock(return_value=False)
+    fake_st.expander.return_value = exp_ctx
+    fake_st.container.return_value = exp_ctx
+
+    with (
+        patch.object(hub_page, "st", fake_st),
+        patch.object(hub_catalog, "st", fake_st),
+        patch.object(hub_calendar, "st", fake_st),
+        patch("ui.components.st", fake_st),
+    ):
+        hub_page.render_hub(
+            _df_atual_sample(),
+            _df_ant_sample(),
+            _df_historico_sample(),
+            _df_caixa_sample(),
+            "26/12/2026",
+            "26/11/2026",
+            "Toda a Rede",
+            dashboard.fmt_br,
+            dashboard.calcular_variacao,
+            tesouraria_posicao=_tes_posicao_sample(),
+            tesouraria_bloco_mensal=_tes_bloco_sample(),
+            header_ja_renderizado=True,
+        )
+
+    assert fake_st.plotly_chart.call_count >= 2
+    assert any("ef-cal-grid" in str(c[0][0]) for c in fake_st.markdown.call_args_list if c[0])
+
+
+# --- 7. Auditoria AST de esc_md nos arquivos do Hub ---
 
 @pytest.mark.parametrize(
     "rel_path",

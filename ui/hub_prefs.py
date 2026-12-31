@@ -98,6 +98,9 @@ def load_layout() -> Dict[str, List[str]]:
             schema_ver = 0
 
         kpis_str = [str(x) for x in kpis]
+        widgets_str = [str(x) for x in widgets]
+        if not kpis_str and not widgets_str:
+            return default_layout()
         if schema_ver < SCHEMA_VERSION or kpis_str in _LEGACY_KPI_DEFAULTS:
             kpis_final = list(DEFAULT_KPIS)
         else:
@@ -105,13 +108,15 @@ def load_layout() -> Dict[str, List[str]]:
 
         return {
             "pinned_kpis": kpis_final,
-            "pinned_widgets": [str(x) for x in widgets],
+            "pinned_widgets": widgets_str if (widgets_str or kpis_final) else list(DEFAULT_WIDGETS),
         }
     except Exception:
         return default_layout()
 
 
 def save_layout(pinned_kpis: List[str], pinned_widgets: List[str]) -> bool:
+    if not pinned_kpis and not pinned_widgets:
+        return False
     tmp_path: Path | None = None
     try:
         LAYOUT_PATH.parent.mkdir(parents=True, exist_ok=True)

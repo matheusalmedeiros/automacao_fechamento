@@ -325,6 +325,82 @@ def _ao_selecionar_mes() -> None:
         st.session_state[STATE_CAL_YM] = (int(val[0]), int(val[1]))
 
 
+def classificar_celula_calendario(
+    cur: date,
+    *,
+    modo: str,
+    d0_base: date,
+    d1_base: date,
+    peso: float,
+    eh_feriado: bool,
+    eh_facultativo: bool = False,
+) -> Tuple[str, str]:
+    """
+    Classifica uma célula do calendário em (classes_css, rotulo_peso) com paleta consistente:
+    - Feriado (0,0): day-holiday (sempre destacado em passado, atual e futuro)
+    - Domingo (0,0): day-sunday
+    - Sábado (0,2): day-saturday + state-done / state-future
+    - Dia útil (1,0): day-work + state-done / state-future (+ day-facultativo para Carnaval)
+    """
+    if modo == "passado":
+        decorrido = True
+    elif modo == "atual":
+        decorrido = d0_base <= cur <= d1_base
+    else:
+        decorrido = False
+
+    state_cls = "state-done" if decorrido else "state-future"
+
+    if eh_feriado:
+        return f"ef-cal-cell day-holiday {state_cls}", "Feriado"
+    if cur.weekday() == 6:
+        return f"ef-cal-cell day-sunday {state_cls}", "0,0"
+    if cur.weekday() == 5:
+        return f"ef-cal-cell day-saturday {state_cls}", "0,2"
+
+    cls = f"ef-cal-cell day-work {state_cls}"
+    if eh_facultativo:
+        cls += " day-facultativo"
+    return cls, f"{peso:.1f}".replace(".", ",")
+
+
+def _nav_button(
+    *,
+    key: str,
+    material_icon: str,
+    fallback_label: str,
+    disabled: bool,
+    on_click,
+    args: tuple,
+) -> None:
+    """Botão compacto de seta usando ícone nativo Material sem tooltip (help=None)."""
+    try:
+        st.button(
+            "",
+            icon=material_icon,
+            key=key,
+            disabled=disabled,
+            on_click=on_click,
+            args=args,
+            use_container_width=True,
+        )
+    except TypeError:
+        st.button(
+            fallback_label,
+            key=key,
+            disabled=disabled,
+            on_click=on_click,
+            args=args,
+        )
+
+
+def _nav_columns(spec: List[float]):
+    try:
+        return st.columns(spec, gap="small", vertical_alignment="center")
+    except TypeError:
+        return st.columns(spec, gap="small")
+
+
 def render_calendario_comercial(ctx: Any) -> None:
     """Renderiza o Calendário Comercial navegável (meses passados, atual e futuros)."""
     df = ctx.df_atual
@@ -371,7 +447,7 @@ def render_calendario_comercial(ctx: Any) -> None:
     modo = resumo["modo"]
     badge_map = {
         "atual": ("Mês base", "ef-cal-mode-pill"),
-        "passado": ("Encerrado", "ef-cal-mode-pill past"),
+        "passado": ("Passado", "ef-cal-mode-pill past"),
         "futuro": ("Futuro", "ef-cal-mode-pill future"),
     }
     badge_txt, badge_cls = badge_map[modo]
@@ -383,26 +459,25 @@ def render_calendario_comercial(ctx: Any) -> None:
         unsafe_allow_html=True,
     )
 
-    # Controles de navegação próprios (sem alterar o filtro global do BI)
+    # Controles de navegação enxutos (sem help= nas setas para não cobrir o título)
     fora_do_base = ym_atual != base_ym
     prev_ym = deslocar_mes(ym_atual[0], ym_atual[1], -1)
     next_ym = deslocar_mes(ym_atual[0], ym_atual[1], 1)
 
     if fora_do_base:
-        c_prev, c_sel, c_next, c_reset = st.columns([0.65, 2.3, 0.65, 1.3], gap="small")
+        c_prev, c_sel, c_next, c_reset = _nav_columns([0.55, 2.8, 0.55, 1.4])
     else:
-        c_prev, c_sel, c_next = st.columns([0.65, 3.6, 0.65], gap="small")
+        c_prev, c_sel, c_next = _nav_columns([0.55, 3.8, 0.55])
         c_reset = None
 
     with c_prev:
-        st.button(
-            "‹",
+        _nav_button(
             key="hub_cal_prev",
-            help="Mês anterior",
+            material_icon=":material/chevron_left:",
+            fallback_label="←",
             disabled=(prev_ym not in opcoes),
             on_click=_ir_para_mes,
             args=(prev_ym, opcoes),
-            use_container_width=True,
         )
     with c_sel:
         if st.session_state.get(STATE_CAL_SELECT) != ym_atual:
@@ -416,21 +491,19 @@ def render_calendario_comercial(ctx: Any) -> None:
             on_change=_ao_selecionar_mes,
         )
     with c_next:
-        st.button(
-            "›",
+        _nav_button(
             key="hub_cal_next",
-            help="Próximo mês",
+            material_icon=":material/chevron_right:",
+            fallback_label="→",
             disabled=(next_ym not in opcoes),
             on_click=_ir_para_mes,
             args=(next_ym, opcoes),
-            use_container_width=True,
         )
     if c_reset is not None:
         with c_reset:
             st.button(
                 "↺ Mês base",
                 key="hub_cal_reset",
-                help=f"Voltar para {formatar_mes_ano_num(base_ym)}",
                 on_click=_ir_para_mes,
                 args=(base_ym, opcoes),
                 use_container_width=True,
@@ -523,30 +596,19 @@ def render_calendario_comercial(ctx: Any) -> None:
                 continue
             cur = date(year, month, day)
             peso = peso_comercial_dia(cur, feriados)
-            peso_txt = f"{peso:.1f}".replace(".", ",")
             nome_fer = nome_feriado_comercial(cur)
             eh_feriado = nome_fer is not None
             nome_fac = facultativos_map.get(cur)
 
-            cls = "ef-cal-cell"
-            if eh_feriado:
-                cls += " holiday"
-            elif nome_fac:
-                cls += " facultativo"
-
-            if modo == "atual":
-                if d0_base <= cur <= d1_base:
-                    cls += " in-range"
-                else:
-                    cls += " out-range"
-                    if i >= 5 and not eh_feriado:
-                        cls += " weekend"
-            elif modo == "passado":
-                cls += " in-range"
-            else:
-                cls += " future"
-                if i >= 5 and not eh_feriado:
-                    cls += " weekend"
+            cls, peso_txt = classificar_celula_calendario(
+                cur,
+                modo=modo,
+                d0_base=d0_base,
+                d1_base=d1_base,
+                peso=peso,
+                eh_feriado=eh_feriado,
+                eh_facultativo=bool(nome_fac),
+            )
 
             title_attr = ""
             dot = ""
@@ -557,6 +619,7 @@ def render_calendario_comercial(ctx: Any) -> None:
             elif nome_fac:
                 safe_fac = html_mod.escape(nome_fac, quote=True)
                 title_attr = f' title="{safe_fac}" data-feriado="{safe_fac}"'
+                dot = '<span class="ef-cal-holiday-dot facultativo" aria-hidden="true"></span>'
 
             cells.append(
                 f'<div class="{cls}"{title_attr}>'
@@ -569,8 +632,10 @@ def render_calendario_comercial(ctx: Any) -> None:
     st.markdown(f'<div class="ef-cal-grid">{"".join(cells)}</div>', unsafe_allow_html=True)
     st.markdown(
         '<div class="ef-cal-legend">'
-        "1,0 útil · 0,2 sábado · 0,0 domingo · "
-        "<strong>feriado</strong> (ponto âmbar)"
+        '<span class="ef-cal-leg-item"><span class="ef-cal-swatch work"></span>Útil 1,0</span>'
+        '<span class="ef-cal-leg-item"><span class="ef-cal-swatch sat"></span>Sábado 0,2</span>'
+        '<span class="ef-cal-leg-item"><span class="ef-cal-swatch sun"></span>Domingo 0,0</span>'
+        '<span class="ef-cal-leg-item"><span class="ef-cal-swatch hol"></span>Feriado</span>'
         "</div>",
         unsafe_allow_html=True,
     )

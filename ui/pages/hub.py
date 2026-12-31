@@ -1,4 +1,4 @@
-"""Módulo A — Hub Executivo (Redesign Executivo: cabeçalho compacto, 2×4 KPIs e calendário navegável)."""
+"""Módulo A — Hub Executivo (cabeçalho compacto, 2×4 KPIs, modal categorizado e calendário navegável)."""
 from __future__ import annotations
 
 import html
@@ -13,11 +13,57 @@ from ui.hub_catalog import (
     CATALOG_BY_ID,
     HubCtx,
     list_kpis,
-    list_widgets,
     render_kpi_card,
     render_widget,
 )
 from ui.hub_prefs import default_layout, load_layout, save_layout
+
+# Categorias curadas exibidas no modal "Personalizar Hub Executivo"
+HUB_KPI_CATEGORIAS: Tuple[Tuple[str, Tuple[Tuple[str, str], ...]], ...] = (
+    (
+        "Operação",
+        (
+            ("venda_total", "Venda Total"),
+            ("margem_bruta", "Margem Bruta"),
+            ("cmv_total", "CMV Total"),
+            ("venda_du", "Venda/DU"),
+            ("projecao_venda_mes", "Projeção do Mês"),
+            ("margem_bruta_pct", "Margem Bruta (%)"),
+            ("cmv_pct", "CMV (%)"),
+        ),
+    ),
+    (
+        "Resultado & Caixa",
+        (
+            ("ebitda_caixa", "EBITDA Caixa"),
+            ("pessoal_pct_fat", "Pessoal (% do Fat.)"),
+            ("caixa_saldo", "Saldo Líquido Caixa"),
+            ("tesouraria_caixa_livre", "Caixa Livre"),
+            ("tesouraria_caixa_total", "Caixa Total"),
+        ),
+    ),
+    (
+        "Tesouraria & Patrimônio",
+        (
+            ("tesouraria_pagbank_receber", "A Receber PagBank"),
+            ("tesouraria_dias_negativo", "Dias até o Negativo"),
+            ("tesouraria_dividas_totais", "Dívidas Totais"),
+            ("tesouraria_ciclo_financeiro", "Ciclo Financeiro (dias)"),
+        ),
+    ),
+)
+
+HUB_WIDGET_OPCOES: Tuple[Tuple[str, str], ...] = (
+    ("calendario_du", "Calendário comercial"),
+    ("trend_venda", "Tendência — Venda"),
+    ("ranking_delta_venda", "Ranking Δ Venda por loja"),
+    ("alertas_check", "Integridade FCerta"),
+)
+
+_IDS_KPIS_PRINCIPAIS = {
+    kid for _, itens in HUB_KPI_CATEGORIAS for kid, _ in itens
+}
+_IDS_WIDGETS_PRINCIPAIS = {wid for wid, _ in HUB_WIDGET_OPCOES}
 
 
 def _popover_or_expander(label: str):
@@ -35,71 +81,199 @@ def _popover_or_expander(label: str):
 
 
 def _ensure_layout_state() -> None:
-    if "hub_pinned_kpis" not in st.session_state or "hub_pinned_widgets" not in st.session_state:
+    """Garante estado válido de KPIs/widgets em session_state sem nunca zerar silenciosamente."""
+    precisa_carregar = (
+        "hub_pinned_kpis" not in st.session_state
+        or "hub_pinned_widgets" not in st.session_state
+        or (
+            not st.session_state.get("hub_pinned_kpis")
+            and not st.session_state.get("hub_pinned_widgets")
+        )
+    )
+    if precisa_carregar:
         layout = load_layout()
-        st.session_state["hub_pinned_kpis"] = layout["pinned_kpis"]
-        st.session_state["hub_pinned_widgets"] = layout["pinned_widgets"]
-    if st.session_state.pop("_hub_reset_ms", False):
-        st.session_state["hub_ms_kpis"] = list(st.session_state["hub_pinned_kpis"])
-        st.session_state["hub_ms_widgets"] = list(st.session_state["hub_pinned_widgets"])
-    if "hub_ms_kpis" not in st.session_state:
-        st.session_state["hub_ms_kpis"] = [
-            i for i in st.session_state["hub_pinned_kpis"] if i in CATALOG_BY_ID
-        ]
-    if "hub_ms_widgets" not in st.session_state:
-        st.session_state["hub_ms_widgets"] = [
-            i for i in st.session_state["hub_pinned_widgets"] if i in CATALOG_BY_ID
-        ]
+        kpis_validos = [i for i in layout["pinned_kpis"] if i in CATALOG_BY_ID]
+        widgets_validos = [i for i in layout["pinned_widgets"] if i in CATALOG_BY_ID]
+        if not kpis_validos and not widgets_validos:
+            d = default_layout()
+            kpis_validos = d["pinned_kpis"]
+            widgets_validos = d["pinned_widgets"]
+        st.session_state["hub_pinned_kpis"] = kpis_validos
+        st.session_state["hub_pinned_widgets"] = widgets_validos
 
 
-def _render_customizer_body() -> None:
-    kpis = list_kpis()
-    widgets = list_widgets()
-    kpi_labels = {c.id: f"{c.grupo} · {c.titulo}" for c in kpis}
-    widget_labels = {c.id: f"{c.titulo}" for c in widgets}
+def aplicar_salvar_layout(sel_kpis: List[str], sel_widgets: List[str]) -> bool:
+    """Aplica e persiste seleção válida (exige ao menos 1 KPI ou widget)."""
+    kpis_ok = [i for i in sel_kpis if i in CATALOG_BY_ID]
+    widgets_ok = [i for i in sel_widgets if i in CATALOG_BY_ID]
+    if not kpis_ok and not widgets_ok:
+        return False
+    st.session_state["hub_pinned_kpis"] = kpis_ok
+    st.session_state["hub_pinned_widgets"] = widgets_ok
+    return save_layout(kpis_ok, widgets_ok)
+
+
+def aplicar_restaurar_padrao() -> Dict[str, List[str]]:
+    """Restaura o layout executivo padrão (8 KPIs + 4 widgets) em memória e em disco."""
+    d = default_layout()
+    st.session_state["hub_pinned_kpis"] = list(d["pinned_kpis"])
+    st.session_state["hub_pinned_widgets"] = list(d["pinned_widgets"])
+    save_layout(d["pinned_kpis"], d["pinned_widgets"])
+    return d
+
+
+def _render_personalizar_body(*, nonce: int = 0, modo_modal: bool = True) -> None:
+    """Corpo do editor categorizado de KPIs e widgets (sem sobrescrever estado antes de salvar)."""
+    atuais_kpis = set(st.session_state.get("hub_pinned_kpis") or [])
+    atuais_widgets = set(st.session_state.get("hub_pinned_widgets") or [])
 
     st.caption(
-        "Escolha os KPIs e widgets exibidos no Hub. "
-        "Layout padrão do painel (compartilhado): use Salvar layout para persistir."
-    )
-    sel_kpis = st.multiselect(
-        "KPIs fixados",
-        options=list(kpi_labels.keys()),
-        format_func=lambda i: kpi_labels.get(i, i),
-        key="hub_ms_kpis",
-    )
-    sel_widgets = st.multiselect(
-        "Widgets fixados",
-        options=list(widget_labels.keys()),
-        format_func=lambda i: widget_labels.get(i, i),
-        key="hub_ms_widgets",
+        "Selecione os indicadores e blocos exibidos na capa. "
+        "Layout padrão do painel (compartilhado): clique em Salvar layout para persistir."
     )
 
-    c1, c2 = st.columns([1, 1.5], gap="small")
-    with c1:
-        if st.button("Salvar layout", type="primary", key="hub_save_layout", use_container_width=True):
-            st.session_state["hub_pinned_kpis"] = list(sel_kpis)
-            st.session_state["hub_pinned_widgets"] = list(sel_widgets)
-            if save_layout(sel_kpis, sel_widgets):
-                st.success("Layout salvo.")
-            else:
-                st.error("Falha ao salvar layout.")
-    with c2:
+    sel_kpis: List[str] = []
+    cols_cat = st.columns(len(HUB_KPI_CATEGORIAS), gap="medium")
+    for col, (titulo_cat, itens) in zip(cols_cat, HUB_KPI_CATEGORIAS):
+        with col:
+            st.markdown(
+                f"<div class='ef-dlg-cat-title'>{html.escape(titulo_cat)}</div>",
+                unsafe_allow_html=True,
+            )
+            for kid, rotulo in itens:
+                card = CATALOG_BY_ID.get(kid)
+                tip = card.tip if card else ""
+                marcado = st.checkbox(
+                    rotulo,
+                    value=(kid in atuais_kpis),
+                    help=tip or None,
+                    key=f"hub_dlg_kpi_{nonce}_{kid}",
+                )
+                if marcado:
+                    sel_kpis.append(kid)
+
+    # Indicadores adicionais do catálogo (opcional, recolhido para não poluir)
+    extras_kpi = [c for c in list_kpis() if c.id not in _IDS_KPIS_PRINCIPAIS]
+    if extras_kpi:
+        with st.expander("Outros indicadores disponíveis (opcional)", expanded=False):
+            ecols = st.columns(3, gap="small")
+            for idx, card in enumerate(extras_kpi):
+                with ecols[idx % 3]:
+                    marcado_ex = st.checkbox(
+                        card.titulo,
+                        value=(card.id in atuais_kpis),
+                        help=card.tip or None,
+                        key=f"hub_dlg_kpi_{nonce}_{card.id}",
+                    )
+                    if marcado_ex:
+                        sel_kpis.append(card.id)
+
+    st.markdown(
+        "<div class='ef-dlg-cat-title' style='margin-top:10px;'>Widgets do Hub</div>",
+        unsafe_allow_html=True,
+    )
+    sel_widgets: List[str] = []
+    wcols = st.columns(len(HUB_WIDGET_OPCOES), gap="small")
+    for col, (wid, rotulo_w) in zip(wcols, HUB_WIDGET_OPCOES):
+        card_w = CATALOG_BY_ID.get(wid)
+        with col:
+            marcado_w = st.checkbox(
+                rotulo_w,
+                value=(wid in atuais_widgets),
+                help=(card_w.tip if card_w else None),
+                key=f"hub_dlg_wid_{nonce}_{wid}",
+            )
+            if marcado_w:
+                sel_widgets.append(wid)
+
+    # Preserva widgets extras se o usuário já os tinha marcados
+    for wid_extra in atuais_widgets - _IDS_WIDGETS_PRINCIPAIS:
+        if wid_extra in CATALOG_BY_ID:
+            sel_widgets.append(wid_extra)
+
+    n_k = len(sel_kpis)
+    n_w = len(sel_widgets)
+    vazio = (n_k == 0 and n_w == 0)
+
+    st.markdown("---")
+    st.markdown(
+        f"<div class='ef-dlg-summary'>{n_k} KPI{'s' if n_k != 1 else ''} · "
+        f"{n_w} widget{'s' if n_w != 1 else ''} selecionado{'s' if (n_k + n_w) != 1 else ''}</div>",
+        unsafe_allow_html=True,
+    )
+    if vazio:
+        st.warning("Selecione pelo menos 1 KPI ou widget.")
+
+    b_reset, b_cancel, b_save = st.columns([1.6, 1.0, 1.2], gap="small")
+    with b_reset:
         if st.button(
-            "Restaurar layout executivo padrão",
-            key="hub_reset_layout",
+            "Restaurar padrão (8 KPIs)",
+            key=f"hub_dlg_reset_{nonce}",
             use_container_width=True,
         ):
-            d = default_layout()
-            st.session_state["hub_pinned_kpis"] = d["pinned_kpis"]
-            st.session_state["hub_pinned_widgets"] = d["pinned_widgets"]
-            st.session_state["_hub_reset_ms"] = True
-            save_layout(d["pinned_kpis"], d["pinned_widgets"])
+            aplicar_restaurar_padrao()
+            st.session_state["hub_customizer_open"] = False
             st.rerun()
+    with b_cancel:
+        if st.button(
+            "Cancelar",
+            key=f"hub_dlg_cancel_{nonce}",
+            use_container_width=True,
+        ):
+            st.session_state["hub_customizer_open"] = False
+            st.rerun()
+    with b_save:
+        if st.button(
+            "Salvar layout",
+            type="primary",
+            disabled=vazio,
+            key=f"hub_dlg_save_{nonce}",
+            use_container_width=True,
+        ):
+            if aplicar_salvar_layout(sel_kpis, sel_widgets):
+                st.session_state["hub_customizer_open"] = False
+                st.rerun()
+            else:
+                st.error("Não foi possível salvar o layout.")
 
-    # Preview imediato com a seleção do multiselect
-    st.session_state["hub_pinned_kpis"] = list(sel_kpis)
-    st.session_state["hub_pinned_widgets"] = list(sel_widgets)
+
+_REAL_ST = st
+
+if callable(getattr(st, "dialog", None)):
+    @st.dialog("Personalizar Hub Executivo", width="large")
+    def _modal_personalizar_hub() -> None:
+        nonce = int(st.session_state.get("_hub_dlg_nonce", 0))
+        _render_personalizar_body(nonce=nonce, modo_modal=True)
+else:
+    _modal_personalizar_hub = None
+
+
+def _abrir_personalizar_hub() -> None:
+    """Abre modal @st.dialog('Personalizar Hub Executivo', width='large') ou fallback expander."""
+    if st is _REAL_ST and _modal_personalizar_hub is not None:
+        _modal_personalizar_hub()
+        return
+
+    nonce = int(st.session_state.get("_hub_dlg_nonce", 0))
+    dialog_fn = getattr(st, "dialog", None)
+    if callable(dialog_fn):
+        try:
+            @dialog_fn("Personalizar Hub Executivo", width="large")
+            def _modal() -> None:
+                _render_personalizar_body(nonce=nonce, modo_modal=True)
+
+            _modal()
+            return
+        except TypeError:
+            @dialog_fn("Personalizar Hub Executivo")
+            def _modal_compat() -> None:
+                _render_personalizar_body(nonce=nonce, modo_modal=True)
+
+            _modal_compat()
+            return
+
+    # Fallback gracioso caso st.dialog não exista
+    st.session_state["hub_customizer_open"] = True
 
 
 def _chunk(items: List[str], n: int) -> List[List[str]]:
@@ -133,17 +307,17 @@ def _texto_contexto(loja: str, periodo: str, periodo_ant: str) -> str:
     return " · ".join(partes)
 
 
-def _render_header_columns(ctx_txt: str) -> Tuple[Any, Any, Any]:
+def _render_header_columns() -> Tuple[Any, Any, Any]:
     try:
-        return st.columns([5.2, 1.35, 1.85], gap="small", vertical_alignment="center")
+        return st.columns([5.0, 1.35, 2.05], gap="small", vertical_alignment="center")
     except TypeError:
-        return st.columns([5.2, 1.35, 1.85], gap="small")
+        return st.columns([5.0, 1.35, 2.05], gap="small")
 
 
 def render_hub_header_bar(df_geral: pd.DataFrame) -> Dict[str, Any]:
     """
     Barra executiva compacta em 1 linha exclusiva do Hub Executivo:
-    Título + pílula de contexto ativo | ⚙ Filtros (popover) | Personalizar Hub (popover).
+    Título + pílula de contexto ativo | ⚙ Filtros (popover) | ⚙ Personalizar Hub (modal @st.dialog).
     """
     _ensure_layout_state()
     ctx_prev = resolver_contexto_filtros(df_geral)
@@ -153,7 +327,7 @@ def render_hub_header_bar(df_geral: pd.DataFrame) -> Dict[str, Any]:
         ctx_prev["periodo_anterior"],
     )
 
-    c_title, c_filtros, c_custom = _render_header_columns(ctx_txt)
+    c_title, c_filtros, c_custom = _render_header_columns()
     with c_title:
         st.markdown(
             f"<div class='ef-hub-header-mark'></div>"
@@ -167,8 +341,17 @@ def render_hub_header_bar(df_geral: pd.DataFrame) -> Dict[str, Any]:
         with _popover_or_expander("⚙ Filtros"):
             filtros = render_filtros_seletores_compactos(df_geral)
     with c_custom:
-        with _popover_or_expander("Personalizar Hub"):
-            _render_customizer_body()
+        if st.button("⚙ Personalizar Hub", key="hub_open_customizer", use_container_width=True):
+            st.session_state["_hub_dlg_nonce"] = int(st.session_state.get("_hub_dlg_nonce", 0)) + 1
+            _abrir_personalizar_hub()
+
+    # Fallback expander quando st.dialog não estiver disponível
+    if st.session_state.get("hub_customizer_open") and not callable(getattr(st, "dialog", None)):
+        with st.expander("Personalizar Hub Executivo", expanded=True):
+            _render_personalizar_body(
+                nonce=int(st.session_state.get("_hub_dlg_nonce", 0)),
+                modo_modal=False,
+            )
 
     return filtros
 
@@ -204,8 +387,9 @@ def render_hub(
                 unsafe_allow_html=True,
             )
         with c_custom:
-            with _popover_or_expander("Personalizar Hub"):
-                _render_customizer_body()
+            if st.button("⚙ Personalizar Hub", key="hub_open_customizer_standalone", use_container_width=True):
+                st.session_state["_hub_dlg_nonce"] = int(st.session_state.get("_hub_dlg_nonce", 0)) + 1
+                _abrir_personalizar_hub()
 
     ctx = HubCtx(
         df_atual=df_atual,
@@ -234,7 +418,7 @@ def render_hub(
                 with col:
                     render_kpi_card(CATALOG_BY_ID[kid], ctx)
     else:
-        st.info(esc_md("Nenhum KPI fixado. Abra Personalizar Hub para escolher cards."))
+        st.info(esc_md("Nenhum KPI fixado. Clique em ⚙ Personalizar Hub para escolher cards."))
 
     if pinned_widgets:
         remaining = list(pinned_widgets)

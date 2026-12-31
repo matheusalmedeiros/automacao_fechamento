@@ -361,6 +361,14 @@ def test_migracao_hub_layout_legado_para_v2(tmp_path: Path, monkeypatch: pytest.
         "pinned_widgets": ["trend_venda"],
     }
 
+    # Proteção contra layout vazio: save_layout recusa []+[] e load_layout recupera padrão executivo
+    assert hub_prefs.save_layout([], []) is False
+    target.write_text(
+        json.dumps({"schema_version": 2, "pinned_kpis": [], "pinned_widgets": []}),
+        encoding="utf-8",
+    )
+    assert hub_prefs.load_layout() == hub_prefs.default_layout()
+
 
 # --- 3. Calendário Comercial Navegável ---
 
@@ -486,12 +494,12 @@ def test_polimento_tendencia_ranking_e_integridade() -> None:
     assert "2/2 unidades OK" in info_ok["resumo"]
 
 
-# --- 5. Cabeçalho compacto no Hub + sincronia de estado global ---
+# --- 5. Cabeçalho compacto no Hub + modal categorizado Personalizar Hub ---
 
 def test_render_hub_header_bar_popover_e_fallback_expander() -> None:
     df_g = pd.concat([_df_ant_sample(), _df_atual_sample()], ignore_index=True)
 
-    # Com st.popover disponível
+    # Com st.popover disponível + botão ⚙ Personalizar Hub
     fake_st = MagicMock()
     fake_st.session_state = {
         "hub_pinned_kpis": list(hub_prefs.DEFAULT_KPIS),
@@ -503,7 +511,6 @@ def test_render_hub_header_bar_popover_e_fallback_expander() -> None:
     pop_ctx.__exit__ = MagicMock(return_value=False)
     fake_st.popover.return_value = pop_ctx
     fake_st.selectbox.side_effect = lambda label, options, **kw: options[0]
-    fake_st.multiselect.side_effect = lambda label, options, **kw: list(hub_prefs.DEFAULT_KPIS)
     fake_st.button.return_value = False
 
     with (
@@ -513,8 +520,9 @@ def test_render_hub_header_bar_popover_e_fallback_expander() -> None:
         filtros = hub_page.render_hub_header_bar(df_g)
 
     pop_labels = [c[0][0] for c in fake_st.popover.call_args_list]
+    btn_labels = [c[0][0] for c in fake_st.button.call_args_list if c[0]]
     assert "⚙ Filtros" in pop_labels
-    assert "Personalizar Hub" in pop_labels
+    assert "⚙ Personalizar Hub" in btn_labels
     assert filtros["loja_selecionada"] == "Toda a Rede"
     assert filtros["periodo_selecionado"] == "26/12/2026"
     assert fake_st.session_state[filters_panel.PERSIST_LOJA] == "Toda a Rede"
@@ -529,12 +537,141 @@ def test_render_hub_header_bar_popover_e_fallback_expander() -> None:
     fake_st_no_pop.expander.assert_called_once_with("⚙ Filtros", expanded=False)
 
 
-# --- 6. Renderização end-to-end (blindagem contra NameError / AttributeError / KeyError) ---
+def test_personalizar_hub_categorizado_salvar_restaurar_e_protecao_vazio(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    target = tmp_path / "hub_layout.json"
+    monkeypatch.setattr(hub_prefs, "LAYOUT_PATH", target)
+
+    # 3 categorias + 4 widgets principais definidos
+    assert [cat for cat, _ in hub_page.HUB_KPI_CATEGORIAS] == [
+        "Operação",
+        "Resultado & Caixa",
+        "Tesouraria & Patrimônio",
+    ]
+    assert [wid for wid, _ in hub_page.HUB_WIDGET_OPCOES] == [
+        "calendario_du",
+        "trend_venda",
+        "ranking_delta_venda",
+        "alertas_check",
+    ]
+
+    # _ensure_layout_state recupera padrão se session_state zerar ambos
+    state_vazio = {"hub_pinned_kpis": [], "hub_pinned_widgets": []}
+    fake_st = MagicMock()
+    fake_st.session_state = state_vazio
+    with patch.object(hub_page, "st", fake_st):
+        hub_page._ensure_layout_state()
+    assert state_vazio["hub_pinned_kpis"] == hub_prefs.DEFAULT_KPIS
+    assert state_vazio["hub_pinned_widgets"] == hub_prefs.DEFAULT_WIDGETS
+
+    # Modal com tudo desmarcado -> Salvar layout fica desabilitado e exibe aviso
+    fake_st_vazio = MagicMock()
+    fake_st_vazio.session_state = {
+        "hub_pinned_kpis": list(hub_prefs.DEFAULT_KPIS),
+        "hub_pinned_widgets": list(hub_prefs.DEFAULT_WIDGETS),
+    }
+    fake_st_vazio.columns.side_effect = lambda spec, **kw: [
+        MagicMock() for _ in range(len(spec) if isinstance(spec, (list, tuple)) else int(spec))
+    ]
+    exp_ctx = MagicMock()
+    exp_ctx.__enter__ = MagicMock(return_value=exp_ctx)
+    exp_ctx.__exit__ = MagicMock(return_value=False)
+    fake_st_vazio.expander.return_value = exp_ctx
+    fake_st_vazio.checkbox.return_value = False
+    fake_st_vazio.button.return_value = False
+
+    with patch.object(hub_page, "st", fake_st_vazio):
+        hub_page._render_personalizar_body(nonce=1)
+
+    fake_st_vazio.warning.assert_called_once()
+    save_calls = [c for c in fake_st_vazio.button.call_args_list if c[0] and c[0][0] == "Salvar layout"]
+    assert save_calls and save_calls[0].kwargs.get("disabled") is True
+    # Estado anterior NÃO foi zerado ao abrir o modal!
+    assert fake_st_vazio.session_state["hub_pinned_kpis"] == hub_prefs.DEFAULT_KPIS
+
+    # Salvar customização e depois restaurar padrão
+    state_ok: dict = {}
+    fake_st_ok = MagicMock()
+    fake_st_ok.session_state = state_ok
+    with patch.object(hub_page, "st", fake_st_ok):
+        assert hub_page.aplicar_salvar_layout([], []) is False
+        assert hub_page.aplicar_salvar_layout(["venda_total", "ebitda_caixa"], ["calendario_du"]) is True
+        assert state_ok["hub_pinned_kpis"] == ["venda_total", "ebitda_caixa"]
+        assert hub_prefs.load_layout() == {
+            "pinned_kpis": ["venda_total", "ebitda_caixa"],
+            "pinned_widgets": ["calendario_du"],
+        }
+        hub_page.aplicar_restaurar_padrao()
+        assert state_ok["hub_pinned_kpis"] == hub_prefs.DEFAULT_KPIS
+        assert state_ok["hub_pinned_widgets"] == hub_prefs.DEFAULT_WIDGETS
+        assert hub_prefs.load_layout() == hub_prefs.default_layout()
+
+
+# --- 6. Paleta consistente (útil / sábado / domingo / feriado) + Renderização end-to-end ---
+
+def test_paleta_classes_calendario_atual_e_futuro_sem_lavar_feriado() -> None:
+    d0, d1 = date(2026, 12, 1), date(2026, 12, 26)
+
+    # 12/2026 (mês atual): útil decorrido, útil restante, sábado, domingo e feriado 25/12
+    c_util_done, lbl_ud = hub_calendar.classificar_celula_calendario(
+        date(2026, 12, 15), modo="atual", d0_base=d0, d1_base=d1, peso=1.0, eh_feriado=False
+    )
+    assert "day-work" in c_util_done and "state-done" in c_util_done and lbl_ud == "1,0"
+
+    c_util_fut, lbl_uf = hub_calendar.classificar_celula_calendario(
+        date(2026, 12, 29), modo="atual", d0_base=d0, d1_base=d1, peso=1.0, eh_feriado=False
+    )
+    assert "day-work" in c_util_fut and "state-future" in c_util_fut and lbl_uf == "1,0"
+
+    c_sab, lbl_sab = hub_calendar.classificar_celula_calendario(
+        date(2026, 12, 19), modo="atual", d0_base=d0, d1_base=d1, peso=0.2, eh_feriado=False
+    )
+    assert "day-saturday" in c_sab and lbl_sab == "0,2"
+
+    c_dom, lbl_dom = hub_calendar.classificar_celula_calendario(
+        date(2026, 12, 20), modo="atual", d0_base=d0, d1_base=d1, peso=0.0, eh_feriado=False
+    )
+    assert "day-sunday" in c_dom and lbl_dom == "0,0"
+
+    c_natal, lbl_nat = hub_calendar.classificar_celula_calendario(
+        date(2026, 12, 25), modo="atual", d0_base=d0, d1_base=d1, peso=0.0, eh_feriado=True
+    )
+    assert "day-holiday" in c_natal and lbl_nat == "Feriado"
+
+    # 01/2027 (mês futuro): 01/01/2027 DEVE ter day-holiday destacado, sábado/domingo/útil distintos
+    c_jan1, lbl_jan1 = hub_calendar.classificar_celula_calendario(
+        date(2027, 1, 1), modo="futuro", d0_base=d0, d1_base=d1, peso=0.0, eh_feriado=True
+    )
+    assert "day-holiday" in c_jan1 and lbl_jan1 == "Feriado"
+
+    c_jan2_sab, _ = hub_calendar.classificar_celula_calendario(
+        date(2027, 1, 2), modo="futuro", d0_base=d0, d1_base=d1, peso=0.2, eh_feriado=False
+    )
+    assert "day-saturday" in c_jan2_sab and "state-future" in c_jan2_sab
+
+    c_jan3_dom, _ = hub_calendar.classificar_celula_calendario(
+        date(2027, 1, 3), modo="futuro", d0_base=d0, d1_base=d1, peso=0.0, eh_feriado=False
+    )
+    assert "day-sunday" in c_jan3_dom
+
+    c_jan4_util, _ = hub_calendar.classificar_celula_calendario(
+        date(2027, 1, 4), modo="futuro", d0_base=d0, d1_base=d1, peso=1.0, eh_feriado=False
+    )
+    assert "day-work" in c_jan4_util and "state-future" in c_jan4_util
+
+    # 02/2027 (Carnaval): útil com borda pontilhada facultativa (peso 1,0)
+    c_carn, lbl_carn = hub_calendar.classificar_celula_calendario(
+        date(2027, 2, 9), modo="futuro", d0_base=d0, d1_base=d1, peso=1.0, eh_feriado=False, eh_facultativo=True
+    )
+    assert "day-work" in c_carn and "day-facultativo" in c_carn and lbl_carn == "1,0"
+
 
 @pytest.mark.parametrize(
     ("ym_alvo", "esperado_pill", "esperado_trecho"),
     [
-        ((2026, 11), "Encerrado", "Venda real"),
+        ((2026, 11), "Passado", "Venda real"),
         ((2026, 12), "Mês base", "DU decorridos"),
         ((2027, 1), "Futuro", "Confraternização Universal"),
         ((2027, 2), "Futuro", "Carnaval"),
@@ -574,12 +711,24 @@ def test_render_calendario_comercial_meses_passado_atual_e_futuro(
     with patch.object(hub_calendar, "st", fake_st):
         hub_calendar.render_calendario_comercial(ctx)
 
+    # Setas de navegação não devem ter help= (tooltip não cobre o título)
+    for call in fake_st.button.call_args_list:
+        if call.kwargs.get("key") in ("hub_cal_prev", "hub_cal_next"):
+            assert "help" not in call.kwargs
+
     htmls = [str(c[0][0]) for c in fake_st.markdown.call_args_list if c[0]]
     junto = "\n".join(htmls)
     assert "ef-cal-grid" in junto
     assert "ef-cal-day" in junto
+    assert "day-work" in junto
+    assert "day-saturday" in junto
+    assert "day-sunday" in junto
+    assert "ef-cal-swatch" in junto
     assert esperado_pill in junto
     assert esperado_trecho in junto
+    if ym_alvo in ((2026, 12), (2027, 1)):
+        assert "day-holiday" in junto
+        assert ">Feriado<" in junto
 
 
 def test_render_hub_completo_sem_excecoes() -> None:

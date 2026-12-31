@@ -1016,114 +1016,162 @@ def inject_styles() -> None:
   .ef-cal-grid {{
     display: grid;
     grid-template-columns: repeat(7, 1fr);
-    gap: var(--ef-space-1);
+    gap: 6px;
   }}
   .ef-cal-cell {{
-    background: var(--ef-mint-soft);
     border-radius: var(--ef-radius-sm);
-    padding: var(--ef-space-1) var(--ef-space-0);
+    padding: 5px 3px;
     text-align: center;
     font-size: var(--ef-text-xs);
-    color: var(--ef-text);
-    min-height: 44px;
-  }}
-  .ef-cal-cell.weekend,
-  .ef-cal-cell.out-range,
-  .ef-cal-cell.weekend.out-range {{
-    background: var(--ef-mint-soft);
-    color: var(--ef-text);
-    opacity: 1;
+    min-height: 46px;
+    box-sizing: border-box;
+    border: 1px solid transparent;
+    transition: transform 0.1s ease;
   }}
   .ef-cal-cell.empty {{
     background: transparent;
     border: 1px dashed var(--ef-border);
     opacity: 0.35;
-    min-height: 44px;
+    min-height: 46px;
   }}
   .ef-cal-cell.header {{
     background: transparent;
+    border: none;
     font-weight: 700;
     color: var(--ef-muted);
     min-height: auto;
+    padding: 2px 0 4px 0;
   }}
   .ef-cal-cell .ef-cal-day {{
     display: block;
     font-weight: 700;
     font-size: var(--ef-text-sm);
-    line-height: 1.25;
+    line-height: 1.2;
   }}
   .ef-cal-cell .ef-cal-peso {{
     display: block;
-    margin-top: var(--ef-space-0);
+    margin-top: 2px;
     font-size: 10px;
     font-weight: 600;
-    opacity: 0.85;
+    line-height: 1.1;
   }}
-  .ef-cal-cell.out-range {{
-    opacity: 1;
+
+  /* 1. Dia útil (Seg-Sex, 1,0) */
+  .ef-cal-cell.day-work.state-done {{
+    background: #2F7D57;
+    border-color: #256647;
+    color: #FFFFFF;
   }}
-  html[data-ef-theme="dark"] .ef-cal-cell {{
-    background: #3A5248;
-    color: #E8EEEA;
-    border: 1px solid #5A7A6A;
-    opacity: 1;
+  .ef-cal-cell.day-work.state-done .ef-cal-peso {{
+    color: rgba(255, 255, 255, 0.92);
   }}
-  html[data-ef-theme="dark"] .ef-cal-cell.header {{
-    background: transparent;
-    border: none;
-    color: #C5D5CC;
+  .ef-cal-cell.day-work.state-future {{
+    background: #D8EFE2;
+    border-color: #74B494;
+    color: #164E35;
   }}
-  html[data-ef-theme="dark"] .ef-cal-cell.out-range {{
-    opacity: 1;
-    background: #3A5248;
-    color: #E8EEEA;
-    border: 1px solid #5A7A6A;
+  .ef-cal-cell.day-work.state-future .ef-cal-peso {{
+    color: #1E6143;
   }}
-  html[data-ef-theme="dark"] .ef-cal-cell.weekend,
-  html[data-ef-theme="dark"] .ef-cal-cell.weekend.out-range {{
-    background: #3A5248;
-    color: #E8EEEA;
-    border: 1px solid #5A7A6A;
-    opacity: 1;
+
+  /* 2. Sábado (0,2) — azul-ardósia suave distinto dos dias úteis */
+  .ef-cal-cell.day-saturday.state-done {{
+    background: #DCE9F2;
+    border-color: #8FB3CE;
+    color: #1E3A5F;
   }}
-  html[data-ef-theme="dark"] .ef-cal-cell.empty {{
-    opacity: 0.85;
-    background: transparent;
-    border: 1px dashed #6A8A7A;
+  .ef-cal-cell.day-saturday.state-future {{
+    background: #EBF3F9;
+    border-color: #B3CCE0;
+    color: #334E68;
   }}
-  html[data-ef-theme="dark"] .ef-cal-cell.in-range {{
-    background: {ACCENT};
-    color: #fff;
-    border-color: {ACCENT};
+
+  /* 3. Domingo (0,0) — cinza neutro claro distinto */
+  .ef-cal-cell.day-sunday {{
+    background: #ECEFF3;
+    border-color: #CBD5E1;
+    color: #64748B;
   }}
-  .ef-cal-cell.in-range {{
-    background: {ACCENT};
-    color: #fff;
-  }}
-  .ef-cal-cell.in-range .ef-cal-peso {{
-    opacity: 0.9;
-  }}
-  .ef-cal-cell.holiday {{
+
+  /* 4. Feriado (0,0) — âmbar/terracota forte em TODOS os meses */
+  .ef-cal-cell.day-holiday {{
     position: relative;
-    border: 2px solid #D97706;
-    box-shadow: inset 0 0 0 1px rgba(217, 119, 6, 0.12);
+    background: #C2570A !important;
+    border: 2px solid #9A3412 !important;
+    color: #FFFFFF !important;
+    font-weight: 700;
   }}
-  .ef-cal-cell.holiday.in-range {{
-    background: #B45309;
-    border-color: #FBBF24;
+  .ef-cal-cell.day-holiday .ef-cal-day,
+  .ef-cal-cell.day-holiday .ef-cal-peso {{
+    color: #FFFFFF !important;
+    font-weight: 700;
+    opacity: 1;
+  }}
+  .ef-cal-cell.day-holiday .ef-cal-peso {{
+    font-size: 9px;
+    letter-spacing: 0.01em;
+  }}
+
+  /* Ponto facultativo (Carnaval peso 1,0): mantém cor útil + borda âmbar tracejada */
+  .ef-cal-cell.day-facultativo {{
+    position: relative;
+    border: 2px dashed #D97706 !important;
   }}
   .ef-cal-holiday-dot {{
     position: absolute;
-    top: 4px;
-    right: 4px;
+    top: 3px;
+    right: 3px;
     width: 6px;
     height: 6px;
     border-radius: var(--ef-radius-pill);
-    background: #F59E0B;
-  }}
-  .ef-cal-cell.holiday.in-range .ef-cal-holiday-dot {{
     background: #FDE68A;
   }}
+  .ef-cal-holiday-dot.facultativo {{
+    background: #D97706;
+  }}
+
+  /* Dark mode para os 4 tipos de dia */
+  html[data-ef-theme="dark"] .ef-cal-cell.header {{
+    color: #C5D5CC;
+  }}
+  html[data-ef-theme="dark"] .ef-cal-cell.empty {{
+    border-color: #5A7A6A;
+    opacity: 0.65;
+  }}
+  html[data-ef-theme="dark"] .ef-cal-cell.day-work.state-done {{
+    background: #2F7D57;
+    border-color: #48A878;
+    color: #FFFFFF;
+  }}
+  html[data-ef-theme="dark"] .ef-cal-cell.day-work.state-future {{
+    background: #234737;
+    border-color: #4D8C6D;
+    color: #DDF5E8;
+  }}
+  html[data-ef-theme="dark"] .ef-cal-cell.day-work.state-future .ef-cal-peso {{
+    color: #B4E5CC;
+  }}
+  html[data-ef-theme="dark"] .ef-cal-cell.day-saturday.state-done {{
+    background: #223B4F;
+    border-color: #5483A8;
+    color: #D7E9F7;
+  }}
+  html[data-ef-theme="dark"] .ef-cal-cell.day-saturday.state-future {{
+    background: #1C3040;
+    border-color: #456E8E;
+    color: #C3DDF2;
+  }}
+  html[data-ef-theme="dark"] .ef-cal-cell.day-sunday {{
+    background: #2C333B;
+    border-color: #4B5563;
+    color: #9CA3AF;
+  }}
+  html[data-ef-theme="dark"] .ef-cal-cell.day-holiday {{
+    background: #C2570A !important;
+    border-color: #F59E0B !important;
+    color: #FFFFFF !important;
+  }}
+
   .ef-cal-cell[data-feriado]:hover::after {{
     content: attr(data-feriado);
     position: absolute;
@@ -1137,28 +1185,61 @@ def inject_styles() -> None:
     font-size: var(--ef-text-xs);
     font-weight: 500;
     width: max-content;
-    max-width: 200px;
+    max-width: 210px;
     z-index: 20;
     line-height: 1.25;
     box-shadow: 0 8px 16px rgba(0,0,0,0.18);
     pointer-events: none;
   }}
   .ef-cal-legend {{
-    margin-top: var(--ef-space-2);
-    font-size: var(--ef-text-xs);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 14px;
+    margin-top: 10px;
+    font-size: 11px;
     color: var(--ef-muted);
+    font-weight: 600;
+  }}
+  .ef-cal-leg-item {{
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }}
+  .ef-cal-swatch {{
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+    flex-shrink: 0;
+  }}
+  .ef-cal-swatch.work {{
+    background: #2F7D57;
+    border: 1px solid #256647;
+  }}
+  .ef-cal-swatch.sat {{
+    background: #DCE9F2;
+    border: 1px solid #8FB3CE;
+  }}
+  .ef-cal-swatch.sun {{
+    background: #ECEFF3;
+    border: 1px solid #CBD5E1;
+  }}
+  .ef-cal-swatch.hol {{
+    background: #C2570A;
+    border: 1px solid #9A3412;
   }}
   .ef-cal-meta {{
-    margin: 0.35rem 0 0.75rem 0;
-    font-size: 0.92rem;
+    margin: 0.35rem 0 0.7rem 0;
+    font-size: 0.9rem;
     color: var(--ef-text);
   }}
   .ef-cal-du-badge {{
     display: inline-flex;
     align-items: baseline;
     gap: 0.45rem;
-    margin: 0 0 0.55rem 0;
-    padding: 0.28rem 0.65rem;
+    margin: 0.35rem 0 0.45rem 0;
+    padding: 0.25rem 0.65rem;
     background: var(--ef-mint-soft);
     border: 1px solid var(--ef-border);
     border-radius: var(--ef-radius-pill);
@@ -1189,7 +1270,7 @@ def inject_styles() -> None:
     align-items: center;
     justify-content: space-between;
     gap: var(--ef-space-1);
-    margin-bottom: 0.4rem;
+    margin-bottom: 0.45rem;
   }}
   .ef-cal-title {{
     font-size: 1.08rem;
@@ -1214,9 +1295,9 @@ def inject_styles() -> None:
     color: var(--ef-muted);
   }}
   .ef-cal-mode-pill.future {{
-    background: #E6F4EC;
-    color: {ACCENT};
-    border-color: {MINT};
+    background: #D8EFE2;
+    color: #164E35;
+    border-color: #74B494;
   }}
   html[data-ef-theme="dark"] .ef-cal-mode-pill {{
     background: rgba(93, 220, 163, 0.16);
@@ -1251,20 +1332,6 @@ def inject_styles() -> None:
     border-radius: var(--ef-radius-pill);
     background: var(--ef-accent);
   }}
-  .ef-cal-cell.future {{
-    background: #EAF6EE;
-    color: var(--ef-text);
-    border: 1px solid #CFE7D7;
-  }}
-  html[data-ef-theme="dark"] .ef-cal-cell.future {{
-    background: #23382F;
-    color: {TEXT_DARK};
-    border: 1px solid #3D5F50;
-  }}
-  .ef-cal-cell.facultativo {{
-    border: 1px dashed {ACCENT};
-    position: relative;
-  }}
   .ef-cal-footer {{
     margin-top: 0.45rem;
     padding-top: 0.4rem;
@@ -1280,6 +1347,22 @@ def inject_styles() -> None:
     color: var(--ef-muted);
     font-size: var(--ef-text-xs);
     margin: -0.35rem 0 0.4rem 0;
+  }}
+  .ef-dlg-cat-title {{
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: var(--ef-label);
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    margin: 0 0 6px 0;
+    padding-bottom: 4px;
+    border-bottom: 1px solid var(--ef-border);
+  }}
+  .ef-dlg-summary {{
+    font-size: var(--ef-text-xs);
+    font-weight: 600;
+    color: var(--ef-muted);
+    padding: 6px 0;
   }}
 
   /* Plotly: labels da série seguem o tema visível (não o JSON cacheado) */

@@ -51,6 +51,11 @@ def parse_args() -> argparse.Namespace:
         help="Processa somente o pipeline Conta Azul (caixa)",
     )
     parser.add_argument(
+        "--balancete-only",
+        action="store_true",
+        help="Processa somente a sincronização local dos PDFs de Balancete Patrimonial",
+    )
+    parser.add_argument(
         "--ano",
         type=int,
         default=None,
@@ -217,6 +222,28 @@ def executar_pipeline_conta_azul() -> bool:
     return False
 
 
+def executar_pipeline_balancete(pasta_origem: Path | None = None) -> bool:
+    """Executa sincronização opcional de PDFs de Balancete Patrimonial (seguro se pasta ausente)."""
+    from src.balancete_patrimonial import DEFAULT_BALANCETE_DIR, sincronizar_balancetes
+
+    pasta = pasta_origem if pasta_origem is not None else DEFAULT_BALANCETE_DIR
+    if not pasta.exists():
+        logger.info(f"Pasta de Balancetes ausente ({pasta}); etapa ignorada com segurança.")
+        return True
+    rel = sincronizar_balancetes(pasta_origem=pasta)
+    if rel["status"] in ("OK", "PASTA_AUSENTE"):
+        logger.info(
+            "Balancetes sincronizados: "
+            f"{len(rel['inseridos'])} inserido(s), {len(rel['atualizados'])} atualizado(s), "
+            f"{len(rel['ignorados'])} inalterado(s)."
+        )
+        return True
+    logger.warning(
+        f"Balancetes sincronizados com divergências: {len(rel['divergentes'])} competência(s)."
+    )
+    return False
+
+
 def executar_pipeline(args: argparse.Namespace | None = None) -> int:
     """
     Orquestra ETL sequencial para FCERTA e Conta Azul.
@@ -235,8 +262,10 @@ def executar_pipeline(args: argparse.Namespace | None = None) -> int:
         return 1
 
     ano_referencia = obter_ano_referencia(args.ano)
-    executar_fcerta = not args.conta_azul_only
-    executar_ca = not args.fcerta_only
+    somente_balancete = bool(getattr(args, "balancete_only", False))
+    executar_fcerta = (not args.conta_azul_only) and (not somente_balancete)
+    executar_ca = (not args.fcerta_only) and (not somente_balancete)
+    executar_bal = somente_balancete or (not args.fcerta_only and not args.conta_azul_only)
     sucesso = True
 
     try:
@@ -251,6 +280,10 @@ def executar_pipeline(args: argparse.Namespace | None = None) -> int:
 
         if executar_ca:
             if not executar_pipeline_conta_azul():
+                sucesso = False
+
+        if executar_bal:
+            if not executar_pipeline_balancete():
                 sucesso = False
 
         if not args.no_dashboard and sucesso:

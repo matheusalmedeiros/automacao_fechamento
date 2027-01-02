@@ -33,6 +33,15 @@ def _obter_db_ro() -> Path | None:
     return caminho if caminho.exists() else None
 
 
+def garantir_tabelas_balancete(caminho_db: Path | str | None = None) -> Path:
+    """Cria tabelas isoladas de balancete (CREATE TABLE IF NOT EXISTS) sem tocar _schema_version."""
+    from src.balancete_patrimonial import garantir_schema_balancete
+
+    caminho = Path(caminho_db) if caminho_db is not None else obter_caminho_db(PATHS["PROCESSED"])
+    garantir_schema_balancete(caminho)
+    return caminho
+
+
 def salvar_no_banco_sql(df: pd.DataFrame) -> bool:
     """
     Salva os dados processados de competência (FCERTA) na tabela 'resultados_consolidados'.

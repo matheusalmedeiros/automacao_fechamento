@@ -288,7 +288,7 @@ def _df_historico_sintetico() -> pd.DataFrame:
                 "Venda Revenda": venda * 0.15,
                 "Venda Requisição": venda * 0.85,
                 "DESC VER": 0.0,
-                "DESC REQ": 0.0,
+                "DESC REQ": venda * 0.25,
                 "CMV Requisicao Final": cmv_req,
                 "CMV Revenda": cmv_rev,
                 "Margem Bruta Total": venda - (cmv_req + cmv_rev),
@@ -510,6 +510,28 @@ def test_render_forecast_modos_dre_caixa_fallback_ast_e_sem_azul_plotly(
     assert len(st_dre.charts) >= 2
     assert any("ef-dre-table" in m for m in st_dre.markdowns)
     assert any("PE EBITDA = 0" in m for m in st_dre.markdowns)
+
+    # Garante que o simulador DRE usa Venda Total (sem subtrair DESC REQ em duplicidade)
+    du_mes_esp = fc_page.dias_uteis_mes_cheio(dt_base) or 22.0
+    proj_esp = projetar_dre_forecast(
+        baseline=baseline,
+        faturamento_atual=float(df_atual["Venda Total"].sum()),
+        cmv_req_atual=float(df_atual["CMV Requisicao Final"].sum()),
+        cmv_rev_atual=float(df_atual["CMV Revenda"].sum()),
+        du_decorridos=float(df_atual["Qtde Dias Uteis"].max()),
+        du_mes_total=du_mes_esp,
+    )
+    proj_errado = projetar_dre_forecast(
+        baseline=baseline,
+        faturamento_atual=fc_page._faturamento(df_atual),
+        cmv_req_atual=float(df_atual["CMV Requisicao Final"].sum()),
+        cmv_rev_atual=float(df_atual["CMV Revenda"].sum()),
+        du_decorridos=float(df_atual["Qtde Dias Uteis"].max()),
+        du_mes_total=du_mes_esp,
+    )
+    html_dre_joined = "\n".join(st_dre.markdowns)
+    assert fc_page.fmt_moeda_tesouraria(proj_esp["rob_fc"]) in html_dre_joined
+    assert fc_page.fmt_moeda_tesouraria(proj_errado["rob_fc"]) not in html_dre_joined
 
     # Zero azul padrão do Plotly em todos os gráficos renderizados no modo DRE
     for fig in st_dre.charts:

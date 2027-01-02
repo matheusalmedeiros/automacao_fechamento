@@ -1014,9 +1014,10 @@ def render_forecast(
             du_mes_default = dias_uteis_mes_cheio(dt_base) or 22.0
 
             if fonte_sel == FONTE_DRE and tem_dre:
+                venda_total_atual = _safe_sum(df_atual, "Venda Total") or faturamento_atual
                 _render_simulador_dre_gerencial(
                     baseline_dre=baseline_dre or {},
-                    faturamento_atual=faturamento_atual,
+                    faturamento_atual=venda_total_atual,
                     cmv_req_atual=cmv_req_atual,
                     cmv_rev_atual=cmv_rev_atual,
                     dias_uteis_periodo=dias_uteis_periodo,

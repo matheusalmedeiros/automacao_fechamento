@@ -2623,6 +2623,155 @@ def inject_styles() -> None:
     background: {MINT_SOFT_DARK};
     border-top-color: rgba(78, 107, 92, 0.45);
   }}
+  .ef-fc-scorecard-foot {{
+    border-radius: 0 0 var(--ef-radius-md) var(--ef-radius-md);
+  }}
+  .ef-sc-accordion {{
+    width: 100%;
+    min-width: 470px;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    background: var(--ef-card);
+    overflow: visible;
+  }}
+  html[data-ef-theme="dark"] .ef-sc-accordion {{
+    background: {SIDEBAR_BG_DARK};
+  }}
+  .ef-sc-head,
+  .ef-sc-row {{
+    display: grid;
+    grid-template-columns: minmax(175px, 1.55fr) repeat(3, minmax(96px, 1fr));
+    align-items: center;
+    overflow: visible;
+  }}
+  .ef-sc-head {{
+    background: var(--ef-bg);
+    color: var(--ef-label);
+    font-weight: 700;
+    font-size: 12px;
+    border-bottom: 1px solid var(--ef-border);
+    border-radius: var(--ef-radius-md) var(--ef-radius-md) 0 0;
+  }}
+  html[data-ef-theme="dark"] .ef-sc-head {{
+    background: {MINT_SOFT_DARK};
+    color: {MINT};
+    border-bottom-color: rgba(78, 107, 92, 0.45);
+  }}
+  .ef-sc-head .ef-sc-cell {{
+    padding: 9px 10px;
+    text-align: right;
+    white-space: nowrap;
+    overflow: visible;
+  }}
+  .ef-sc-head .ef-sc-cell.col-left {{
+    text-align: left;
+  }}
+  details.ef-sc-group {{
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+  }}
+  details.ef-sc-group > summary.ef-sc-row {{
+    list-style: none;
+    cursor: pointer;
+    user-select: none;
+  }}
+  details.ef-sc-group > summary.ef-sc-row::-webkit-details-marker {{
+    display: none;
+  }}
+  details.ef-sc-group > summary.ef-sc-row::marker {{
+    content: "";
+    display: none;
+  }}
+  .ef-sc-row .ef-sc-cell {{
+    padding: 8px 10px;
+    text-align: right;
+    vertical-align: middle;
+    color: var(--ef-text);
+    overflow: visible;
+  }}
+  .ef-sc-row .ef-sc-cell.col-left {{
+    text-align: left;
+    font-weight: 600;
+    white-space: nowrap;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }}
+  .ef-sc-row.is-group {{
+    background: {BG};
+    color: {TEXT};
+    font-weight: 700;
+    border-bottom: 1px solid var(--ef-border);
+    transition: background-color 0.14s ease;
+  }}
+  .ef-sc-row.is-group .ef-sc-cell.col-left {{
+    color: {FOREST};
+    font-weight: 700;
+  }}
+  .ef-sc-row.is-group:hover {{
+    background: rgba(45, 106, 79, 0.06);
+  }}
+  html[data-ef-theme="dark"] .ef-sc-row.is-group {{
+    background: {CARD_DARK};
+    color: {TEXT_DARK};
+    font-weight: 700;
+    border-bottom-color: rgba(78, 107, 92, 0.30);
+  }}
+  html[data-ef-theme="dark"] .ef-sc-row.is-group .ef-sc-cell.col-left {{
+    color: {TEXT_DARK};
+  }}
+  html[data-ef-theme="dark"] .ef-sc-row.is-group:hover {{
+    background: rgba(93, 220, 163, 0.08);
+  }}
+  .ef-sc-caret {{
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 14px;
+    font-size: 11px;
+    color: var(--ef-muted);
+    transition: transform 0.16s ease, color 0.16s ease;
+    flex-shrink: 0;
+  }}
+  details.ef-sc-group[open] > summary.ef-sc-row .ef-sc-caret {{
+    transform: rotate(90deg);
+    color: {FOREST};
+  }}
+  html[data-ef-theme="dark"] details.ef-sc-group[open] > summary.ef-sc-row .ef-sc-caret {{
+    color: {MINT};
+  }}
+  .ef-sc-body {{
+    overflow: visible;
+  }}
+  .ef-sc-row.is-sub {{
+    background: var(--ef-card);
+    border-bottom: 1px solid var(--ef-border);
+    transition: background-color 0.14s ease;
+  }}
+  .ef-sc-row.is-sub .ef-sc-cell.col-left {{
+    padding-left: 24px;
+    font-weight: 500;
+  }}
+  .ef-sc-row.is-sub:hover {{
+    background: rgba(45, 106, 79, 0.04);
+  }}
+  html[data-ef-theme="dark"] .ef-sc-row.is-sub {{
+    border-bottom-color: rgba(78, 107, 92, 0.30);
+  }}
+  html[data-ef-theme="dark"] .ef-sc-row.is-sub:nth-child(odd) {{
+    background: {SIDEBAR_BG_DARK};
+  }}
+  html[data-ef-theme="dark"] .ef-sc-row.is-sub:nth-child(even) {{
+    background: {MINT_SOFT_DARK};
+  }}
+  html[data-ef-theme="dark"] .ef-sc-row.is-sub:hover {{
+    background: rgba(93, 220, 163, 0.08);
+  }}
+  details.ef-sc-group:last-of-type:not([open]) > summary.ef-sc-row,
+  details.ef-sc-group:last-of-type .ef-sc-body > .ef-sc-row.is-sub:last-child {{
+    border-bottom: none;
+  }}
   .ef-fc-cal3m-card {{
     background: var(--ef-card);
     border: 1px solid var(--ef-border);

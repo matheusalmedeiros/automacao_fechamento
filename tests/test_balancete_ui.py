@@ -100,6 +100,12 @@ class _FakeStBalanco:
             return str(self._overrides[key])
         return value
 
+    def toggle(self, label: str, value: bool = False, key: str | None = None, **_kw: Any) -> bool:
+        self.widget_helps.append(("toggle", str(label), _kw.get("help")))
+        if key and key in self._overrides:
+            return bool(self._overrides[key])
+        return bool(value)
+
     def markdown(self, body: str, **_kw: Any) -> None:
         self.markdowns.append(str(body))
 
@@ -401,14 +407,17 @@ def test_render_balanco_lentes_empty_state_tooltips_e_excel() -> None:
         assert "ef-dre-table" in joined
         assert joined.count("ef-tip-btn") >= 25
 
-        # Grupos estruturais do Scorecard usam .is-group (não .is-highlight de Meta Alvo)
+        # Grupos estruturais do Scorecard em accordion HTML5 <details>/<summary> (sem .is-highlight)
         row_atu_sc = df_s.loc[df_s["competencia"] == "2026-01"].iloc[0].to_dict()
         row_cmp_sc = df_s.loc[df_s["competencia"] == "2025-12"].iloc[0].to_dict()
         sc_html = bal_page.construir_scorecard_balanco_html(
             row_atu_sc, row_cmp_sc, label_atual="01/2026", label_comp="12/2025"
         )
-        assert sc_html.count('class="is-group"') == 5
-        assert 'class="is-highlight"' not in sc_html
+        assert sc_html.count('<details class="ef-sc-group">') == 5
+        assert sc_html.count('<summary class="ef-sc-row is-group">') == 5
+        assert 'is-highlight' not in sc_html
+        assert 'onclick' not in sc_html.lower()
+        assert '<script' not in sc_html.lower()
 
         # Valida bytes .xlsx gerados com 2 abas
         assert len(fst.downloads) == 1
@@ -521,6 +530,59 @@ render_dre(
     assert not at.exception
     assert at.session_state["dre_subtab_ativa"] == "Balanço Patrimonial"
     assert at.session_state["bal_comp_sel"] == "2025-12"
+
+    # 5. Alterna toggle Expandir subcontas -> abre os 5 <details> sem resetar sub-aba
+    md_fechado = "\n".join(str(m.value) for m in at.markdown)
+    assert md_fechado.count('<details class="ef-sc-group">') == 5
+    assert md_fechado.count('<details class="ef-sc-group" open>') == 0
+    at.toggle(key="ef_bp_sc_expand_all").set_value(True).run()
+    assert not at.exception
+    assert at.session_state["dre_subtab_ativa"] == "Balanço Patrimonial"
+    assert at.session_state["ef_bp_sc_expand_all"] is True
+    md_aberto = "\n".join(str(m.value) for m in at.markdown)
+    assert md_aberto.count('<details class="ef-sc-group" open>') == 5
+
+
+def test_scorecard_balanco_accordion_details_summary() -> None:
+    df_s = _serie_sintetica_com_lacunas()
+    row_atu = df_s.loc[df_s["competencia"] == "2026-01"].iloc[0].to_dict()
+    row_cmp = df_s.loc[df_s["competencia"] == "2025-12"].iloc[0].to_dict()
+
+    sc_closed = bal_page.construir_scorecard_balanco_html(
+        row_atu, row_cmp, label_atual="01/2026", label_comp="12/2025", expand_all=False
+    )
+    sc_open = bal_page.construir_scorecard_balanco_html(
+        row_atu, row_cmp, label_atual="01/2026", label_comp="12/2025", expand_all=True
+    )
+
+    assert sc_closed.count('<details class="ef-sc-group">') == 5
+    assert sc_closed.count('<details class="ef-sc-group" open>') == 0
+    assert sc_closed.count('<summary class="ef-sc-row is-group">') == 5
+    assert sc_open.count('<details class="ef-sc-group" open>') == 5
+    assert "is-highlight" not in sc_closed
+    assert "onclick" not in sc_closed.lower()
+    assert "<script" not in sc_closed.lower()
+
+    blocos = re.findall(r'<details class="ef-sc-group"[^>]*>(.*?)</details>', sc_closed, flags=re.DOTALL)
+    assert len(blocos) == 5
+    esperado_por_grupo = [
+        ("Ativo Circulante", ["Disponibilidades", "Clientes / Cartões", "Estoques", "Créditos Tributários"]),
+        ("Ativo Não Circulante", ["Imobilizado (Líq.)"]),
+        ("Passivo Circulante", ["Fornecedores", "Obrig. Trabalhistas &amp; Trib.", "Empréstimos CP"]),
+        ("Passivo Não Circulante", ["Empréstimos LP"]),
+        ("Patrimônio Líquido (Ajustado)", ["PL Contábil", "Resultado Aberto (Exerc.)"]),
+    ]
+    for bloco, (grupo_lbl, subcontas) in zip(blocos, esperado_por_grupo):
+        assert grupo_lbl in bloco
+        for sub in subcontas:
+            assert sub in bloco, f"Subconta {sub!r} ausente no grupo {grupo_lbl!r}"
+
+    # CSS do accordion presente e sem hex literal fora da Paleta 6
+    theme_src = (RAIZ / "ui" / "theme.py").read_text(encoding="utf-8")
+    for sel in (".ef-sc-accordion", ".ef-sc-row.is-group", ".ef-sc-caret", "::-webkit-details-marker"):
+        assert sel in theme_src, f"Seletor CSS ausente em ui/theme.py: {sel}"
+    bloco_sc_css = theme_src.split(".ef-sc-accordion {{", 1)[1].split(".ef-fc-cal3m-card {{", 1)[0]
+    assert not re.findall(r"#[0-9A-Fa-f]{6}\b", bloco_sc_css)
 
 
 def test_ast_sem_nomes_indefinidos_fase3b() -> None:

@@ -1564,8 +1564,9 @@ def construir_scorecard_balanco_html(
     *,
     label_atual: str,
     label_comp: str,
+    expand_all: bool = False,
 ) -> str:
-    """Scorecard Patrimonial Comparativo (.ef-fc-scorecard) com hierarquia, Δ R$/Δ pp e rodapé."""
+    """Scorecard Patrimonial Comparativo em accordion HTML5 (<details>/<summary>) + CSS Grid."""
     at_atu = max(_float_seguro(row_atual.get("ativo_total")), 1e-9)
     at_cmp = max(_float_seguro(row_comp.get("ativo_total")), 1e-9) if row_comp else 1e-9
 
@@ -1574,32 +1575,77 @@ def construir_scorecard_balanco_html(
             return 0.0
         return _float_seguro(r.get("obrigacoes_trabalhistas")) + _float_seguro(r.get("obrigacoes_tributarias"))
 
-    itens: List[Tuple[str, float, float, bool, bool, str]] = [
-        ("Ativo Circulante", _float_seguro(row_atual.get("ativo_circulante")), _float_seguro(row_comp.get("ativo_circulante")) if row_comp else 0.0, True, False, "Direitos e bens realizáveis no curto prazo (até 12 meses)."),
-        ("↳ Disponibilidades", _float_seguro(row_atual.get("disponibilidades")), _float_seguro(row_comp.get("disponibilidades")) if row_comp else 0.0, False, False, "Caixa + Bancos conta movimento, transitórias e aplicações financeiras de curto prazo (1.01.01 + 1.01.02)."),
-        ("↳ Clientes / Cartões", _float_seguro(row_atual.get("contas_receber")), _float_seguro(row_comp.get("contas_receber")) if row_comp else 0.0, False, False, "Contas a receber de clientes manipulados e industrializados (1.01.03)."),
-        ("↳ Estoques", _float_seguro(row_atual.get("estoques")), _float_seguro(row_comp.get("estoques")) if row_comp else 0.0, False, False, "Revenda, matérias-primas e embalagens (1.01.04)."),
-        ("↳ Créditos Tributários", _float_seguro(row_atual.get("creditos_tributarios")), _float_seguro(row_comp.get("creditos_tributarios")) if row_comp else 0.0, False, False, "PIS/COFINS/ICMS/IRPJ/CSLL a recuperar ou restituir (1.01.06 + 1.01.07 + 1.01.08)."),
-        ("Ativo Não Circulante", _float_seguro(row_atual.get("ativo_nao_circulante")), _float_seguro(row_comp.get("ativo_nao_circulante")) if row_comp else 0.0, True, False, "Ativos de longo prazo e imobilizado líquido de depreciação acumulada (1.02)."),
-        ("↳ Imobilizado (líq.)", _float_seguro(row_atual.get("imobilizado")), _float_seguro(row_comp.get("imobilizado")) if row_comp else 0.0, False, False, "Máquinas, móveis, equipamentos, computadores e benfeitorias menos depreciação acumulada (1.02.02)."),
-        ("Passivo Circulante", _float_seguro(row_atual.get("passivo_circulante")), _float_seguro(row_comp.get("passivo_circulante")) if row_comp else 0.0, True, True, "Obrigações exigíveis no curto prazo (até 12 meses, conta 2.01)."),
-        ("↳ Fornecedores", _float_seguro(row_atual.get("fornecedores")), _float_seguro(row_comp.get("fornecedores")) if row_comp else 0.0, False, True, "Saldos em aberto com fornecedores operacionais de mercadorias/insumos (2.01.03)."),
-        ("↳ Obrig. Trabalhistas & Trib.", _trab_trib(row_atual), _trab_trib(row_comp), False, True, "Salários, férias, 13º e tributos a pagar (2.01.01 + 2.01.02)."),
-        ("↳ Empréstimos CP", _float_seguro(row_atual.get("emprestimos_cp")), _float_seguro(row_comp.get("emprestimos_cp")) if row_comp else 0.0, False, True, "Parcelas de empréstimos e financiamentos vencíveis no curto prazo (2.01.04)."),
-        ("Passivo Não Circulante", _float_seguro(row_atual.get("passivo_nao_circulante")), _float_seguro(row_comp.get("passivo_nao_circulante")) if row_comp else 0.0, True, True, "Obrigações exigíveis no longo prazo (acima de 12 meses, conta 2.02)."),
-        ("↳ Empréstimos LP", _float_seguro(row_atual.get("emprestimos_lp")), _float_seguro(row_comp.get("emprestimos_lp")) if row_comp else 0.0, False, True, "Saldo devedor de empréstimos e financiamentos de longo prazo (2.02.01)."),
-        ("Patrimônio Líquido (Ajustado)", _float_seguro(row_atual.get("pl_ajustado")), _float_seguro(row_comp.get("pl_ajustado")) if row_comp else 0.0, True, False, "PL Contábil + Resultado Aberto do exercício (3 + 4)."),
-    ]
-    res_atu = _float_seguro(row_atual.get("resultado_aberto"))
-    res_cmp = _float_seguro(row_comp.get("resultado_aberto")) if row_comp else 0.0
-    if abs(res_atu) >= 0.01 or abs(res_cmp) >= 0.01:
-        itens.append(("↳ PL Contábil", _float_seguro(row_atual.get("pl_contabil")), _float_seguro(row_comp.get("pl_contabil")) if row_comp else 0.0, False, False, "Capital social integralizado e reservas de lucros registrados no grupo 3."))
-        itens.append(("↳ Resultado Aberto (Exerc.)", res_atu, res_cmp, False, False, "Resultado acumulado das contas do grupo 4 ainda não encerradas no Patrimônio Líquido."))
+    def _cmp_val(r: Optional[Dict[str, Any]], key: str) -> float:
+        return _float_seguro(r.get(key)) if r else 0.0
 
-    rows_html: List[str] = []
-    for nome, v_atu, v_cmp, eh_grp, inv_bom, tip in itens:
-        tr_cls = ' class="is-group"' if eh_grp else ""
-        pad_style = ' style="padding-left:20px;font-weight:500;"' if nome.startswith("↳") else ""
+    grupos: List[Tuple[str, float, float, bool, str, List[Tuple[str, float, float, bool, str]]]] = [
+        (
+            "Ativo Circulante",
+            _float_seguro(row_atual.get("ativo_circulante")),
+            _cmp_val(row_comp, "ativo_circulante"),
+            False,
+            "Direitos e bens realizáveis no curto prazo (até 12 meses).",
+            [
+                ("↳ Disponibilidades", _float_seguro(row_atual.get("disponibilidades")), _cmp_val(row_comp, "disponibilidades"), False, "Caixa + Bancos conta movimento, transitórias e aplicações financeiras de curto prazo (1.01.01 + 1.01.02)."),
+                ("↳ Clientes / Cartões", _float_seguro(row_atual.get("contas_receber")), _cmp_val(row_comp, "contas_receber"), False, "Contas a receber de clientes manipulados e industrializados (1.01.03)."),
+                ("↳ Estoques", _float_seguro(row_atual.get("estoques")), _cmp_val(row_comp, "estoques"), False, "Revenda, matérias-primas e embalagens (1.01.04)."),
+                ("↳ Créditos Tributários", _float_seguro(row_atual.get("creditos_tributarios")), _cmp_val(row_comp, "creditos_tributarios"), False, "PIS/COFINS/ICMS/IRPJ/CSLL a recuperar ou restituir (1.01.06 + 1.01.07 + 1.01.08)."),
+            ],
+        ),
+        (
+            "Ativo Não Circulante",
+            _float_seguro(row_atual.get("ativo_nao_circulante")),
+            _cmp_val(row_comp, "ativo_nao_circulante"),
+            False,
+            "Ativos de longo prazo e imobilizado líquido de depreciação acumulada (1.02).",
+            [
+                ("↳ Imobilizado (Líq.)", _float_seguro(row_atual.get("imobilizado")), _cmp_val(row_comp, "imobilizado"), False, "Máquinas, móveis, equipamentos, computadores e benfeitorias menos depreciação acumulada (1.02.02)."),
+            ],
+        ),
+        (
+            "Passivo Circulante",
+            _float_seguro(row_atual.get("passivo_circulante")),
+            _cmp_val(row_comp, "passivo_circulante"),
+            True,
+            "Obrigações exigíveis no curto prazo (até 12 meses, conta 2.01).",
+            [
+                ("↳ Fornecedores", _float_seguro(row_atual.get("fornecedores")), _cmp_val(row_comp, "fornecedores"), True, "Saldos em aberto com fornecedores operacionais de mercadorias/insumos (2.01.03)."),
+                ("↳ Obrig. Trabalhistas & Trib.", _trab_trib(row_atual), _trab_trib(row_comp), True, "Salários, férias, 13º e tributos a pagar (2.01.01 + 2.01.02)."),
+                ("↳ Empréstimos CP", _float_seguro(row_atual.get("emprestimos_cp")), _cmp_val(row_comp, "emprestimos_cp"), True, "Parcelas de empréstimos e financiamentos vencíveis no curto prazo (2.01.04)."),
+            ],
+        ),
+        (
+            "Passivo Não Circulante",
+            _float_seguro(row_atual.get("passivo_nao_circulante")),
+            _cmp_val(row_comp, "passivo_nao_circulante"),
+            True,
+            "Obrigações exigíveis no longo prazo (acima de 12 meses, conta 2.02).",
+            [
+                ("↳ Empréstimos LP", _float_seguro(row_atual.get("emprestimos_lp")), _cmp_val(row_comp, "emprestimos_lp"), True, "Saldo devedor de empréstimos e financiamentos de longo prazo (2.02.01)."),
+            ],
+        ),
+        (
+            "Patrimônio Líquido (Ajustado)",
+            _float_seguro(row_atual.get("pl_ajustado")),
+            _cmp_val(row_comp, "pl_ajustado"),
+            False,
+            "PL Contábil + Resultado Aberto do exercício (3 + 4).",
+            [
+                ("↳ PL Contábil", _float_seguro(row_atual.get("pl_contabil")), _cmp_val(row_comp, "pl_contabil"), False, "Capital social integralizado e reservas de lucros registrados no grupo 3."),
+                ("↳ Resultado Aberto (Exerc.)", _float_seguro(row_atual.get("resultado_aberto")), _cmp_val(row_comp, "resultado_aberto"), False, "Resultado acumulado das contas do grupo 4 ainda não encerradas no Patrimônio Líquido."),
+            ],
+        ),
+    ]
+
+    def _celulas_linha(
+        nome: str,
+        v_atu: float,
+        v_cmp: float,
+        inv_bom: bool,
+        tip: str,
+        *,
+        com_caret: bool = False,
+    ) -> str:
         av_atu = (v_atu / at_atu) * 100.0
         av_cmp = (v_cmp / at_cmp) * 100.0
         dif_r = v_atu - v_cmp
@@ -1608,16 +1654,34 @@ def construir_scorecard_balanco_html(
         ruim = dif_r > 0.005 if inv_bom else dif_r < -0.005
         dif_cls = "ef-fc-pos" if bom else ("ef-fc-neg" if ruim else "ef-fc-flat")
         tip_html = _render_tip(tip, align="left")
-        rows_html.append(
-            f"<tr{tr_cls}>"
-            f'<td class="col-left"{pad_style}>{html.escape(nome)} {tip_html}</td>'
-            f'<td><div class="ef-fc-sc-main">{html.escape(fmt_moeda_tesouraria(v_cmp) if row_comp else "—")}</div>'
-            f'<div class="ef-fc-sc-sub">{html.escape(_fmt_pct(av_cmp) + " AT" if row_comp else "—")}</div></td>'
-            f'<td><div class="ef-fc-sc-main">{html.escape(fmt_moeda_tesouraria(v_atu))}</div>'
-            f'<div class="ef-fc-sc-sub">{html.escape(_fmt_pct(av_atu))} AT</div></td>'
-            f'<td><div class="ef-fc-sc-main {dif_cls}">{html.escape(_delta_r_fmt(dif_r) if row_comp else "—")}</div>'
-            f'<div class="ef-fc-sc-sub">{html.escape(_fmt_pp(d_pp) if row_comp else "—")}</div></td>'
-            "</tr>"
+        caret_html = '<span class="ef-sc-caret" aria-hidden="true">▸</span>' if com_caret else ""
+        return (
+            f'<div class="ef-sc-cell col-left">{caret_html}<span>{html.escape(nome)}</span> {tip_html}</div>'
+            f'<div class="ef-sc-cell"><div class="ef-fc-sc-main">{html.escape(fmt_moeda_tesouraria(v_cmp) if row_comp else "—")}</div>'
+            f'<div class="ef-fc-sc-sub">{html.escape(_fmt_pct(av_cmp) + " AT" if row_comp else "—")}</div></div>'
+            f'<div class="ef-sc-cell"><div class="ef-fc-sc-main">{html.escape(fmt_moeda_tesouraria(v_atu))}</div>'
+            f'<div class="ef-fc-sc-sub">{html.escape(_fmt_pct(av_atu))} AT</div></div>'
+            f'<div class="ef-sc-cell"><div class="ef-fc-sc-main {dif_cls}">{html.escape(_delta_r_fmt(dif_r) if row_comp else "—")}</div>'
+            f'<div class="ef-fc-sc-sub">{html.escape(_fmt_pp(d_pp) if row_comp else "—")}</div></div>'
+        )
+
+    open_attr = " open" if expand_all else ""
+    grupos_html: List[str] = []
+    for g_nome, g_atu, g_cmp, g_inv, g_tip, subs in grupos:
+        summary_html = (
+            '<summary class="ef-sc-row is-group">'
+            f"{_celulas_linha(g_nome, g_atu, g_cmp, g_inv, g_tip, com_caret=True)}"
+            "</summary>"
+        )
+        sub_rows = [
+            f'<div class="ef-sc-row is-sub">{_celulas_linha(s_nome, s_atu, s_cmp, s_inv, s_tip)}</div>'
+            for s_nome, s_atu, s_cmp, s_inv, s_tip in subs
+        ]
+        grupos_html.append(
+            f'<details class="ef-sc-group"{open_attr}>'
+            f"{summary_html}"
+            f'<div class="ef-sc-body">{"".join(sub_rows)}</div>'
+            "</details>"
         )
 
     th_cmp = _render_tip(f"Saldo patrimonial e peso sobre o Ativo Total na competência comparativa ({label_comp}).", down=True)
@@ -1636,15 +1700,15 @@ def construir_scorecard_balanco_html(
 
     return (
         '<div class="ef-fc-scorecard-wrap">'
-        '<table class="ef-fc-scorecard">'
-        "<thead><tr>"
-        '<th class="col-left">Grupo / Conta-Chave</th>'
-        f"<th>{html.escape(label_comp or 'Comp.')} {th_cmp}</th>"
-        f"<th>{html.escape(label_atual)} {th_atu}</th>"
-        f"<th>Δ R$ · Δ pp {th_dif}</th>"
-        "</tr></thead>"
-        f'<tbody>{"".join(rows_html)}</tbody>'
-        "</table>"
+        '<div class="ef-fc-scorecard ef-sc-accordion">'
+        '<div class="ef-sc-head">'
+        '<div class="ef-sc-cell col-left">Grupo / Conta-Chave</div>'
+        f'<div class="ef-sc-cell">{html.escape(label_comp or "Comp.")} {th_cmp}</div>'
+        f'<div class="ef-sc-cell">{html.escape(label_atual)} {th_atu}</div>'
+        f'<div class="ef-sc-cell">Δ R$ · Δ pp {th_dif}</div>'
+        "</div>"
+        f'{"".join(grupos_html)}'
+        "</div>"
         '<div class="ef-fc-scorecard-foot">'
         f'<span>LC: <strong>{html.escape(_fmt_ratio(lc))}</strong> {t_lc}</span>'
         f'<span>LS: <strong>{html.escape(_fmt_ratio(ls))}</strong> {t_ls}</span>'
@@ -1938,20 +2002,32 @@ def render_balanco_patrimonial(
 
             with s_col:
                 tip_sc = _render_tip(
-                    "Comparativo hierárquico entre as competências selecionadas com valores em R$, peso sobre o Ativo Total (% AT) e variação em R$ e pp.",
+                    "Comparativo hierárquico entre as competências selecionadas com valores em R$, peso sobre o Ativo Total (% AT) e variação em R$ e pp. Clique em qualquer grupo para expandir ou recolher suas subcontas.",
                     align="left",
                     down=True,
                 )
-                st.markdown(
-                    f'<div class="ef-dre-section-kicker" style="margin-top:4px;">Scorecard Patrimonial Comparativo {tip_sc}</div>',
-                    unsafe_allow_html=True,
-                )
+                sc_hdr_l, sc_hdr_r = st.columns([1.85, 1.0], gap="small", vertical_alignment="center")
+                with sc_hdr_l:
+                    st.markdown(
+                        f'<div class="ef-dre-section-kicker" style="margin-top:4px;">Scorecard Patrimonial Comparativo {tip_sc}</div>',
+                        unsafe_allow_html=True,
+                    )
+                with sc_hdr_r:
+                    expand_all = bool(
+                        st.toggle(
+                            "Expandir subcontas",
+                            value=False,
+                            key="ef_bp_sc_expand_all",
+                            help="Abre ou recolhe todas as subdivisões dos 5 grupos patrimoniais.",
+                        )
+                    )
                 st.markdown(
                     construir_scorecard_balanco_html(
                         row_atual,
                         row_comp,
                         label_atual=label_atual,
                         label_comp=label_cmp,
+                        expand_all=expand_all,
                     ),
                     unsafe_allow_html=True,
                 )

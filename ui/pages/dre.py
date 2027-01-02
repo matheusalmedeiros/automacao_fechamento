@@ -14,6 +14,7 @@ from ui.components import ef_card, esc_md, kpi_card
 from ui.pages.tesouraria import fmt_mes_curto, fmt_moeda_compacta, fmt_moeda_tesouraria
 from ui.theme import (
     ACCENT,
+    BORDER,
     CHART_LABEL_DARK,
     CHART_LABEL_LIGHT,
     CHART_LINE_DARK,
@@ -24,6 +25,8 @@ from ui.theme import (
     _theme_type,
     aplicar_tema_plotly,
 )
+
+MAX_MESES_ROTULOS_ESTATICOS = 15
 
 JANELAS_EVOLUCAO_DRE: Tuple[str, ...] = (
     "Ano selecionado",
@@ -107,6 +110,59 @@ def filtrar_serie_janela(
     return ordenados
 
 
+def calcular_layout_rotulos_combo(
+    y_bar: List[float],
+    y_line: List[float],
+    *,
+    bar_headroom: float = 1.26,
+    line_top_pad: float = 0.42,
+    line_bottom_pad: float = 0.34,
+) -> Dict[str, Any]:
+    """Calcula ranges explícitos e textposition por ponto para evitar colisão barra × linha."""
+    n = min(len(y_bar), len(y_line))
+    max_bar = max((float(v) for v in y_bar), default=0.0)
+    y_bar_hi = max_bar * bar_headroom if max_bar > 0 else 1.0
+    y_bar_range = [0.0, y_bar_hi]
+
+    y2_min = min((float(v) for v in y_line), default=0.0)
+    y2_max = max((float(v) for v in y_line), default=0.0)
+    span = max(abs(y2_max - y2_min), abs(y2_max) * 0.25, abs(y2_min) * 0.25, 1.0)
+    y2_lo = y2_min - span * line_bottom_pad
+    y2_hi = y2_max + span * line_top_pad
+
+    # Se algum marcador da linha cair dentro da faixa do rótulo externo da barra,
+    # eleva o teto de yaxis2 para deslocar o marcador abaixo do texto da barra.
+    if n > 0 and y_bar_hi > 0 and y2_hi > y2_lo:
+        for i in range(n):
+            b_norm = float(y_bar[i]) / y_bar_hi
+            l_norm = (float(y_line[i]) - y2_lo) / (y2_hi - y2_lo)
+            if b_norm <= l_norm <= b_norm + 0.10:
+                y2_hi += 0.18 * span
+                break
+
+    textpositions: List[str] = []
+    y2_total = y2_hi - y2_lo if y2_hi > y2_lo else 1.0
+    for i in range(n):
+        b_norm = float(y_bar[i]) / y_bar_hi if y_bar_hi > 0 else 0.0
+        l_norm = (float(y_line[i]) - y2_lo) / y2_total
+        # Zona do rótulo "outside" da barra e do rótulo "top center" da linha
+        bar_lbl_lo, bar_lbl_hi = b_norm - 0.01, b_norm + 0.11
+        line_top_lo, line_top_hi = l_norm + 0.02, l_norm + 0.12
+        colide_barra = not (line_top_hi < bar_lbl_lo or line_top_lo > bar_lbl_hi)
+        perto_teto = l_norm > 0.86
+        if (colide_barra or perto_teto) and l_norm > 0.16:
+            textpositions.append("bottom center")
+        else:
+            textpositions.append("top center")
+
+    return {
+        "y_bar_range": y_bar_range,
+        "y_line_range": [y2_lo, y2_hi],
+        "textpositions": textpositions,
+        "mostrar_rotulos": len(y_bar) <= MAX_MESES_ROTULOS_ESTATICOS,
+    }
+
+
 def construir_fig_evolucao_dre(
     meses: List[Dict[str, Any]],
     *,
@@ -146,16 +202,12 @@ def construir_fig_evolucao_dre(
     bar_colors = [cor_bar_prelim if p else cor_bar for p in eh_prelim]
     marker_symbols = ["diamond" if p else "circle" for p in eh_prelim]
     marker_sizes = [10 if p else 8 for p in eh_prelim]
-    marker_lines = [
-        dict(color=DELTA_NEG_DARK, width=2) if p else dict(width=0)
-        for p in eh_prelim
-    ]
     marker_colors_line = [DELTA_NEG_DARK if p else cor_linha for p in eh_prelim]
 
-    # Omitir rótulos individuais quando a série for muito longa (> 16 meses)
-    mostrar_txt_bar = len(meses) <= 16
-    bar_text = [fmt_moeda_compacta(v, com_prefixo=False) for v in rl_vals] if mostrar_txt_bar else None
-    line_mode = "lines+markers+text" if mostrar_txt_bar else "lines+markers"
+    layout_rot = calcular_layout_rotulos_combo(rl_vals, y_line)
+    mostrar_rotulos = bool(layout_rot["mostrar_rotulos"])
+    bar_text = [fmt_moeda_compacta(v, com_prefixo=False) for v in rl_vals] if mostrar_rotulos else None
+    line_mode = "lines+markers+text" if mostrar_rotulos else "lines+markers"
 
     fig = go.Figure()
     fig.add_trace(
@@ -165,7 +217,8 @@ def construir_fig_evolucao_dre(
             y=rl_vals,
             marker=dict(color=bar_colors, line=dict(width=0)),
             text=bar_text,
-            textposition="outside" if mostrar_txt_bar else None,
+            textposition="outside" if mostrar_rotulos else None,
+            cliponaxis=False if mostrar_rotulos else None,
             textfont=dict(color=cor_label, size=10),
             hovertext=[
                 f"{fmt_moeda_tesouraria(v)}" + (" · Preliminar PDF (R$ mil)" if p else "")
@@ -188,8 +241,9 @@ def construir_fig_evolucao_dre(
                 symbol=marker_symbols,
                 line=dict(width=1.5 if any(eh_prelim) else 0, color=cor_linha),
             ),
-            text=txt_line if mostrar_txt_bar else None,
-            textposition="top center",
+            text=txt_line if mostrar_rotulos else None,
+            textposition=layout_rot["textpositions"] if mostrar_rotulos else None,
+            cliponaxis=False if mostrar_rotulos else None,
             textfont=dict(color=cor_label, size=10),
             hovertext=[
                 (
@@ -225,31 +279,23 @@ def construir_fig_evolucao_dre(
         else:
             tr.update(hovertemplate=f"{titulo_linha}: %{{hovertext}}<extra></extra>")
 
-    # Folga vertical para evitar cortes de rótulos e achatamento da linha
-    max_rl = max(rl_vals) if rl_vals else 1.0
-    y2_min = min(y_line) if y_line else 0.0
-    y2_max = max(y_line) if y_line else 1.0
-    y2_span = max(abs(y2_max - y2_min), abs(y2_max) * 0.25, 1.0)
-    y2_lo = y2_min - y2_span * 0.30
-    y2_hi = y2_max + y2_span * 0.45
-
     fig.update_layout(
-        margin=dict(t=56, b=76, l=54, r=56),
+        margin=dict(t=58, b=76, l=54, r=56),
         legend=dict(orientation="h", yanchor="top", y=-0.16, x=0, xanchor="left"),
         yaxis=dict(
             title="",
-            range=[0, max_rl * 1.24 if max_rl > 0 else 1.0],
+            range=layout_rot["y_bar_range"],
             showgrid=True,
         ),
         yaxis2=dict(
             title="",
             overlaying="y",
             side="right",
-            range=[y2_lo, y2_hi],
+            range=layout_rot["y_line_range"],
             showgrid=False,
             ticksuffix="%" if eh_pct else "",
             zeroline=True,
-            zerolinecolor=DELTA_NEG_DARK if dark else "#D5E5DA",
+            zerolinecolor=DELTA_NEG_DARK if dark else BORDER,
         ),
     )
     return fig
@@ -270,6 +316,11 @@ def construir_fig_cmv_vs_csp(meses_cruz: List[Dict[str, Any]]) -> go.Figure:
     cmv_fc = [m.get("cmv_fcerta") for m in meses_cruz]
     csp_est = [m.get("csp_estoque_contabil") for m in meses_cruz]
     csp_m3 = [m.get("csp_estoque_media_3m") for m in meses_cruz]
+    mostrar_rotulos = len(meses_cruz) <= MAX_MESES_ROTULOS_ESTATICOS
+
+    fc_hover = [fmt_moeda_tesouraria(v) for v in cmv_fc]
+    csp_hover = [fmt_moeda_tesouraria(v) for v in csp_est]
+    m3_hover = [fmt_moeda_tesouraria(v) for v in csp_m3]
 
     fig = go.Figure()
     fig.add_trace(
@@ -278,8 +329,12 @@ def construir_fig_cmv_vs_csp(meses_cruz: List[Dict[str, Any]]) -> go.Figure:
             x=x_labels,
             y=cmv_fc,
             marker=dict(color=cor_fc, line=dict(width=0)),
-            text=[fmt_moeda_compacta(v) if v is not None else "" for v in cmv_fc],
-            hovertemplate="CMV FCerta: %{text}<extra></extra>",
+            text=[fmt_moeda_compacta(v) if v is not None else "" for v in cmv_fc] if mostrar_rotulos else None,
+            textposition="outside" if mostrar_rotulos else None,
+            cliponaxis=False if mostrar_rotulos else None,
+            textfont=dict(color=cor_label, size=10),
+            hovertext=fc_hover,
+            hovertemplate="CMV FCerta: %{hovertext}<extra></extra>",
         )
     )
     fig.add_trace(
@@ -288,8 +343,12 @@ def construir_fig_cmv_vs_csp(meses_cruz: List[Dict[str, Any]]) -> go.Figure:
             x=x_labels,
             y=csp_est,
             marker=dict(color=cor_csp, line=dict(width=0)),
-            text=[fmt_moeda_compacta(v) if v is not None else "" for v in csp_est],
-            hovertemplate="CSP – Estoque: %{text}<extra></extra>",
+            text=[fmt_moeda_compacta(v) if v is not None else "" for v in csp_est] if mostrar_rotulos else None,
+            textposition="outside" if mostrar_rotulos else None,
+            cliponaxis=False if mostrar_rotulos else None,
+            textfont=dict(color=cor_label, size=10),
+            hovertext=csp_hover,
+            hovertemplate="CSP – Estoque: %{hovertext}<extra></extra>",
         )
     )
     fig.add_trace(
@@ -300,8 +359,8 @@ def construir_fig_cmv_vs_csp(meses_cruz: List[Dict[str, Any]]) -> go.Figure:
             mode="lines+markers",
             line=dict(color=cor_m3, width=2, dash="dash"),
             marker=dict(color=cor_m3, size=7),
-            text=[fmt_moeda_compacta(v) if v is not None else "" for v in csp_m3],
-            hovertemplate="CSP Média 3m: %{text}<extra></extra>",
+            hovertext=m3_hover,
+            hovertemplate="CSP Média 3m: %{hovertext}<extra></extra>",
         )
     )
 
@@ -314,12 +373,19 @@ def construir_fig_cmv_vs_csp(meses_cruz: List[Dict[str, Any]]) -> go.Figure:
         barmode="group",
     )
     aplicar_tema_plotly(fig)
+    for tr in fig.data:
+        if tr.name == "CMV FCerta (Padrão)":
+            tr.update(hovertemplate="CMV FCerta: %{hovertext}<extra></extra>")
+        elif tr.name == "CSP – Estoque (Info)":
+            tr.update(hovertemplate="CSP – Estoque: %{hovertext}<extra></extra>")
+        else:
+            tr.update(hovertemplate="CSP Média 3m: %{hovertext}<extra></extra>")
     vals_y = [float(v) for v in (cmv_fc + csp_est + csp_m3) if v is not None]
     y_max = max(vals_y) if vals_y else 1.0
     fig.update_layout(
-        margin=dict(t=50, b=72, l=50, r=24),
+        margin=dict(t=52, b=72, l=50, r=24),
         legend=dict(orientation="h", yanchor="top", y=-0.18, x=0, xanchor="left"),
-        yaxis=dict(range=[0, y_max * 1.22 if y_max > 0 else 1.0]),
+        yaxis=dict(range=[0, y_max * 1.26 if y_max > 0 else 1.0]),
         font=dict(color=cor_label),
     )
     return fig

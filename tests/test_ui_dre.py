@@ -253,6 +253,74 @@ def test_graficos_dre_sem_azul_plotly(tmp_path: Path) -> None:
             assert azul not in json_lower, f"Cor proibida {azul} encontrada no gráfico!"
 
 
+def test_evolucao_dre_anti_sobreposicao_e_serie_longa() -> None:
+    """Valida posicionamento dinâmico em pico (Jul/26) e ocultação de rótulos em > 15 meses."""
+    meses_2026 = [
+        {"ano_mes": "2026-01", "fonte_tipo": "XLSX", "receita_liquida": 1_468_952.37, "ebitda": 59_690.47, "resultado_liquido": 24_077.02, "margem_ebitda_pct": 4.06},
+        {"ano_mes": "2026-02", "fonte_tipo": "XLSX", "receita_liquida": 1_316_900.97, "ebitda": -63_002.22, "resultado_liquido": -98_399.12, "margem_ebitda_pct": -4.78},
+        {"ano_mes": "2026-03", "fonte_tipo": "XLSX", "receita_liquida": 1_527_657.18, "ebitda": 158_480.19, "resultado_liquido": 101_287.85, "margem_ebitda_pct": 10.37},
+        {"ano_mes": "2026-04", "fonte_tipo": "XLSX", "receita_liquida": 1_394_947.48, "ebitda": -7_773.62, "resultado_liquido": -52_148.33, "margem_ebitda_pct": -0.56},
+        {"ano_mes": "2026-05", "fonte_tipo": "XLSX", "receita_liquida": 1_389_037.90, "ebitda": 13_937.73, "resultado_liquido": -18_292.27, "margem_ebitda_pct": 1.00},
+        {"ano_mes": "2026-06", "fonte_tipo": "XLSX", "receita_liquida": 1_433_922.14, "ebitda": -3_803.51, "resultado_liquido": -54_410.87, "margem_ebitda_pct": -0.27},
+        {"ano_mes": "2026-07", "fonte_tipo": "XLSX", "receita_liquida": 1_622_236.79, "ebitda": 272_074.07, "resultado_liquido": 220_803.50, "margem_ebitda_pct": 16.77},
+        {"ano_mes": "2026-08", "fonte_tipo": "XLSX", "receita_liquida": 1_547_375.58, "ebitda": 137_537.06, "resultado_liquido": 99_226.85, "margem_ebitda_pct": 8.89},
+        {"ano_mes": "2026-09", "fonte_tipo": "PDF_PRELIMINAR", "receita_liquida": 1_474_300.00, "ebitda": 19_800.00, "resultado_liquido": -25_700.00, "margem_ebitda_pct": 1.34},
+    ]
+
+    for metrica in ("EBITDA", "Resultado Líquido", "Margem EBITDA (%)"):
+        fig = dre_page.construir_fig_evolucao_dre(meses_2026, visao="GERENCIAL", metrica_linha=metrica)
+        bar_tr = fig.data[0]
+        line_tr = fig.data[1]
+        assert bar_tr.textposition == "outside"
+        assert bar_tr.cliponaxis is False
+        assert line_tr.cliponaxis is False
+        assert list(fig.layout.yaxis.range)[0] == 0.0
+        assert list(fig.layout.yaxis.range)[1] > 1_622_236.79 * 1.2
+        assert list(fig.layout.yaxis2.range)[1] > list(fig.layout.yaxis2.range)[0]
+        positions = list(line_tr.textposition)
+        assert len(positions) == len(meses_2026)
+        assert positions[6] == "bottom center", f"Jul/26 colidiria em {metrica}: {positions[6]}"
+        assert positions[1] == "top center", f"Fev/26 deveria ficar top center em {metrica}: {positions[1]}"
+        json_lower = fig.to_json().lower()
+        for azul in _PLOTLY_AZUIS:
+            assert azul not in json_lower
+
+    # Série longa (> 15 meses): omite rótulos estáticos densos mantendo hover completo
+    serie_longa = [
+        {
+            "ano_mes": f"{2025 + (i // 12):04d}-{(i % 12) + 1:02d}",
+            "fonte_tipo": "XLSX",
+            "receita_liquida": 1_400_000.0 + i * 5_000.0,
+            "ebitda": 50_000.0 + (i % 4) * 20_000.0,
+            "resultado_liquido": 10_000.0,
+            "margem_ebitda_pct": 4.0,
+        }
+        for i in range(24)
+    ]
+    fig_longa = dre_page.construir_fig_evolucao_dre(serie_longa, visao="GERENCIAL", metrica_linha="EBITDA")
+    assert fig_longa.data[0].text is None
+    assert fig_longa.data[1].text is None
+    assert "text" not in (fig_longa.data[1].mode or "")
+    assert len(fig_longa.data[0].hovertext) == 24
+    assert len(fig_longa.data[1].hovertext) == 24
+
+    # Checagem preventiva no gráfico CMV vs CSP para série longa (> 15 meses)
+    cruz_longo = [
+        {
+            "ano_mes": m["ano_mes"],
+            "fonte_tipo": "XLSX",
+            "cmv_fcerta": 200_000.0,
+            "csp_estoque_contabil": 250_000.0,
+            "csp_estoque_media_3m": 240_000.0,
+        }
+        for m in serie_longa
+    ]
+    fig_cmv_longo = dre_page.construir_fig_cmv_vs_csp(cruz_longo)
+    assert fig_cmv_longo.data[0].text is None
+    assert fig_cmv_longo.data[1].text is None
+    assert len(fig_cmv_longo.data[0].hovertext) == 24
+
+
 def test_ast_sem_nomes_indefinidos_em_arquivos_fase2() -> None:
     """Varredura AST conservadora de imports/escopos de topo nos arquivos da Fase 2."""
     alvos = [

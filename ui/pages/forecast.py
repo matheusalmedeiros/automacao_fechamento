@@ -1020,7 +1020,7 @@ def _render_bloco_ponto_equilibrio(
             dias_uteis_mes=du_mes,
             meta_pct=meta_pct,
         )
-        st.plotly_chart(fig_pe, use_container_width=True, config={"displayModeBar": False})
+        st.plotly_chart(fig_pe, width="stretch", config={"displayModeBar": False})
     with t_col:
         tip_tab_pe = _render_tip(
             "Detalha a receita mensal, o ritmo por dia útil, a diferença frente ao Forecast e o lucro líquido esperado em cada cenário.",
@@ -2185,7 +2185,7 @@ def _render_painel_lentes_forecast(
     else:
         fig = construir_fig_sankey_forecast(proj)
 
-    st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
+    st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
 
 
 def construir_scorecard_forecast_html(proj: Dict[str, Any]) -> str:
@@ -2985,7 +2985,7 @@ def _render_simulador_fluxo_caixa(
             modo_ir="CAIXA",
         )
 
-    st.dataframe(_estilo_dre(df_show[["Conta", "Trimestre (R$)", "Forecast (R$)", "Diferença (R$)", "% ROB (Forecast)"]]), use_container_width=True, hide_index=True)
+    st.dataframe(_estilo_dre(df_show[["Conta", "Trimestre (R$)", "Forecast (R$)", "Diferença (R$)", "% ROB (Forecast)"]]), width="stretch", hide_index=True)
 
     if abs(emprestimos_media) > 0.01 or abs(retiradas_media) > 0.01:
         cap_nao_op = f"Itens não operacionais de caixa (média mensal): Empréstimos {fmt_br(emprestimos_media, prefix='R$ ', precision=2)} · Retiradas {fmt_br(retiradas_media, prefix='R$ ', precision=2)}."
@@ -3190,7 +3190,7 @@ def render_forecast(
         aplicar_tema_plotly(fig_meses)
         y_max_b = max(float(df_agrupado_mes["Venda Total"].max()), 1.0)
         fig_meses.update_layout(margin=dict(t=48, b=72, l=54, r=24), yaxis=dict(range=[0, y_max_b * 1.24]))
-        st.plotly_chart(fig_meses, use_container_width=True)
+        st.plotly_chart(fig_meses, width="stretch")
 
         if len(df_agrupado_mes) >= 3:
             y_vendas = df_agrupado_mes["Venda Total"].tolist()
@@ -3257,4 +3257,4 @@ def render_forecast(
                 fig_forecast.update_yaxes(range=[max(0.0, y_min - y_pad), y_max + y_pad])
             fig_forecast.update_xaxes(range=[-0.65, len(x_completo) - 0.35])
             fig_forecast.update_layout(margin=dict(l=72, r=72, t=50, b=56))
-            st.plotly_chart(fig_forecast, use_container_width=True)
+            st.plotly_chart(fig_forecast, width="stretch")

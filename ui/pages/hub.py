@@ -212,7 +212,7 @@ def _render_personalizar_body(*, nonce: int = 0, modo_modal: bool = True) -> Non
         if st.button(
             "Restaurar padrão (8 KPIs)",
             key=f"hub_dlg_reset_{nonce}",
-            use_container_width=True,
+            width="stretch",
         ):
             aplicar_restaurar_padrao()
             st.session_state["hub_customizer_open"] = False
@@ -221,7 +221,7 @@ def _render_personalizar_body(*, nonce: int = 0, modo_modal: bool = True) -> Non
         if st.button(
             "Cancelar",
             key=f"hub_dlg_cancel_{nonce}",
-            use_container_width=True,
+            width="stretch",
         ):
             st.session_state["hub_customizer_open"] = False
             st.rerun()
@@ -231,7 +231,7 @@ def _render_personalizar_body(*, nonce: int = 0, modo_modal: bool = True) -> Non
             type="primary",
             disabled=vazio,
             key=f"hub_dlg_save_{nonce}",
-            use_container_width=True,
+            width="stretch",
         ):
             if aplicar_salvar_layout(sel_kpis, sel_widgets):
                 st.session_state["hub_customizer_open"] = False
@@ -344,7 +344,7 @@ def render_hub_header_bar(df_geral: pd.DataFrame) -> Dict[str, Any]:
         with _popover_or_expander("⚙ Filtros"):
             filtros = render_filtros_seletores_compactos(df_geral)
     with c_custom:
-        if st.button("⚙ Personalizar Hub", key="hub_open_customizer", use_container_width=True):
+        if st.button("⚙ Personalizar Hub", key="hub_open_customizer", width="stretch"):
             st.session_state["_hub_dlg_nonce"] = int(st.session_state.get("_hub_dlg_nonce", 0)) + 1
             _abrir_personalizar_hub()
 
@@ -391,7 +391,7 @@ def render_hub(
                 unsafe_allow_html=True,
             )
         with c_custom:
-            if st.button("⚙ Personalizar Hub", key="hub_open_customizer_standalone", use_container_width=True):
+            if st.button("⚙ Personalizar Hub", key="hub_open_customizer_standalone", width="stretch"):
                 st.session_state["_hub_dlg_nonce"] = int(st.session_state.get("_hub_dlg_nonce", 0)) + 1
                 _abrir_personalizar_hub()
 

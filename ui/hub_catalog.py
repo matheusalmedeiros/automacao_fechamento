@@ -711,7 +711,7 @@ def _render_trend(ctx: HubCtx, col: str, titulo: str, kind: str = "line", show_o
     if st.session_state.get("hub_omit_ultimo_mes") and len(df_agg) > 1:
         df_agg = df_agg.iloc[:-1]
     fig = construir_grafico_tendencia_hub(df_agg, col, kind=kind, fmt_br=ctx.fmt_br)
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(fig, width="stretch")
 
 
 def construir_grafico_ranking_hub(
@@ -765,7 +765,7 @@ def _render_ranking(ctx: HubCtx, col: str, titulo: str) -> None:
         st.info("Selecione um período comparativo para o ranking.")
         return
     fig = construir_grafico_ranking_hub(m, col, fmt_br=ctx.fmt_br)
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(fig, width="stretch")
 
 
 def resumir_integridade_checks(df_atual: pd.DataFrame) -> Dict[str, Any]:
@@ -902,7 +902,7 @@ def _render_alertas(ctx: HubCtx) -> None:
         )
         return
     with st.expander(esc_md(f"⚠️ {info['resumo']}"), expanded=False):
-        st.dataframe(info["df_erros"], use_container_width=True, hide_index=True)
+        st.dataframe(info["df_erros"], width="stretch", hide_index=True)
 
 
 @dataclass

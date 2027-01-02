@@ -725,7 +725,7 @@ def test_render_calendario_comercial_meses_passado_atual_e_futuro(
         if btn_key in ("hub_cal_prev", "hub_cal_next"):
             assert "help" not in call.kwargs
             assert call.kwargs.get("width") == "content"
-            assert not call.kwargs.get("use_container_width")
+            assert "use_container_width" not in call.kwargs
         elif btn_key == "hub_cal_reset":
             assert call.kwargs.get("width") == "content"
             assert call.kwargs.get("icon") == ":material/today:"

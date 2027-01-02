@@ -239,7 +239,7 @@ def render_caixa(
             fig_desp.update_traces(textposition="outside", cliponaxis=False)
             fig_desp.update_layout(xaxis_tickangle=-45, yaxis_title="Valor (R$)", xaxis_title="")
             aplicar_tema_plotly(fig_desp)
-            st.plotly_chart(fig_desp, use_container_width=True)
+            st.plotly_chart(fig_desp, width="stretch")
 
     # --- 2) Entradas — barras horizontais + Outros ---
     with ef_card():
@@ -276,7 +276,7 @@ def render_caixa(
                 height=max(360, 28 * len(df_plot_e) + 80),
             )
             aplicar_tema_plotly(fig_ent)
-            st.plotly_chart(fig_ent, use_container_width=True)
+            st.plotly_chart(fig_ent, width="stretch")
 
     # --- 3) Comparativo total (só se houver cmp) ---
     if mes_cmp and op_cmp:
@@ -304,7 +304,7 @@ def render_caixa(
             fig_cmp.update_traces(textposition="outside", cliponaxis=False)
             fig_cmp.update_layout(yaxis_title="Valor (R$)", xaxis_title="", margin=dict(t=90))
             aplicar_tema_plotly(fig_cmp)
-            st.plotly_chart(fig_cmp, use_container_width=True)
+            st.plotly_chart(fig_cmp, width="stretch")
 
     # --- Tabela mês base ---
     with ef_card():
@@ -318,7 +318,7 @@ def render_caixa(
         )
         st.dataframe(
             df_listagem[["Macro_Categoria", "Grupo", "Valor"]],
-            use_container_width=True,
+            width="stretch",
             hide_index=True,
         )
 

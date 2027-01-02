@@ -644,7 +644,7 @@ def _render_bloco_conciliacao_detalhe(conc: Dict[str, Any], titulo: str) -> None
             "Valor (R$)": fmt_moeda_tesouraria(residual),
         }
     )
-    st.dataframe(pd.DataFrame(linhas_ponte), use_container_width=True, hide_index=True)
+    st.dataframe(pd.DataFrame(linhas_ponte), width="stretch", hide_index=True)
 
 
 def _render_subaba_conciliacao(
@@ -738,7 +738,7 @@ def _render_subaba_auditoria(
             for m in meses
         ]
     )
-    st.dataframe(df_ant, use_container_width=True, hide_index=True)
+    st.dataframe(df_ant, width="stretch", hide_index=True)
 
     # --- Bloco 2: CMV FCerta (padrão) vs CSP – Estoque (informativo) ---
     st.markdown('<div class="ef-dre-section-kicker">Bloco 2 · Custo de Mercadorias e Insumos</div>', unsafe_allow_html=True)
@@ -750,7 +750,7 @@ def _render_subaba_auditoria(
     )
     with ef_card():
         fig_cmv = construir_fig_cmv_vs_csp(meses)
-        st.plotly_chart(fig_cmv, use_container_width=True, config={"displayModeBar": False})
+        st.plotly_chart(fig_cmv, width="stretch", config={"displayModeBar": False})
 
     df_cmv = pd.DataFrame(
         [
@@ -767,7 +767,7 @@ def _render_subaba_auditoria(
             for m in meses
         ]
     )
-    st.dataframe(df_cmv, use_container_width=True, hide_index=True)
+    st.dataframe(df_cmv, width="stretch", hide_index=True)
 
     # --- Bloco 3: Pessoal Contábil (2 visões) vs Critério 1A (Caixa) ---
     st.markdown('<div class="ef-dre-section-kicker">Bloco 3 · Pessoal Contábil vs Critério 1A (Caixa)</div>', unsafe_allow_html=True)
@@ -809,7 +809,7 @@ def _render_subaba_auditoria(
             for m in meses
         ]
     )
-    st.dataframe(df_pess, use_container_width=True, hide_index=True)
+    st.dataframe(df_pess, width="stretch", hide_index=True)
 
     # --- Bloco 4: ROB x Faturamento FCerta e EBITDA DRE x EBITDA Caixa ---
     st.markdown('<div class="ef-dre-section-kicker">Bloco 4 · Receita & EBITDA (Contabilidade × Operação × Caixa)</div>', unsafe_allow_html=True)
@@ -828,7 +828,7 @@ def _render_subaba_auditoria(
             for m in meses
         ]
     )
-    st.dataframe(df_rec_eb, use_container_width=True, hide_index=True)
+    st.dataframe(df_rec_eb, width="stretch", hide_index=True)
 
 
 def render_dre(
@@ -1053,7 +1053,7 @@ def render_dre(
                 visao=visao,
                 metrica_linha=metrica_linha,
             )
-            st.plotly_chart(fig_evol, use_container_width=True, config={"displayModeBar": False})
+            st.plotly_chart(fig_evol, width="stretch", config={"displayModeBar": False})
         else:
             st.caption("Sem dados suficientes para a janela selecionada.")
 

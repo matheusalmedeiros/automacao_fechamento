@@ -496,7 +496,7 @@ def render_sidebar_resumo(
 
     if st.button(
         "Enviar Report Operacional (E-mail)",
-        use_container_width=True,
+        width="stretch",
         type="primary",
         key="ef_email_report",
         help="Envia por e-mail o fechamento operacional FCERTA + bloco executivo de Caixa (EBITDA).",
@@ -521,14 +521,14 @@ def render_sidebar_resumo(
         with c_ok:
             confirmar_click = st.button(
                 "Confirmar envio",
-                use_container_width=True,
+                width="stretch",
                 type="primary",
                 key="ef_email_confirm_yes",
             )
         with c_cancel:
             cancelar_click = st.button(
                 "Cancelar",
-                use_container_width=True,
+                width="stretch",
                 key="ef_email_confirm_no",
             )
         if cancelar_click:

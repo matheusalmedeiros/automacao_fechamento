@@ -405,3 +405,36 @@ def test_ast_sem_nomes_indefinidos_em_arquivos_fase2() -> None:
                     indefinidos.add(node.id)
 
         assert not indefinidos, f"Possíveis NameErrors em {arq.name}: {sorted(indefinidos)}"
+
+
+def test_zero_use_container_width_em_dashboard_e_ui() -> None:
+    """Garante migração completa de use_container_width para width='stretch'/'content' (Streamlit 1.62)."""
+    alvos = [RAIZ / "dashboard.py"] + sorted((RAIZ / "ui").rglob("*.py"))
+    assert len(alvos) > 1
+    achados_ast: list[str] = []
+    achados_texto: list[str] = []
+    for arq in alvos:
+        src = arq.read_text(encoding="utf-8")
+        if "use_container_width" in src:
+            for ln_no, ln in enumerate(src.splitlines(), 1):
+                if "use_container_width" in ln:
+                    achados_texto.append(f"{arq.relative_to(RAIZ)}:{ln_no}: {ln.strip()}")
+        tree = ast.parse(src, filename=str(arq))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call):
+                for kw in node.keywords:
+                    if kw.arg == "use_container_width":
+                        achados_ast.append(f"{arq.relative_to(RAIZ)}:{node.lineno} call kw")
+            elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                params = [
+                    a.arg
+                    for a in (
+                        list(node.args.posonlyargs)
+                        + list(node.args.args)
+                        + list(node.args.kwonlyargs)
+                    )
+                ]
+                if "use_container_width" in params:
+                    achados_ast.append(f"{arq.relative_to(RAIZ)}:{node.lineno} def {node.name}")
+    assert not achados_ast, f"Ocorrências AST de use_container_width: {achados_ast}"
+    assert not achados_texto, f"Ocorrências textuais de use_container_width: {achados_texto}"

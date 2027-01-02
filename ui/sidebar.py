@@ -110,7 +110,7 @@ def render_sidebar_nav() -> str:
         clicked = st.button(
             f"{icon}  {label}",
             key=f"ef_nav_btn_{key}",
-            use_container_width=True,
+            width="stretch",
             type="primary" if is_active else "secondary",
         )
         if clicked and not is_active:

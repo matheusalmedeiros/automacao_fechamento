@@ -1928,7 +1928,7 @@ def render_balanco_patrimonial(
                     fig = construir_fig_composicao_balanco(row_atual, competencia_label=label_atual)
                 else:
                     fig = construir_fig_evolucao_patrimonial(df_ord, competencia_sel=comp_sel)
-                st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
+                st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
 
             with s_col:
                 tip_sc = _render_tip(
@@ -2041,7 +2041,7 @@ def render_balanco_patrimonial(
                         for r in df_filtrado.to_dict(orient="records")
                     ]
                 )
-                st.dataframe(df_show, use_container_width=True, hide_index=True)
+                st.dataframe(df_show, width="stretch", hide_index=True)
             else:
                 st.markdown(
                     construir_tabela_balancete_html(

@@ -1143,7 +1143,7 @@ def _render_cabecalho_status(
                 key="tesouraria_btn_sync_manual",
                 disabled=desabilitado,
                 help=tooltip,
-                use_container_width=True,
+                width="stretch",
             )
 
         if clicou and not desabilitado:
@@ -1316,12 +1316,12 @@ def _render_subaba_curto_prazo(
             st.info(f"Sem série de previsão de {dias} dias disponível.")
         else:
             fig = construir_grafico_previsao(df_prev, dias=dias)
-            st.plotly_chart(fig, use_container_width=True)
+            st.plotly_chart(fig, width="stretch")
 
             with st.expander(f"Ver detalhamento diário da projeção ({dias} dias)", expanded=False):
                 st.dataframe(
                     df_prev[["Data", "Tipo", "Recebimentos", "Pagamentos", "Resultado do dia", "Caixa livre"]],
-                    use_container_width=True,
+                    width="stretch",
                     hide_index=True,
                 )
 
@@ -1335,9 +1335,9 @@ def _render_subaba_curto_prazo(
             st.info("Sem histórico recente dos últimos 8 dias.")
         else:
             try:
-                st.dataframe(estilizar_tabela_ultimos_8d(df_8), use_container_width=True, hide_index=True)
+                st.dataframe(estilizar_tabela_ultimos_8d(df_8), width="stretch", hide_index=True)
             except Exception:
-                st.dataframe(df_8, use_container_width=True, hide_index=True)
+                st.dataframe(df_8, width="stretch", hide_index=True)
 
     ant = montar_resumo_antecipacoes_corrente(posicao.get("antecipacoes_mes_corrente"))
     with ef_card():
@@ -1423,11 +1423,11 @@ def _render_subaba_mensal(
     with c_esq:
         with ef_card():
             st.markdown("#### Compras & Estoque")
-            st.dataframe(cards["compras_estoque"], use_container_width=True, hide_index=True)
+            st.dataframe(cards["compras_estoque"], width="stretch", hide_index=True)
     with c_dir:
         with ef_card():
             st.markdown(f"#### Financiamento · Mês Fechado ({mes_sel})")
-            st.dataframe(cards["financiamento_fechado"], use_container_width=True, hide_index=True)
+            st.dataframe(cards["financiamento_fechado"], width="stretch", hide_index=True)
 
     meta = bloco.get("metadados_planilha") or {}
     att_info = ""
@@ -1487,7 +1487,7 @@ def _render_subaba_patrimonio(
     with ef_card():
         st.markdown(f"#### Evolução Patrimonial Mensal · {horizonte}")
         fig_ev = construir_grafico_evolucao_patrimonial(df_ev, horizonte)
-        st.plotly_chart(fig_ev, use_container_width=True)
+        st.plotly_chart(fig_ev, width="stretch")
 
     c_div, c_rec = st.columns(2, gap="medium")
     with c_div:
@@ -1520,8 +1520,8 @@ def _render_subaba_patrimonio(
                     showlegend=False,
                     margin=dict(t=24, b=40, l=12, r=36),
                 )
-                st.plotly_chart(fig_div, use_container_width=True)
-                st.dataframe(df_div[["Credor", "Saldo em aberto", "%"]], use_container_width=True, hide_index=True)
+                st.plotly_chart(fig_div, width="stretch")
+                st.dataframe(df_div[["Credor", "Saldo em aberto", "%"]], width="stretch", hide_index=True)
 
     with c_rec:
         with ef_card():
@@ -1553,14 +1553,14 @@ def _render_subaba_patrimonio(
                     showlegend=False,
                     margin=dict(t=24, b=40, l=12, r=36),
                 )
-                st.plotly_chart(fig_rec, use_container_width=True)
-                st.dataframe(df_rec[["Adquirente", "A Receber", "%"]], use_container_width=True, hide_index=True)
+                st.plotly_chart(fig_rec, width="stretch")
+                st.dataframe(df_rec[["Adquirente", "A Receber", "%"]], width="stretch", hide_index=True)
 
     c_endiv, c_est = st.columns(2, gap="medium")
     with c_endiv:
         with ef_card():
             st.markdown(f"#### Evolução Mensal do Endividamento · {horizonte}")
-            st.plotly_chart(construir_grafico_endividamento(df_ev, horizonte), use_container_width=True)
+            st.plotly_chart(construir_grafico_endividamento(df_ev, horizonte), width="stretch")
 
     with c_est:
         with ef_card():
@@ -1569,7 +1569,7 @@ def _render_subaba_patrimonio(
             if not fig_est.data:
                 st.info("Sem histórico de estoque disponível no horizonte selecionado.")
             else:
-                st.plotly_chart(fig_est, use_container_width=True)
+                st.plotly_chart(fig_est, width="stretch")
 
 
 def render_tesouraria(

@@ -504,19 +504,19 @@ def render_bloco4_analise_risco(mes_exibir: str):
 
     if not resultado.omissoes.empty:
         st.error("Omissões de despesas recorrentes detectadas")
-        st.dataframe(resultado.omissoes, use_container_width=True, hide_index=True)
+        st.dataframe(resultado.omissoes, width="stretch", hide_index=True)
     else:
         st.success("Nenhuma omissão de recorrente no mês de apuração.")
 
     if not resultado.flutuacoes.empty:
         st.warning(r"Flutuações críticas (|Δ%| > 30% e |ΔR\$| > R\$ 2.000)")
-        st.dataframe(resultado.flutuacoes, use_container_width=True, hide_index=True)
+        st.dataframe(resultado.flutuacoes, width="stretch", hide_index=True)
     else:
         st.success("Nenhuma flutuação acima dos limiares combinados.")
 
     if not resultado.alto_risco.empty:
         st.error(_esc_md(f"Radar de alto risco — transações ≥ {fmt_br(LIMITE_ALTO_RISCO, precision=0)}"))
-        st.dataframe(resultado.alto_risco, use_container_width=True, hide_index=True)
+        st.dataframe(resultado.alto_risco, width="stretch", hide_index=True)
     else:
         st.success("Nenhuma transação individual acima do limiar de alto risco.")
 
@@ -528,9 +528,9 @@ def render_bloco4_analise_risco(mes_exibir: str):
             styler = _estilizar_matriz_risco(
                 resultado.matriz, resultado.omissoes, resultado.flutuacoes, mes_exibir,
             )
-            st.dataframe(styler, use_container_width=True, height=min(600, 80 + 28 * len(resultado.matriz)))
+            st.dataframe(styler, width="stretch", height=min(600, 80 + 28 * len(resultado.matriz)))
         except Exception:
-            st.dataframe(resultado.matriz, use_container_width=True)
+            st.dataframe(resultado.matriz, width="stretch")
 
     return resultado
 
@@ -689,7 +689,7 @@ def render_painel_ax_auto(df_lanc: pd.DataFrame, mes_exibir: str):
                         f"subtotal {fmt_br(df_g['valor'].sum(), prefix='R$ ', precision=2)}"
                     )
                 )
-                st.dataframe(df_g, use_container_width=True, hide_index=True)
+                st.dataframe(df_g, width="stretch", hide_index=True)
 
     # --- Comparativo mês a mês (estilo planilha Ax) ---
     st.markdown("#### Comparativo Ax — mês a mês")
@@ -751,7 +751,7 @@ def render_painel_ax_auto(df_lanc: pd.DataFrame, mes_exibir: str):
             styler = _estilizar_matriz_ax(matriz, mes_exibir)
             st.dataframe(
                 styler,
-                use_container_width=True,
+                width="stretch",
                 height=min(520, 80 + 28 * len(matriz)),
             )
 
@@ -764,7 +764,7 @@ def render_painel_ax_auto(df_lanc: pd.DataFrame, mes_exibir: str):
                 styler_q = _estilizar_matriz_ax_qtd(matriz_q, mes_exibir)
                 st.dataframe(
                     styler_q,
-                    use_container_width=True,
+                    width="stretch",
                     height=min(420, 80 + 28 * len(matriz_q)),
                 )
 
@@ -946,12 +946,12 @@ def render_aba_conciliacao_fpna():
                     )
 
             st.markdown("##### Detalhe das auditorias")
-            st.dataframe(df_aud[["regra", "status", "detalhe", "valor_ref"]], use_container_width=True, hide_index=True)
+            st.dataframe(df_aud[["regra", "status", "detalhe", "valor_ref"]], width="stretch", hide_index=True)
 
             df_var = df_aud[df_aud["regra"] == "VARIACAO"]
             if not df_var.empty and (df_var["status"] == "ALERTA").any():
                 st.markdown("##### Variações acima do limiar")
-                st.dataframe(df_var[df_var["status"] == "ALERTA"], use_container_width=True, hide_index=True)
+                st.dataframe(df_var[df_var["status"] == "ALERTA"], width="stretch", hide_index=True)
 
         # --- Comparação com mês anterior ---
         st.markdown("---")
@@ -989,7 +989,7 @@ def render_aba_conciliacao_fpna():
                 ra = _resumo_status(df_aud).rename(columns={"status": f"status_{mes_exibir}"})
                 rb = _resumo_status(df_aud_cmp).rename(columns={"status": f"status_{mes_cmp}"})
                 merge = ra.merge(rb, on="regra", how="outer").fillna("—")
-                st.dataframe(merge, use_container_width=True, hide_index=True)
+                st.dataframe(merge, width="stretch", hide_index=True)
         else:
             st.caption("Sincronize ao menos dois meses de caixa para habilitar a comparação.")
 
@@ -1129,7 +1129,7 @@ def render_aba_conciliacao_fpna():
                 a.metric("A — Valor a Receber Total", fmt_br(row["valor_a_receber_total"], precision=2))
                 b.metric("B — Saldo Final Teórico", fmt_br(row["saldo_final_teorico"], precision=2))
                 c.metric("C — Despesas Comerciais", fmt_br(row["despesas_comerciais"], precision=2))
-                st.dataframe(df_conc, use_container_width=True, hide_index=True)
+                st.dataframe(df_conc, width="stretch", hide_index=True)
         else:
             st.info(f"Passos A–C ainda não calculados para **{mes_exibir}** — preencha os campos acima se precisar conciliar recebíveis.")
 

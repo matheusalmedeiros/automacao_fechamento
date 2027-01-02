@@ -411,7 +411,7 @@ def _painel_sticky_keys(df_atual: pd.DataFrame, fmt_br: Callable) -> None:
             sticky[c] = sticky.apply(lambda row, col=c: _formatar_celula(col, row[col], fmt_br), axis=1)
         st.dataframe(
             sticky,
-            use_container_width=True,
+            width="stretch",
             hide_index=True,
             height=min(280, int((len(sticky) + 1.5) * 36)),
         )
@@ -490,7 +490,7 @@ def _render_fig1(figs: Dict, fmt_br: Callable) -> pd.DataFrame:
     fig1.update_xaxes(range=[-0.45, max(len(df_plot) - 0.55, 0.5)])
     fig1.update_layout(xaxis_title="", yaxis_title="", margin=dict(l=40, r=55, t=55, b=40))
     aplicar_tema_plotly(fig1)
-    st.plotly_chart(fig1, use_container_width=True)
+    st.plotly_chart(fig1, width="stretch")
     return df_plot
 
 
@@ -566,7 +566,7 @@ def _render_aba_cmv(
                     d = str(row["Δ%"])
                     direction = "up" if d.startswith("+") else ("down" if d.startswith("-") else "flat")
                     kpi_card(str(row["Métrica"]), str(row["Atual"]), delta=d, delta_dir=direction)
-            st.dataframe(_estilo_variacao(df_cmp), use_container_width=True, hide_index=True)
+            st.dataframe(_estilo_variacao(df_cmp), width="stretch", hide_index=True)
 
     with ef_card():
         st.markdown("#### CMV por loja")
@@ -580,7 +580,7 @@ def _render_aba_cmv(
         else:
             st.dataframe(
                 _estilo_variacao(df_mostrar),
-                use_container_width=True,
+                width="stretch",
                 hide_index=True,
                 height=int((len(df_mostrar) + 1.5) * 36),
             )
@@ -653,10 +653,10 @@ def render_operacional(
                 c1, c2 = st.columns(2)
                 with c1:
                     with ef_card():
-                        st.plotly_chart(figs[a], use_container_width=True)
+                        st.plotly_chart(figs[a], width="stretch")
                 with c2:
                     with ef_card():
-                        st.plotly_chart(figs[b], use_container_width=True)
+                        st.plotly_chart(figs[b], width="stretch")
 
             if df_fig1 is not None and not df_fig1.empty:
                 download_excel_button(
@@ -685,7 +685,7 @@ def render_operacional(
                             d = str(row["Δ%"])
                             direction = "up" if d.startswith("+") else ("down" if d.startswith("-") else "flat")
                             kpi_card(str(row["Métrica"]), str(row["Atual"]), delta=d, delta_dir=direction)
-                    st.dataframe(_estilo_variacao(df_cmp), use_container_width=True, hide_index=True)
+                    st.dataframe(_estilo_variacao(df_cmp), width="stretch", hide_index=True)
 
             _painel_sticky_keys(df_atual, fmt_br)
 
@@ -699,7 +699,7 @@ def render_operacional(
                 styled = _estilo_variacao(df_mostrar)
                 st.dataframe(
                     styled,
-                    use_container_width=True,
+                    width="stretch",
                     hide_index=True,
                     height=int((len(df_mostrar) + 1.5) * 36),
                 )
@@ -755,15 +755,15 @@ def render_operacional(
                     else pd.DataFrame()
                 )
                 if n_err1:
-                    st.dataframe(df_e1, hide_index=True, use_container_width=True)
+                    st.dataframe(df_e1, hide_index=True, width="stretch")
                 if n_err2:
-                    st.dataframe(df_e2, hide_index=True, use_container_width=True)
+                    st.dataframe(df_e2, hide_index=True, width="stretch")
                 if n_err1 == 0 and n_err2 == 0:
                     st.success("Nenhum erro estrutural.")
             with col2:
                 st.markdown("#### Deduções CMV ANA")
                 if not df_ana.empty:
-                    st.dataframe(df_ana[["Nome da Loja", "Deducao CMV ANA"]], hide_index=True, use_container_width=True)
+                    st.dataframe(df_ana[["Nome da Loja", "Deducao CMV ANA"]], hide_index=True, width="stretch")
                 else:
                     st.success("Nenhuma anomalia aplicada.")
 

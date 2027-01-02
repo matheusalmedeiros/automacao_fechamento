@@ -188,18 +188,33 @@ def test_theme_type_prioriza_session_state_e_rejeita_invalidos() -> None:
 
 def test_bridge_tema_sem_reload_com_trava_antiloop_e_sem_v1() -> None:
     theme_src = (RAIZ / "ui" / "theme.py").read_text(encoding="utf-8")
+    bridge_js = theme._THEME_BRIDGE_JS
+
+    # Proibições estritas: zero polling, zero observer, zero head, zero reload, zero v1
+    assert "setInterval" not in theme_src
+    assert "MutationObserver" not in theme_src
+    assert "document.head" not in bridge_js
+    assert "doc.head" not in bridge_js
     assert "window.location.reload" not in theme_src
     assert "location.reload" not in theme_src
     assert "components.v1" not in theme_src
+    assert "setTimeout" not in bridge_js
+
+    # Chave exata do Streamlit 1.62.0 + arquitetura 100% orientada a evento
     assert 'v2, "component"' in theme_src
-    assert 'setStateValue("theme", current)' in theme_src
-    assert "detected === rendered" in theme_src
-    assert "current === rendered" in theme_src
-    assert "lastSent" in theme_src
-    assert "MutationObserver" in theme_src
-    assert "matchMedia" in theme_src
-    assert 'attributeFilter: ["class", "style", "data-theme"]' in theme_src
-    assert "data-ef-theme" not in theme_src.split("attributeFilter:", 1)[1].split("]", 1)[0]
+    assert '"stActiveTheme-"' in bridge_js
+    assert '"-v2"' in bridge_js
+    assert "window.location.pathname" in bridge_js
+    assert "Storage.prototype.setItem" in bridge_js
+    assert "window.__efThemeHookInstalled" in bridge_js
+    assert "window.__efLastSentTheme" in bridge_js
+    assert "window.__efInitialThemeSynced" in bridge_js
+    assert "window.__efBridgeRef" in bridge_js
+    assert "requestAnimationFrame" in bridge_js
+    assert "prefers-color-scheme: dark" in bridge_js
+    assert 'addEventListener("storage"' in bridge_js
+    assert 'setStateValue("theme", nextTheme)' in bridge_js
+    assert 'setStateValue("theme", initialTheme)' in bridge_js
 
 
 def test_apptest_hot_swap_tema_preserva_aba_e_atualiza_plotly() -> None:

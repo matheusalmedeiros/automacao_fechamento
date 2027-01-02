@@ -195,8 +195,18 @@ export default function(component) {
   const rendered = (data && (data.rendered === "dark" || data.rendered === "light"))
     ? data.rendered
     : "light";
-  const win = window;
   const doc = document;
+
+  // Atualiza referência passivamente em reruns normais (zero evento, zero loop)
+  window.__efBridgeRef = {
+    rendered: rendered,
+    setStateValue: setStateValue,
+  };
+
+  function getThemeKey() {
+    const pathname = (window.location && window.location.pathname) ? window.location.pathname : "/";
+    return "stActiveTheme-" + pathname + "-v2";
+  }
 
   function lockNoTranslate() {
     try {
@@ -210,21 +220,6 @@ export default function(component) {
       if (body) {
         if (body.getAttribute("translate") !== "no") body.setAttribute("translate", "no");
         if (body.classList && !body.classList.contains("notranslate")) body.classList.add("notranslate");
-      }
-      const head = doc.head;
-      if (head) {
-        if (!head.querySelector('meta[name="google"][content="notranslate"]')) {
-          const metaGoogle = doc.createElement("meta");
-          metaGoogle.setAttribute("name", "google");
-          metaGoogle.setAttribute("content", "notranslate");
-          head.appendChild(metaGoogle);
-        }
-        if (!head.querySelector('meta[http-equiv="Content-Language"]')) {
-          const metaLang = doc.createElement("meta");
-          metaLang.setAttribute("http-equiv", "Content-Language");
-          metaLang.setAttribute("content", "pt-BR");
-          head.appendChild(metaLang);
-        }
       }
     } catch (_eT) {}
   }
@@ -253,40 +248,28 @@ export default function(component) {
     return 0.299 * r + 0.587 * g + 0.114 * b;
   }
 
-  function fromVal(v) {
-    if (v == null) return null;
-    if (typeof v === "object") {
-      return fromVal(v.name || v.base || v.theme || v.displayName || "");
+  function systemTheme() {
+    try {
+      return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+    } catch (_eS) {
+      return "light";
     }
-    const s = String(v).toLowerCase();
-    if (s.indexOf("system") !== -1 || s.indexOf("auto") !== -1) return "system";
-    if (s.indexOf("dark") !== -1) return "dark";
-    if (s.indexOf("light") !== -1) return "light";
-    return null;
   }
 
-  function fromStorage() {
-    try {
-      const store = win.localStorage;
-      const keys = Object.keys(store);
-      const host = String(win.location && win.location.host ? win.location.host : "");
-      let generic = null;
-      let matched = null;
-      for (let i = 0; i < keys.length; i++) {
-        if (keys[i].indexOf("stActiveTheme") === -1) continue;
-        const raw = store.getItem(keys[i]);
-        if (!raw) continue;
-        let parsed;
-        try { parsed = JSON.parse(raw); } catch (_e2) { parsed = raw; }
-        const m = fromVal(parsed);
-        if (!m) continue;
-        generic = m;
-        if (host && keys[i].indexOf(host) !== -1) matched = m;
-      }
-      return matched || generic;
-    } catch (_e3) {
-      return null;
+  function parseThemeValue(raw) {
+    if (raw == null) return null;
+    let val = raw;
+    if (typeof raw === "string") {
+      try { val = JSON.parse(raw); } catch (_eP) { val = raw; }
     }
+    if (val && typeof val === "object") {
+      val = val.name || val.base || val.theme || val.displayName || "";
+    }
+    const s = String(val).trim().toLowerCase();
+    if (s === "system" || s === "auto" || s.indexOf("system") !== -1) return systemTheme();
+    if (s === "dark" || s.indexOf("dark") !== -1) return "dark";
+    if (s === "light" || s.indexOf("light") !== -1) return "light";
+    return null;
   }
 
   function fromDomLuminance() {
@@ -295,28 +278,29 @@ export default function(component) {
       for (let i = 0; i < selectors.length; i++) {
         const el = selectors[i] === "body" ? doc.body : doc.querySelector(selectors[i]);
         if (!el) continue;
-        const cs = win.getComputedStyle(el);
+        const cs = window.getComputedStyle(el);
         const token = (cs.getPropertyValue("--background-color") || "").trim();
         const lumToken = lumFromColor(token);
         if (lumToken != null) return lumToken < 140 ? "dark" : "light";
         const lumBg = lumFromColor(cs.backgroundColor || "");
         if (lumBg != null) return lumBg < 140 ? "dark" : "light";
       }
-    } catch (_e4) {}
+    } catch (_eD) {}
     return null;
   }
 
-  function detectTheme() {
-    const stored = fromStorage();
-    if (stored === "system") {
-      try {
-        return win.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-      } catch (_eS) {
-        return "light";
-      }
+  function resolveEffectiveTheme(explicitRaw) {
+    const ref = window.__efBridgeRef || { rendered: rendered };
+    if (explicitRaw !== undefined) {
+      const parsedExplicit = parseThemeValue(explicitRaw);
+      if (parsedExplicit) return parsedExplicit;
     }
-    if (stored === "light" || stored === "dark") return stored;
-    return fromDomLuminance() || rendered;
+    try {
+      const storedRaw = window.localStorage.getItem(getThemeKey());
+      const parsedStored = parseThemeValue(storedRaw);
+      if (parsedStored) return parsedStored;
+    } catch (_eL) {}
+    return fromDomLuminance() || ref.rendered || "light";
   }
 
   function applyDom(mode) {
@@ -327,99 +311,90 @@ export default function(component) {
       }
       const cookieVal = "ef_theme=" + mode;
       if ((doc.cookie || "").indexOf(cookieVal) === -1) {
-        const isHttps = Boolean(win.location && win.location.protocol === "https:");
+        const isHttps = Boolean(window.location && window.location.protocol === "https:");
         doc.cookie = cookieVal + "; path=/; SameSite=Lax; max-age=31536000" + (isHttps ? "; Secure" : "");
       }
-    } catch (_e5) {}
+    } catch (_eA) {}
   }
 
-  const state = win.__efThemeBridgeState || (win.__efThemeBridgeState = {
-    lastSent: null,
-    lastSentAt: 0,
-  });
-  let debounceTimer = null;
-
-  function sync() {
-    const detected = detectTheme();
-    applyDom(detected);
-    if (detected === rendered) {
-      if (state.lastSent === detected) {
-        state.lastSent = null;
-      }
-      return;
+  function scheduleNotify(explicitRaw) {
+    if (window.__efThemeRafId) {
+      try { window.cancelAnimationFrame(window.__efThemeRafId); } catch (_eCf) {}
+      window.__efThemeRafId = null;
     }
-    if (state.lastSent === detected && (Date.now() - state.lastSentAt) < 1500) {
-      return;
+    const run = () => {
+      window.__efThemeRafId = null;
+      const nextTheme = resolveEffectiveTheme(explicitRaw);
+      applyDom(nextTheme);
+      const ref = window.__efBridgeRef;
+      if (!ref) return;
+      if (nextTheme !== ref.rendered && nextTheme !== window.__efLastSentTheme) {
+        window.__efLastSentTheme = nextTheme;
+        if (typeof ref.setStateValue === "function") {
+          ref.setStateValue("theme", nextTheme);
+        }
+      }
+    };
+    if (typeof window.requestAnimationFrame === "function") {
+      window.__efThemeRafId = window.requestAnimationFrame(run);
+    } else {
+      run();
     }
-    if (debounceTimer) clearTimeout(debounceTimer);
-    debounceTimer = setTimeout(() => {
-      debounceTimer = null;
-      const current = detectTheme();
-      applyDom(current);
-      if (current === rendered) {
-        if (state.lastSent === current) state.lastSent = null;
-        return;
-      }
-      if (state.lastSent === current && (Date.now() - state.lastSentAt) < 1500) {
-        return;
-      }
-      state.lastSent = current;
-      state.lastSentAt = Date.now();
-      if (typeof setStateValue === "function") {
-        setStateValue("theme", current);
-      }
-    }, 80);
   }
 
   lockNoTranslate();
-  sync();
+  applyDom(resolveEffectiveTheme());
 
-  const headObserver = new MutationObserver(sync);
-  if (doc.head) {
-    headObserver.observe(doc.head, { childList: true, subtree: true, characterData: true });
+  // Instala gatilhos 1 única vez por aba (100% orientado a evento, sem polling)
+  if (!window.__efThemeHookInstalled) {
+    window.__efThemeHookInstalled = true;
+    try {
+      const origSetItem = Storage.prototype.setItem;
+      Storage.prototype.setItem = function(key, value) {
+        const result = origSetItem.apply(this, arguments);
+        try {
+          if (this === window.localStorage && String(key) === getThemeKey()) {
+            scheduleNotify(value);
+          }
+        } catch (_eHk) {}
+        return result;
+      };
+    } catch (_eS1) {}
+
+    try {
+      window.addEventListener("storage", (ev) => {
+        if (ev && ev.key === getThemeKey()) {
+          scheduleNotify(ev.newValue);
+        }
+      });
+    } catch (_eS2) {}
+
+    try {
+      const mq = window.matchMedia("(prefers-color-scheme: dark)");
+      const onMqChange = () => scheduleNotify();
+      if (mq && mq.addEventListener) mq.addEventListener("change", onMqChange);
+      else if (mq && mq.addListener) mq.addListener(onMqChange);
+    } catch (_eS3) {}
   }
 
-  const attrObserver = new MutationObserver(sync);
-  const attrTargets = [
-    doc.documentElement,
-    doc.body,
-    doc.querySelector('[data-testid="stAppViewContainer"]'),
-    doc.querySelector(".stApp"),
-  ].filter(Boolean);
-  for (let i = 0; i < attrTargets.length; i++) {
-    attrObserver.observe(attrTargets[i], {
-      attributes: true,
-      attributeFilter: ["class", "style", "data-theme"],
-    });
-  }
-
-  let mq = null;
-  const onMqChange = () => sync();
-  try {
-    mq = win.matchMedia("(prefers-color-scheme: dark)");
-    if (mq && mq.addEventListener) mq.addEventListener("change", onMqChange);
-    else if (mq && mq.addListener) mq.addListener(onMqChange);
-  } catch (_eMq) {}
-
-  const onStorage = (ev) => {
-    if (!ev || !ev.key || ev.key.indexOf("stActiveTheme") !== -1) {
-      sync();
+  // Sincronização única na 1ª abertura da aba caso já esteja em Dark Mode
+  if (!window.__efInitialThemeSynced) {
+    window.__efInitialThemeSynced = true;
+    const initialTheme = resolveEffectiveTheme();
+    applyDom(initialTheme);
+    if (initialTheme !== rendered && initialTheme !== window.__efLastSentTheme) {
+      window.__efLastSentTheme = initialTheme;
+      if (typeof setStateValue === "function") {
+        setStateValue("theme", initialTheme);
+      }
     }
-  };
-  try { win.addEventListener("storage", onStorage); } catch (_eSt) {}
-
-  const intervalId = win.setInterval(sync, 500);
+  }
 
   return () => {
-    if (debounceTimer) clearTimeout(debounceTimer);
-    try { win.clearInterval(intervalId); } catch (_eC1) {}
-    try { headObserver.disconnect(); } catch (_eC2) {}
-    try { attrObserver.disconnect(); } catch (_eC3) {}
-    try { win.removeEventListener("storage", onStorage); } catch (_eC4) {}
-    try {
-      if (mq && mq.removeEventListener) mq.removeEventListener("change", onMqChange);
-      else if (mq && mq.removeListener) mq.removeListener(onMqChange);
-    } catch (_eC5) {}
+    if (window.__efThemeRafId) {
+      try { window.cancelAnimationFrame(window.__efThemeRafId); } catch (_eCl) {}
+      window.__efThemeRafId = null;
+    }
   };
 }
 """

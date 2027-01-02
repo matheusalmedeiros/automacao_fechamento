@@ -36,7 +36,11 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 import openpyxl
-import pypdf
+
+try:
+    import pypdf  # type: ignore[import-not-found]
+except ImportError:
+    pypdf = None  # type: ignore[assignment]
 
 from src.config import PATHS
 from src.schema import conectar_sqlite, obter_caminho_db
@@ -1032,6 +1036,11 @@ def parsear_pdf_preliminar_2026_09(
     hash_sha256 = _sha256_arquivo(p)
     ts_now = atualizado_em or _agora_brt_iso()
 
+    if pypdf is None:
+        raise RuntimeError(
+            "Dependência 'pypdf' não instalada neste ambiente. "
+            "Processe o PDF localmente e use --export-snapshot / --import-snapshot em produção."
+        )
     pypdf_logger = logging.getLogger("pypdf")
     nivel_anterior = pypdf_logger.level
     pypdf_logger.setLevel(logging.ERROR)

@@ -1770,6 +1770,310 @@ def inject_styles() -> None:
     margin: 0 0 4px 0;
   }}
 
+  /* Cockpit Executivo FP&A — Forecast (.ef-fc-*) — Paleta 6 estrita */
+  .ef-fc-hero {{
+    background: var(--ef-card);
+    border: 1px solid var(--ef-border);
+    border-radius: var(--ef-radius-md);
+    box-shadow: 0 6px 18px rgba(26, 51, 46, 0.05);
+    padding: 14px 16px;
+    min-height: 148px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 6px;
+  }}
+  html[data-ef-theme="dark"] .ef-fc-hero {{
+    box-shadow: 0 0 0 1px rgba(93, 220, 163, 0.18);
+  }}
+  .ef-fc-hero-top {{
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }}
+  .ef-fc-hero-label {{
+    font-size: var(--ef-text-sm);
+    font-weight: 600;
+    color: var(--ef-muted);
+    line-height: 1.25;
+  }}
+  .ef-fc-hero-val {{
+    font-size: 22px;
+    font-weight: 700;
+    color: var(--ef-label);
+    line-height: 1.2;
+    font-variant-numeric: tabular-nums;
+  }}
+  .ef-fc-hero-row {{
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    font-size: var(--ef-text-xs);
+    font-variant-numeric: tabular-nums;
+  }}
+  .ef-fc-hero-sub {{
+    font-size: var(--ef-text-xs);
+    color: var(--ef-muted);
+    line-height: 1.35;
+    font-variant-numeric: tabular-nums;
+  }}
+  .ef-fc-pill {{
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: var(--ef-radius-pill);
+    font-size: 11px;
+    font-weight: 700;
+    background: var(--ef-mint-soft);
+    color: {FOREST};
+    border: 1px solid var(--ef-border);
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }}
+  html[data-ef-theme="dark"] .ef-fc-pill {{
+    background: rgba(93, 220, 163, 0.16);
+    color: {MINT};
+    border-color: var(--ef-border);
+  }}
+  .ef-fc-pill.is-pos {{
+    background: rgba(61, 144, 107, 0.14);
+    border-color: {ACCENT};
+    color: {FOREST};
+  }}
+  html[data-ef-theme="dark"] .ef-fc-pill.is-pos {{
+    background: rgba(125, 255, 179, 0.16);
+    border-color: {MINT_BRIGHT};
+    color: {MINT_BRIGHT};
+  }}
+  .ef-fc-pill.is-warn {{
+    background: rgba(240, 180, 41, 0.16);
+    border-color: {DELTA_NEG_DARK};
+    color: var(--ef-text);
+  }}
+  html[data-ef-theme="dark"] .ef-fc-pill.is-warn {{
+    background: rgba(240, 180, 41, 0.2);
+    border-color: {DELTA_NEG_DARK};
+    color: {DELTA_NEG_DARK};
+  }}
+  .ef-fc-pill.is-neg {{
+    background: rgba(185, 28, 28, 0.10);
+    border-color: {DANGER};
+    color: {DANGER};
+  }}
+  html[data-ef-theme="dark"] .ef-fc-pill.is-neg {{
+    background: rgba(240, 180, 41, 0.18);
+    border-color: {DELTA_NEG_DARK};
+    color: {DELTA_NEG_DARK};
+  }}
+  .ef-fc-pos {{
+    color: {ACCENT};
+    font-weight: 700;
+  }}
+  html[data-ef-theme="dark"] .ef-fc-pos {{
+    color: {MINT_BRIGHT};
+  }}
+  .ef-fc-neg {{
+    color: {DANGER};
+    font-weight: 700;
+  }}
+  html[data-ef-theme="dark"] .ef-fc-neg {{
+    color: {DELTA_NEG_DARK};
+  }}
+  .ef-fc-flat {{
+    color: var(--ef-muted);
+    font-weight: 600;
+  }}
+  .ef-fc-prog-head {{
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--ef-text);
+    margin-bottom: 4px;
+    font-variant-numeric: tabular-nums;
+  }}
+  .ef-fc-prog-track {{
+    width: 100%;
+    height: 8px;
+    border-radius: var(--ef-radius-pill);
+    background: var(--ef-bg);
+    border: 1px solid var(--ef-border);
+    overflow: hidden;
+  }}
+  .ef-fc-prog-fill {{
+    height: 100%;
+    border-radius: var(--ef-radius-pill);
+  }}
+  .ef-fc-prog-fill.is-ok {{
+    background: {ACCENT};
+  }}
+  html[data-ef-theme="dark"] .ef-fc-prog-fill.is-ok {{
+    background: {MINT_BRIGHT};
+  }}
+  .ef-fc-prog-fill.is-warn {{
+    background: {DELTA_NEG_DARK};
+  }}
+  .ef-fc-prog-fill.is-low {{
+    background: {DANGER};
+  }}
+  html[data-ef-theme="dark"] .ef-fc-prog-fill.is-low {{
+    background: {DELTA_NEG_DARK};
+  }}
+
+  .ef-fc-scorecard-wrap {{
+    width: 100%;
+    overflow-x: auto;
+    border: 1px solid var(--ef-border);
+    border-radius: var(--ef-radius-md);
+    background: var(--ef-card);
+    box-shadow: 0 6px 18px rgba(26, 51, 46, 0.05);
+  }}
+  table.ef-fc-scorecard {{
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    background: var(--ef-card);
+  }}
+  table.ef-fc-scorecard thead th {{
+    background: var(--ef-bg);
+    color: var(--ef-label);
+    font-weight: 700;
+    font-size: 12px;
+    padding: 9px 10px;
+    border-bottom: 1px solid var(--ef-border);
+    text-align: right;
+    white-space: nowrap;
+  }}
+  table.ef-fc-scorecard thead th.col-left {{
+    text-align: left;
+  }}
+  table.ef-fc-scorecard tbody td {{
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--ef-border);
+    text-align: right;
+    vertical-align: middle;
+    color: var(--ef-text);
+  }}
+  table.ef-fc-scorecard tbody td.col-left {{
+    text-align: left;
+    font-weight: 600;
+    white-space: nowrap;
+  }}
+  table.ef-fc-scorecard tbody tr.is-highlight td {{
+    background: var(--ef-mint-soft);
+    color: {TEXT};
+  }}
+  html[data-ef-theme="dark"] table.ef-fc-scorecard tbody tr.is-highlight td {{
+    background: {MINT_SOFT_DARK};
+    color: var(--ef-text);
+  }}
+  table.ef-fc-scorecard tbody tr.is-highlight td.col-left {{
+    font-weight: 700;
+    color: {FOREST};
+  }}
+  html[data-ef-theme="dark"] table.ef-fc-scorecard tbody tr.is-highlight td.col-left {{
+    color: {MINT};
+  }}
+  table.ef-fc-scorecard tbody tr:last-child td {{
+    border-bottom: none;
+  }}
+  .ef-fc-sc-main {{
+    font-weight: 700;
+    line-height: 1.25;
+    white-space: nowrap;
+  }}
+  .ef-fc-sc-sub {{
+    font-size: 11px;
+    color: var(--ef-muted);
+    line-height: 1.2;
+    white-space: nowrap;
+  }}
+  .ef-fc-scorecard-foot {{
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 9px 12px;
+    background: var(--ef-bg);
+    border-top: 1px solid var(--ef-border);
+    font-size: 12px;
+    color: var(--ef-text);
+    font-variant-numeric: tabular-nums;
+  }}
+  .ef-fc-cal3m-card {{
+    background: var(--ef-card);
+    border: 1px solid var(--ef-border);
+    border-radius: var(--ef-radius-md);
+    box-shadow: 0 6px 18px rgba(26, 51, 46, 0.05);
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    height: 100%;
+  }}
+  html[data-ef-theme="dark"] .ef-fc-cal3m-card {{
+    box-shadow: 0 0 0 1px rgba(93, 220, 163, 0.14);
+  }}
+  .ef-fc-cal3m-top {{
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    font-size: var(--ef-text-xs);
+    font-weight: 700;
+    color: var(--ef-muted);
+  }}
+  .ef-fc-cal3m-val {{
+    font-size: 20px;
+    font-weight: 700;
+    color: var(--ef-label);
+    line-height: 1.2;
+    font-variant-numeric: tabular-nums;
+  }}
+  .ef-fc-cal3m-meta {{
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+    font-size: 12px;
+    color: var(--ef-muted);
+    font-variant-numeric: tabular-nums;
+  }}
+  .ef-fc-cal3m-meta strong {{
+    color: var(--ef-text);
+    font-weight: 600;
+  }}
+  .ef-fc-cal3m-diff {{
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: var(--ef-radius-pill);
+    font-size: 11px;
+    font-weight: 700;
+    background: var(--ef-mint-soft);
+    color: {FOREST};
+    border: 1px solid var(--ef-border);
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }}
+  html[data-ef-theme="dark"] .ef-fc-cal3m-diff {{
+    background: rgba(93, 220, 163, 0.16);
+    color: {MINT};
+  }}
+  .ef-fc-cal3m-diff.is-alert {{
+    background: rgba(240, 180, 41, 0.16);
+    border-color: {DELTA_NEG_DARK};
+    color: var(--ef-text);
+  }}
+  html[data-ef-theme="dark"] .ef-fc-cal3m-diff.is-alert {{
+    background: rgba(240, 180, 41, 0.2);
+    border-color: {DELTA_NEG_DARK};
+    color: {DELTA_NEG_DARK};
+  }}
+
   /* Plotly: labels da série seguem o tema visível (não o JSON cacheado) */
   html:not([data-ef-theme="dark"]) .js-plotly-plot .scatterlayer .textpoint text,
   html:not([data-ef-theme="dark"]) .js-plotly-plot .scatterlayer text {{

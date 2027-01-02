@@ -44,6 +44,8 @@ from ui.export_excel import download_excel_button
 from ui.pages.tesouraria import fmt_moeda_compacta, fmt_moeda_tesouraria
 from ui.theme import (
     ACCENT,
+    BORDER,
+    BORDER_DARK,
     CHART_LABEL_DARK,
     CHART_LABEL_LIGHT,
     DANGER,
@@ -130,6 +132,32 @@ def _fmt_du(val: float | None, casas: int = 1) -> str:
     if val is None or pd.isna(val):
         return "—"
     return f"{float(val):.{casas}f}".replace(".", ",")
+
+
+def _fmt_pp(val: float | None, *, casas: int = 1, com_sinal: bool = True) -> str:
+    if val is None or pd.isna(val):
+        return "—"
+    v = float(val)
+    neg = v < -1e-9
+    txt = f"{abs(v):,.{casas}f} pp".replace(",", "X").replace(".", ",").replace("X", ".")
+    if neg:
+        return f"-{txt}"
+    if com_sinal and v > 1e-9:
+        return f"+{txt}"
+    return txt
+
+
+def _fmt_markup(val: float | None) -> str:
+    if val is None or pd.isna(val):
+        return "—"
+    return f"{float(val):.2f}×".replace(".", ",")
+
+
+def _delta_r_fmt(val: float) -> str:
+    v = float(val)
+    if v > 0.005:
+        return f"+{fmt_moeda_tesouraria(v)}"
+    return fmt_moeda_tesouraria(v)
 
 
 def _rotulo_meses(meses: List[str]) -> str:
@@ -536,7 +564,405 @@ def _render_bloco_ponto_equilibrio(pe: Dict[str, Any], rob_fc: float, du_mes: fl
     st.dataframe(df_deg, use_container_width=True, hide_index=True)
 
 
-def _render_simulador_dre_gerencial(
+def construir_hero_cockpit_html(proj: Dict[str, Any], dias_uteis_mes: float) -> List[str]:
+    """Gera os 4 cards HTML do Hero 1×4 (Camada 1 do Cockpit Executivo de FP&A)."""
+    du = max(float(dias_uteis_mes), 0.1)
+    rob_fc = float(proj.get("rob_fc") or 0.0)
+    rob_3m = float(proj.get("rob_3m") or 0.0)
+    rob_diff_pct = ((rob_fc - rob_3m) / abs(rob_3m) * 100.0) if abs(rob_3m) > 1e-9 else None
+    rob_pill_cls = "is-pos" if (rob_diff_pct is not None and rob_diff_pct > 0.05) else ("is-neg" if (rob_diff_pct is not None and rob_diff_pct < -0.05) else "")
+    rob_pill_txt = f"{_pct_fmt(rob_diff_pct, com_sinal=True)} vs 3M" if rob_diff_pct is not None else "Sem base 3M"
+
+    gvar_com_ded = float(proj.get("gasto_variavel_com_deducoes_fc") or 0.0)
+    mc_fc = float(proj.get("mc_fc") or 0.0)
+    mc_pct = float(proj.get("mc_pct_rob") or 0.0)
+    av_fc = proj.get("av_fc") or {}
+    gvar_pct = float(av_fc.get("gasto_variavel") or 0.0)
+    markup_atual = float(proj.get("markup_geral_atual", proj.get("markup_geral_fc", 0.0)) or 0.0)
+    markup_3m = float(proj.get("markup_geral_3m") or 0.0)
+
+    ebitda_fc = float(proj.get("ebitda_fc") or 0.0)
+    ebitda_3m = float(proj.get("ebitda_3m") or 0.0)
+    ebitda_pct = float(proj.get("ebitda_pct_rob") or 0.0)
+    gfix_fc = float(proj.get("gasto_fixo_total_fc") or 0.0)
+    gfix_pct = float(av_fc.get("gasto_fixo") or 0.0)
+    eb_diff_r = ebitda_fc - ebitda_3m
+    delta_pp_map = proj.get("delta_pp") or {}
+    eb_dpp = float(delta_pp_map.get("ebitda") or 0.0)
+    eb_cls = "ef-fc-pos" if eb_diff_r > 0.005 else ("ef-fc-neg" if eb_diff_r < -0.005 else "ef-fc-flat")
+
+    ll_fc = float(proj.get("lucro_liquido_fc") or 0.0)
+    ml_pct = float(proj.get("margem_liquida_rob_pct") or 0.0)
+    meta_pct = float(proj.get("meta_margem_liquida_pct") or DEFAULT_META_MARGEM_LIQUIDA)
+    meta_ating = float(proj.get("meta_atingida_pct") or 0.0)
+    gap_meta = float(proj.get("gap_meta_ll_valor") or 0.0)
+    prog_w = max(0.0, min(100.0, meta_ating))
+    if meta_ating >= 100.0:
+        prog_cls = "is-ok"
+    elif meta_ating >= 70.0:
+        prog_cls = "is-warn"
+    else:
+        prog_cls = "is-low"
+    if gap_meta > 0.005:
+        gap_txt = f"Faltam {fmt_moeda_tesouraria(gap_meta)} para a meta"
+    elif gap_meta < -0.005:
+        gap_txt = f"Meta superada em +{_delta_r_fmt(abs(gap_meta)).lstrip('+')}"
+    else:
+        gap_txt = "Meta atingida no alvo"
+
+    c1 = (
+        '<div class="ef-fc-hero">'
+        '<div class="ef-fc-hero-top">'
+        '<span class="ef-fc-hero-label">Receita Operacional Bruta</span>'
+        f'<span class="ef-fc-pill {rob_pill_cls}">{html.escape(rob_pill_txt)}</span>'
+        '</div>'
+        f'<div class="ef-fc-hero-val">{html.escape(fmt_moeda_tesouraria(rob_fc))}</div>'
+        '<div class="ef-fc-hero-sub">'
+        f'Ritmo: <strong>{html.escape(fmt_moeda_tesouraria(rob_fc / du))}/DU</strong> · '
+        f'{html.escape(_fmt_du(du))} DU no mês'
+        '</div>'
+        '</div>'
+    )
+    c2 = (
+        '<div class="ef-fc-hero">'
+        '<div class="ef-fc-hero-top">'
+        '<span class="ef-fc-hero-label">Margem de Contribuição</span>'
+        f'<span class="ef-fc-pill">{html.escape(_pct_fmt(mc_pct))} da ROB</span>'
+        '</div>'
+        f'<div class="ef-fc-hero-val">{html.escape(fmt_moeda_tesouraria(mc_fc))}</div>'
+        '<div class="ef-fc-hero-sub">'
+        f'Gasto Variável: {html.escape(fmt_moeda_compacta(gvar_com_ded, com_prefixo=True))} ({html.escape(_pct_fmt(gvar_pct))})'
+        '</div>'
+        '<div class="ef-fc-hero-row">'
+        f'<span class="ef-fc-pill">Markup Geral: {html.escape(_fmt_markup(markup_atual))} (3M: {html.escape(_fmt_markup(markup_3m))})</span>'
+        '</div>'
+        '</div>'
+    )
+    c3 = (
+        '<div class="ef-fc-hero">'
+        '<div class="ef-fc-hero-top">'
+        '<span class="ef-fc-hero-label">EBITDA Projetado</span>'
+        f'<span class="ef-fc-pill">{html.escape(_pct_fmt(ebitda_pct))} da ROB</span>'
+        '</div>'
+        f'<div class="ef-fc-hero-val">{html.escape(fmt_moeda_tesouraria(ebitda_fc))}</div>'
+        '<div class="ef-fc-hero-sub">'
+        f'Gasto Fixo: {html.escape(fmt_moeda_compacta(gfix_fc, com_prefixo=True))} ({html.escape(_pct_fmt(gfix_pct))})'
+        '</div>'
+        '<div class="ef-fc-hero-row">'
+        f'<span class="{eb_cls}">{html.escape(_delta_r_fmt(eb_diff_r))} · {html.escape(_fmt_pp(eb_dpp))} vs 3M</span>'
+        '</div>'
+        '</div>'
+    )
+    c4 = (
+        '<div class="ef-fc-hero">'
+        '<div class="ef-fc-hero-top">'
+        '<span class="ef-fc-hero-label">Lucro Líquido &amp; Meta</span>'
+        f'<span class="ef-fc-pill">{html.escape(_pct_fmt(ml_pct))} da ROB</span>'
+        '</div>'
+        f'<div class="ef-fc-hero-val">{html.escape(fmt_moeda_tesouraria(ll_fc))}</div>'
+        '<div>'
+        '<div class="ef-fc-prog-head">'
+        f'<span>{html.escape(_pct_fmt(meta_ating))} da Meta ({html.escape(_pct_fmt(meta_pct))})</span>'
+        '</div>'
+        '<div class="ef-fc-prog-track">'
+        f'<div class="ef-fc-prog-fill {prog_cls}" style="width:{prog_w:.1f}%;"></div>'
+        '</div>'
+        '</div>'
+        f'<div class="ef-fc-hero-sub">{html.escape(gap_txt)}</div>'
+        '</div>'
+    )
+    return [c1, c2, c3, c4]
+
+
+def construir_fig_waterfall_forecast(proj: Dict[str, Any]) -> go.Figure:
+    """Ponte de Resultado do Mês (Plotly Waterfall, Paleta 6 estrita)."""
+    dark = _theme_type() == "dark"
+    cor_total = MINT if dark else FOREST
+    cor_inc = MINT_BRIGHT if dark else ACCENT
+    cor_dec = DELTA_NEG_DARK if dark else DANGER
+    cor_conn = BORDER_DARK if dark else BORDER
+    cor_label = CHART_LABEL_DARK if dark else CHART_LABEL_LIGHT
+
+    rob_fc = float(proj.get("rob_fc") or 0.0)
+    rob_3m = float(proj.get("rob_3m") or 0.0)
+    gvar_fc = float(proj.get("gasto_variavel_com_deducoes_fc") or 0.0)
+    gvar_3m = float(proj.get("gasto_variavel_com_deducoes_3m") or 0.0)
+    mc_fc = float(proj.get("mc_fc") or 0.0)
+    mc_3m = float(proj.get("mc_3m") or 0.0)
+    gfix_fc = float(proj.get("gasto_fixo_total_fc") or 0.0)
+    gfix_3m = float(proj.get("gasto_fixo_total_3m") or 0.0)
+    eb_fc = float(proj.get("ebitda_fc") or 0.0)
+    eb_3m = float(proj.get("ebitda_3m") or 0.0)
+    pos_fc = float(proj.get("pos_ebitda_fc") or 0.0)
+    pos_3m = float(proj.get("pos_ebitda_3m") or 0.0)
+    ll_fc = float(proj.get("lucro_liquido_fc") or 0.0)
+    ll_3m = float(proj.get("ll_3m") or 0.0)
+
+    def _hv(nome: str, fc_v: float, m3_v: float) -> str:
+        pct_r = (fc_v / rob_fc * 100.0) if abs(rob_fc) > 1e-9 else 0.0
+        return (
+            f"<b>{nome}</b><br>"
+            f"Forecast: {fmt_moeda_tesouraria(fc_v)} ({_pct_fmt(pct_r)} ROB)<br>"
+            f"Média 3M: {fmt_moeda_tesouraria(m3_v)}<br>"
+            f"Δ vs 3M: {_delta_r_fmt(fc_v - m3_v)}"
+        )
+
+    xs = [
+        "ROB",
+        "Gasto<br>Variável",
+        "Margem<br>Contrib.",
+        "Gasto<br>Fixo",
+        "EBITDA",
+        "Depr./<br>Fin./IR",
+        "Lucro<br>Líquido",
+    ]
+    ys = [rob_fc, gvar_fc, 0.0, gfix_fc, 0.0, pos_fc, 0.0]
+    measures = ["absolute", "relative", "total", "relative", "total", "relative", "total"]
+    display_vals = [rob_fc, gvar_fc, mc_fc, gfix_fc, eb_fc, pos_fc, ll_fc]
+    texts = [fmt_moeda_compacta(v, com_prefixo=True) for v in display_vals]
+    hovers = [
+        _hv("Receita Operacional Bruta", rob_fc, rob_3m),
+        _hv("Gasto Variável (incl. Deduções)", gvar_fc, gvar_3m),
+        _hv("Margem de Contribuição", mc_fc, mc_3m),
+        _hv("Gasto Fixo", gfix_fc, gfix_3m),
+        _hv("EBITDA", eb_fc, eb_3m),
+        _hv("Depr. / Res. Fin. / IRPJ-CSLL", pos_fc, pos_3m),
+        _hv("Lucro Líquido", ll_fc, ll_3m),
+    ]
+
+    fig = go.Figure(
+        go.Waterfall(
+            name="Ponte DRE",
+            orientation="v",
+            measure=measures,
+            x=xs,
+            y=ys,
+            text=texts,
+            textposition="outside",
+            cliponaxis=False,
+            textfont=dict(color=cor_label, size=11),
+            hovertext=hovers,
+            hovertemplate="%{hovertext}<extra></extra>",
+            connector=dict(line=dict(color=cor_conn, width=1.2, dash="dot")),
+            totals=dict(marker=dict(color=cor_total, line=dict(width=0))),
+            increasing=dict(marker=dict(color=cor_inc, line=dict(width=0))),
+            decreasing=dict(marker=dict(color=cor_dec, line=dict(width=0))),
+        )
+    )
+    fig.update_layout(
+        title=dict(
+            text="Ponte de Resultado do Mês (ROB → Lucro Líquido)",
+            font=dict(color=MINT if dark else FOREST, size=14),
+        ),
+        height=372,
+        showlegend=False,
+    )
+    aplicar_tema_plotly(fig)
+    for tr in fig.data:
+        tr.update(hovertemplate="%{hovertext}<extra></extra>")
+
+    # Garante folga vertical para nenhum rótulo outside encostar na borda
+    marcos = [0.0, rob_fc, mc_fc, eb_fc, ll_fc, eb_fc + pos_fc]
+    y_min = min(marcos)
+    y_max = max(marcos)
+    span = max(y_max - y_min, abs(rob_fc), 1.0)
+    low = y_min - span * 0.16 if y_min < 0 else 0.0
+    high = y_max + span * 0.22
+    fig.update_layout(
+        margin=dict(t=50, b=52, l=54, r=18),
+        yaxis=dict(range=[low, high], showgrid=True),
+        xaxis=dict(showgrid=False),
+    )
+    return fig
+
+
+def construir_scorecard_forecast_html(proj: Dict[str, Any]) -> str:
+    """Scorecard executivo de exatamente 6 linhas (sem linha duplicada de %) + rodapé."""
+    av_3m = proj.get("av_3m") or {}
+    av_fc = proj.get("av_fc") or {}
+    delta_pp = proj.get("delta_pp") or {}
+
+    linhas_sc = [
+        ("Receita Operacional Bruta", float(proj.get("rob_3m") or 0.0), 100.0, float(proj.get("rob_fc") or 0.0), 100.0, None, False),
+        (
+            "Gasto Variável",
+            float(proj.get("gasto_variavel_com_deducoes_3m") or 0.0),
+            float(av_3m.get("gasto_variavel") or 0.0),
+            float(proj.get("gasto_variavel_com_deducoes_fc") or 0.0),
+            float(av_fc.get("gasto_variavel") or 0.0),
+            float(delta_pp.get("gasto_variavel") or 0.0),
+            False,
+        ),
+        (
+            "Margem de Contribuição",
+            float(proj.get("mc_3m") or 0.0),
+            float(av_3m.get("margem_contribuicao") or 0.0),
+            float(proj.get("mc_fc") or 0.0),
+            float(av_fc.get("margem_contribuicao") or 0.0),
+            float(delta_pp.get("margem_contribuicao") or 0.0),
+            False,
+        ),
+        (
+            "Gasto Fixo",
+            float(proj.get("gasto_fixo_total_3m") or 0.0),
+            float(av_3m.get("gasto_fixo") or 0.0),
+            float(proj.get("gasto_fixo_total_fc") or 0.0),
+            float(av_fc.get("gasto_fixo") or 0.0),
+            float(delta_pp.get("gasto_fixo") or 0.0),
+            False,
+        ),
+        (
+            "EBITDA",
+            float(proj.get("ebitda_3m") or 0.0),
+            float(av_3m.get("ebitda") or 0.0),
+            float(proj.get("ebitda_fc") or 0.0),
+            float(av_fc.get("ebitda") or 0.0),
+            float(delta_pp.get("ebitda") or 0.0),
+            True,
+        ),
+        (
+            "Lucro Líquido",
+            float(proj.get("ll_3m") or 0.0),
+            float(av_3m.get("lucro_liquido") or 0.0),
+            float(proj.get("lucro_liquido_fc") or 0.0),
+            float(av_fc.get("lucro_liquido") or 0.0),
+            float(delta_pp.get("lucro_liquido") or 0.0),
+            True,
+        ),
+    ]
+
+    rows_html: List[str] = []
+    for nome, m3, av3, fc, avf, dpp, hl in linhas_sc:
+        tr_cls = ' class="is-highlight"' if hl else ""
+        dif_r = fc - m3
+        # Para ROB/MC/EBITDA/LL positivo = favorável; para gastos (negativos), menos negativo = positivo
+        dif_cls = "ef-fc-pos" if dif_r > 0.005 else ("ef-fc-neg" if dif_r < -0.005 else "ef-fc-flat")
+        if dpp is None:
+            rob_pct_d = ((fc - m3) / abs(m3) * 100.0) if abs(m3) > 1e-9 else None
+            sub_delta = f"{_pct_fmt(rob_pct_d, com_sinal=True)}" if rob_pct_d is not None else "—"
+        else:
+            sub_delta = _fmt_pp(dpp, com_sinal=True)
+        rows_html.append(
+            f"<tr{tr_cls}>"
+            f'<td class="col-left">{html.escape(nome)}</td>'
+            f'<td><div class="ef-fc-sc-main">{html.escape(fmt_moeda_tesouraria(m3))}</div>'
+            f'<div class="ef-fc-sc-sub">{html.escape(_pct_fmt(av3))} ROB</div></td>'
+            f'<td><div class="ef-fc-sc-main">{html.escape(fmt_moeda_tesouraria(fc))}</div>'
+            f'<div class="ef-fc-sc-sub">{html.escape(_pct_fmt(avf))} ROB</div></td>'
+            f'<td><div class="ef-fc-sc-main {dif_cls}">{html.escape(_delta_r_fmt(dif_r))}</div>'
+            f'<div class="ef-fc-sc-sub">{html.escape(sub_delta)}</div></td>'
+            "</tr>"
+        )
+
+    meta_pct = float(proj.get("meta_margem_liquida_pct") or DEFAULT_META_MARGEM_LIQUIDA)
+    meta_ating = float(proj.get("meta_atingida_pct") or 0.0)
+    markup_at = float(proj.get("markup_geral_atual", proj.get("markup_geral_fc", 0.0)) or 0.0)
+    markup_3m = float(proj.get("markup_geral_3m") or 0.0)
+    at_cls = "is-pos" if meta_ating >= 100.0 else ("is-warn" if meta_ating >= 70.0 else "is-neg")
+
+    return (
+        '<div class="ef-fc-scorecard-wrap">'
+        '<table class="ef-fc-scorecard">'
+        "<thead><tr>"
+        '<th class="col-left">Indicador</th>'
+        "<th>Média 3M</th>"
+        "<th>Forecast</th>"
+        "<th>Δ R$ · Δ pp</th>"
+        "</tr></thead>"
+        f'<tbody>{"".join(rows_html)}</tbody>'
+        "</table>"
+        '<div class="ef-fc-scorecard-foot">'
+        f'<span>Meta Margem Líq.: <strong>{html.escape(_pct_fmt(meta_pct, casas=2))}</strong></span>'
+        f'<span class="ef-fc-pill {at_cls}">Atingimento: {html.escape(_pct_fmt(meta_ating))}</span>'
+        f'<span>Markup Geral: <strong>{html.escape(_fmt_markup(markup_at))}</strong> vs {html.escape(_fmt_markup(markup_3m))} (3M)</span>'
+        "</div>"
+        "</div>"
+    )
+
+
+def construir_calibracao_3m_html(baseline_dre: Dict[str, Any]) -> List[str]:
+    """Gera os 3 cards horizontais da Camada 3: Calibração do Último Trimestre (DRE × FCerta)."""
+
+    def _card(titulo: str, dre_3m: float, media: float, fc_lbl: str, fc_3m: float, diff_pct: Optional[float]) -> str:
+        alerta = diff_pct is not None and abs(float(diff_pct)) >= 15.0
+        diff_cls = "ef-fc-cal3m-diff is-alert" if alerta else "ef-fc-cal3m-diff"
+        diff_txt = f"Δ {_pct_fmt(diff_pct, com_sinal=True)}" if diff_pct is not None else "Sem par FC"
+        return (
+            '<div class="ef-fc-cal3m-card">'
+            '<div class="ef-fc-cal3m-top">'
+            f"<span>{html.escape(titulo)}</span>"
+            f'<span class="{diff_cls}">{html.escape(diff_txt)}</span>'
+            "</div>"
+            f'<div class="ef-fc-cal3m-val">{html.escape(fmt_moeda_tesouraria(dre_3m))}</div>'
+            '<div class="ef-fc-cal3m-meta">'
+            f"<span>Média/mês: <strong>{html.escape(fmt_moeda_tesouraria(media))}</strong></span>"
+            f"<span>{html.escape(fc_lbl)}: <strong>{html.escape(fmt_moeda_tesouraria(fc_3m))}</strong></span>"
+            "</div>"
+            "</div>"
+        )
+
+    return [
+        _card(
+            "Recebimento Total (Últ. Trimestre)",
+            float(baseline_dre.get("recebimento_total_trimestre") or baseline_dre.get("rob_media", 0.0) * 3.0),
+            float(baseline_dre.get("recebimento_total_media") or baseline_dre.get("rob_media", 0.0)),
+            "FCerta 3M",
+            float(baseline_dre.get("fc_recebimento_total_trimestre") or baseline_dre.get("faturamento_fcerta_tri", 0.0)),
+            baseline_dre.get("diff_pct_recebimento"),
+        ),
+        _card(
+            "CSP Manipulação (Últ. Trimestre)",
+            float(baseline_dre.get("csp_manipulacao_trimestre") or 0.0),
+            float(baseline_dre.get("csp_manipulacao_media") or 0.0),
+            "CMV Manip. FC 3M",
+            float(baseline_dre.get("cmv_manipulacao_fc_trimestre") or 0.0),
+            baseline_dre.get("diff_pct_cmv_manipulacao"),
+        ),
+        _card(
+            "CMV Industrializado (Últ. Trimestre)",
+            float(baseline_dre.get("cmv_industrializado_trimestre") or 0.0),
+            float(baseline_dre.get("cmv_industrializado_media") or 0.0),
+            "CMV Revenda FC 3M",
+            float(baseline_dre.get("cmv_revenda_fc_trimestre") or 0.0),
+            baseline_dre.get("diff_pct_cmv_revenda"),
+        ),
+    ]
+
+
+def _ler_estado_simulador_dre(
+    baseline_dre: Dict[str, Any],
+    du_mes_default: float,
+    pk: str,
+) -> Dict[str, Any]:
+    """Lê premissas ativas do session_state (ou defaults exatos) para manter Camadas 1–3 reativas."""
+    ss = st.session_state
+    base_vars_pct = baseline_dre.get("pct_variaveis_ex_mat_rob") or {}
+    base_fix_abs = baseline_dre.get("fixos_abs_medias") or {}
+    return {
+        "dias_uteis_mes": float(ss.get(f"fcdre_du_{pk}", du_mes_default)),
+        "aplicar_fator_rob": bool(ss.get(f"fcdre_frob_{pk}", True)),
+        "ajustar_cmv_csp": bool(ss.get(f"fcdre_fcmv_{pk}", False)),
+        "ajuste_receita_r": float(ss.get(f"fcdre_ajrec_{pk}", 0.0)),
+        "ajuste_fixo_r": float(ss.get(f"fcdre_ajfix_{pk}", 0.0)),
+        "pct_ded_ov": float(ss.get(f"fcdre_ded_{pk}", round(float(baseline_dre["pct_deducoes_rob"]), 4))),
+        "pct_vars_ov": {
+            kg: float(ss.get(f"fcdre_var_{kg}_{pk}", round(float(base_vars_pct.get(kg, 0.0)), 4)))
+            for kg, _ in GRUPOS_VARIAVEIS_DRE_FORECAST
+        },
+        "fixos_ov": {
+            kf: float(ss.get(f"fcdre_fix_{kf}_{pk}", round(float(base_fix_abs.get(kf, 0.0)), 2)))
+            for kf, _ in GRUPOS_FIXOS_DRE_FORECAST
+        },
+        "depr_ov": float(ss.get(f"fcdre_dep_{pk}", round(abs(float(baseline_dre["depreciacao_media"])), 2))),
+        "rfin_ov": float(ss.get(f"fcdre_rfin_{pk}", round(float(baseline_dre["receitas_financeiras_media"]), 2))),
+        "dfin_ov": float(ss.get(f"fcdre_dfin_{pk}", round(abs(float(baseline_dre["despesas_financeiras_media"])), 2))),
+        "pjant_ov": float(ss.get(f"fcdre_jant_{pk}", round(float(baseline_dre["pct_juros_antecipacao_rob"]), 4))),
+        "aliquota_ir": float(ss.get(f"fcdre_ir_{pk}", float(DEFAULT_ALIQUOTA_IR_CSLL_LUCRO_REAL))),
+        "meta_pct": float(ss.get(f"fcdre_meta_{pk}", float(DEFAULT_META_MARGEM_LIQUIDA))),
+    }
+
+
+def _render_cockpit_dre_gerencial(
     *,
     baseline_dre: Dict[str, Any],
     faturamento_atual: float,
@@ -546,115 +972,18 @@ def _render_simulador_dre_gerencial(
     du_mes_default: float,
     periodo_selecionado: str,
     pk: str,
+    df_ant: Optional[pd.DataFrame],
+    df_atual: pd.DataFrame,
+    periodo_anterior: str,
+    fmt_br: Callable,
+    calcular_variacao_fn: Optional[Callable],
 ) -> None:
     if dias_uteis_periodo <= 0:
         st.error("Erro: Período Atual tem 0 Dias Úteis mapeados.")
         return
 
-    with st.expander("Simular cenários / Ajustar premissas", expanded=False):
-        st.caption(
-            _esc_md(
-                f"Base calibrada automaticamente pelos últimos {baseline_dre['qtd_meses']} meses XLSX fechados "
-                f"({baseline_dre['periodo_label']}). Ajustes abaixo são explícitos e não gravam no banco."
-            )
-        )
-        c1, c2, c3 = st.columns(3)
-        with c1:
-            st.markdown("**Receita, CMV & Calendário**")
-            dias_uteis_mes = st.number_input(
-                "Dias Úteis Totais do Mês:",
-                value=float(du_mes_default),
-                min_value=1.0,
-                key=f"fcdre_du_{pk}",
-            )
-            aplicar_fator_rob = st.checkbox(
-                f"Aplicar fator histórico ROB / FCerta ({baseline_dre['fator_rob_fcerta']:.4f})".replace(".", ","),
-                value=True,
-                key=f"fcdre_frob_{pk}",
-            )
-            ajustar_cmv_csp = st.checkbox(
-                f"Ajustar CMV pelo fator CSP Contábil ({baseline_dre['fator_csp_cmv_fcerta']:.4f})".replace(".", ","),
-                value=False,
-                help="Desmarcado por padrão: usa CMV FCerta puro como padrão operacional.",
-                key=f"fcdre_fcmv_{pk}",
-            )
-            ajuste_receita_r = st.number_input(
-                "Ajuste pontual de Receita / Cenário (R$):",
-                value=0.0,
-                step=10000.0,
-                key=f"fcdre_ajrec_{pk}",
-            )
-            ajuste_fixo_r = st.number_input(
-                "Ajuste explícito de Gasto Fixo (R$):",
-                value=0.0,
-                step=5000.0,
-                help="Positivo aumenta o gasto fixo; negativo simula redução de custo.",
-                key=f"fcdre_ajfix_{pk}",
-            )
-        with c2:
-            st.markdown("**Alíquotas Variáveis (% ROB)**")
-            pct_ded_ov = st.number_input(
-                "% Deduções / Impostos s/ Venda:",
-                value=float(round(baseline_dre["pct_deducoes_rob"], 4)),
-                min_value=0.0,
-                key=f"fcdre_ded_{pk}",
-            )
-            pct_vars_ov: Dict[str, float] = {}
-            base_vars_pct = baseline_dre.get("pct_variaveis_ex_mat_rob") or {}
-            for kg, label in GRUPOS_VARIAVEIS_DRE_FORECAST:
-                pct_vars_ov[kg] = st.number_input(
-                    f"% {label}:",
-                    value=float(round(base_vars_pct.get(kg, 0.0), 4)),
-                    min_value=0.0,
-                    key=f"fcdre_var_{kg}_{pk}",
-                )
-        with c3:
-            st.markdown("**Fixos, Lucro Real & Meta**")
-            fixos_ov: Dict[str, float] = {}
-            base_fix_abs = baseline_dre.get("fixos_abs_medias") or {}
-            for kf, label in GRUPOS_FIXOS_DRE_FORECAST:
-                fixos_ov[kf] = st.number_input(
-                    f"{label} (R$):",
-                    value=float(round(base_fix_abs.get(kf, 0.0), 2)),
-                    min_value=0.0,
-                    key=f"fcdre_fix_{kf}_{pk}",
-                )
-            depr_ov = st.number_input(
-                "Depreciação / Amortização (R$):",
-                value=float(round(abs(baseline_dre["depreciacao_media"]), 2)),
-                min_value=0.0,
-                key=f"fcdre_dep_{pk}",
-            )
-            rfin_ov = st.number_input(
-                "Receitas Financeiras líq. (R$):",
-                value=float(round(baseline_dre["receitas_financeiras_media"], 2)),
-                key=f"fcdre_rfin_{pk}",
-            )
-            dfin_ov = st.number_input(
-                "Despesas Financeiras / Emprést. (R$):",
-                value=float(round(abs(baseline_dre["despesas_financeiras_media"]), 2)),
-                min_value=0.0,
-                key=f"fcdre_dfin_{pk}",
-            )
-            pjant_ov = st.number_input(
-                "% Juros Antecipação (ROB):",
-                value=float(round(baseline_dre["pct_juros_antecipacao_rob"], 4)),
-                min_value=0.0,
-                key=f"fcdre_jant_{pk}",
-            )
-            aliquota_ir = st.number_input(
-                "Alíquota IRPJ/CSLL Lucro Real (%):",
-                value=float(DEFAULT_ALIQUOTA_IR_CSLL_LUCRO_REAL),
-                min_value=0.0,
-                max_value=99.0,
-                key=f"fcdre_ir_{pk}",
-            )
-            meta_pct = st.number_input(
-                "Meta de Margem Líquida (%):",
-                value=float(DEFAULT_META_MARGEM_LIQUIDA),
-                min_value=0.1,
-                key=f"fcdre_meta_{pk}",
-            )
+    cfg = _ler_estado_simulador_dre(baseline_dre, du_mes_default, pk)
+    dias_uteis_mes = cfg["dias_uteis_mes"]
 
     proj = projetar_dre_forecast(
         baseline=baseline_dre,
@@ -663,135 +992,247 @@ def _render_simulador_dre_gerencial(
         cmv_rev_atual=cmv_rev_atual,
         du_decorridos=dias_uteis_periodo,
         du_mes_total=dias_uteis_mes,
-        aplicar_fator_rob_fcerta=aplicar_fator_rob,
-        ajuste_receita_r=ajuste_receita_r,
-        ajuste_fixo_r=ajuste_fixo_r,
-        ajustar_cmv_pelo_csp=ajustar_cmv_csp,
-        aliquota_ir_csll_pct=aliquota_ir,
+        aplicar_fator_rob_fcerta=cfg["aplicar_fator_rob"],
+        ajuste_receita_r=cfg["ajuste_receita_r"],
+        ajuste_fixo_r=cfg["ajuste_fixo_r"],
+        ajustar_cmv_pelo_csp=cfg["ajustar_cmv_csp"],
+        aliquota_ir_csll_pct=cfg["aliquota_ir"],
         modo_ir="LUCRO_REAL",
-        meta_margem_liquida_pct=meta_pct,
-        pct_deducoes_override=pct_ded_ov,
-        pct_var_ex_mat_override=pct_vars_ov,
-        fixos_abs_override=fixos_ov,
-        depreciacao_abs_override=depr_ov,
-        receitas_fin_override=rfin_ov,
-        despesas_fin_abs_override=dfin_ov,
-        pct_juros_ant_override=pjant_ov,
+        meta_margem_liquida_pct=cfg["meta_pct"],
+        pct_deducoes_override=cfg["pct_ded_ov"],
+        pct_var_ex_mat_override=cfg["pct_vars_ov"],
+        fixos_abs_override=cfg["fixos_ov"],
+        depreciacao_abs_override=cfg["depr_ov"],
+        receitas_fin_override=cfg["rfin_ov"],
+        despesas_fin_abs_override=cfg["dfin_ov"],
+        pct_juros_ant_override=cfg["pjant_ov"],
     )
-
     pe = calcular_ponto_equilibrio(
         mc_pct_rob=proj["mc_pct_rob"],
         gasto_fixo=proj["gasto_fixo_total_fc"],
         depreciacao=proj["depreciacao_fc"],
         resultado_financeiro_liquido=proj["resultado_financeiro_fc"],
-        aliquota_ir_csll_pct=aliquota_ir,
+        aliquota_ir_csll_pct=cfg["aliquota_ir"],
         dias_uteis_mes=dias_uteis_mes,
         receita_projetada=proj["rob_fc"],
-        meta_custom_pct=meta_pct,
+        meta_custom_pct=cfg["meta_pct"],
     )
 
-    def _var_badge(atual: float, base: float) -> Tuple[Optional[str], str]:
-        if abs(base) < 1e-9:
-            return None, "flat"
-        pct = ((atual - base) / abs(base)) * 100.0
-        dir_ = "up" if pct > 0.05 else ("down" if pct < -0.05 else "flat")
-        return f"{_pct_fmt(pct, com_sinal=True)} vs 3M", dir_
-
-    rob_delta, rob_dir = _var_badge(proj["rob_fc"], proj["rob_3m"])
-    mc_delta, mc_dir = _var_badge(proj["mc_fc"], proj["mc_3m"])
-    eb_delta, eb_dir = _var_badge(proj["ebitda_fc"], proj["ebitda_3m"])
-    cmv_tag = "CSP Contábil" if ajustar_cmv_csp else "CMV FCerta"
+    cmv_tag = "CSP Contábil" if cfg["ajustar_cmv_csp"] else "CMV FCerta"
     ctx_pill = (
         f"Baseline: DRE Gerencial XLSX {baseline_dre['periodo_label']} · "
-        f"{cmv_tag} · Lucro Real {_fmt_du(aliquota_ir)}% · {_fmt_du(dias_uteis_mes)} DU"
+        f"{cmv_tag} · Lucro Real {_fmt_du(cfg['aliquota_ir'])}% · {_fmt_du(dias_uteis_mes)} DU"
     )
     st.markdown(
-        f'<span class="ef-dre-ctx-pill" style="margin-bottom:8px;">{html.escape(ctx_pill)}</span>',
+        f'<span class="ef-dre-ctx-pill" style="margin-bottom:10px;">{html.escape(ctx_pill)}</span>',
         unsafe_allow_html=True,
     )
 
-    # Grid 1x4 de KPIs Executivos (sem card órfão)
-    k1, k2, k3, k4 = st.columns(4, gap="small")
-    with k1:
-        kpi_card(
-            "ROB Projetada",
-            fmt_moeda_tesouraria(proj["rob_fc"]),
-            delta=rob_delta,
-            delta_dir=rob_dir,
-            subtitle=f"{fmt_moeda_tesouraria(proj['rob_fc'] / max(dias_uteis_mes, 0.1))}/DU",
-            tip=TIP_ROB,
-        )
-    with k2:
-        kpi_card(
-            "Margem de Contribuição",
-            fmt_moeda_tesouraria(proj["mc_fc"]),
-            delta=mc_delta,
-            delta_dir=mc_dir,
-            subtitle=f"{_pct_fmt(proj['mc_pct_rob'])} da ROB",
-            tip="ROB líquida de deduções, CMV/CSP e despesas variáveis.",
-        )
-    with k3:
-        kpi_card(
-            "EBITDA Projetado",
-            fmt_moeda_tesouraria(proj["ebitda_fc"]),
-            delta=eb_delta,
-            delta_dir=eb_dir,
-            subtitle=f"{_pct_fmt(proj['ebitda_pct_rob'])} da ROB",
-            tip="Resultado operacional antes de depreciação, financeiro e IRPJ/CSLL.",
-        )
-    with k4:
-        meta_dir = "up" if proj["meta_atingida_pct"] >= 100.0 else ("down" if proj["meta_atingida_pct"] < 80.0 else "flat")
-        kpi_card(
-            "Lucro Líquido Projetado",
-            fmt_moeda_tesouraria(proj["lucro_liquido_fc"]),
-            delta=f"{_pct_fmt(proj['meta_atingida_pct'])} da meta {_pct_fmt(meta_pct)}",
-            delta_dir=meta_dir,
-            subtitle=f"{_pct_fmt(proj['margem_liquida_rob_pct'])} da ROB · Markup {proj['markup_geral_fc']:.2f}x".replace(".", ","),
-            tip="Resultado líquido final com IRPJ/CSLL no Lucro Real (zero se LAIR <= 0).",
-        )
+    # Camada 1 — Hero 1×4
+    hero_cards = construir_hero_cockpit_html(proj, dias_uteis_mes)
+    h_cols = st.columns(4, gap="small")
+    for col, card_html in zip(h_cols, hero_cards):
+        with col:
+            st.markdown(card_html, unsafe_allow_html=True)
 
-    # Card Ponto de Equilíbrio & Metas de Lucro
-    st.markdown('<div class="ef-dre-section-kicker">Análise de Equilíbrio &amp; Metas</div>', unsafe_allow_html=True)
-    _render_bloco_ponto_equilibrio(pe, proj["rob_fc"], dias_uteis_mes)
+    # Camada 2 — Painel Central 1.25 : 1 (Waterfall + Scorecard 6 linhas)
+    with ef_card():
+        w_col, s_col = st.columns([1.25, 1.0], gap="medium")
+        with w_col:
+            fig_wf = construir_fig_waterfall_forecast(proj)
+            st.plotly_chart(fig_wf, use_container_width=True, config={"displayModeBar": False})
+        with s_col:
+            st.markdown(
+                '<div class="ef-dre-section-kicker" style="margin-top:4px;">Scorecard Comparativo (Média 3M × Forecast)</div>',
+                unsafe_allow_html=True,
+            )
+            st.markdown(construir_scorecard_forecast_html(proj), unsafe_allow_html=True)
 
-    # Demonstrativo Forecast DRE (substituindo a planilha manual)
-    st.markdown('<div class="ef-dre-section-kicker">Demonstrativo Forecast DRE (Média 3M × Mês Atual)</div>', unsafe_allow_html=True)
-    st.markdown(construir_tabela_forecast_html(proj["linhas_tabela"]), unsafe_allow_html=True)
+    # Camada 3 — Faixa 1×3: Calibração do Último Trimestre (sempre visível)
+    st.markdown(
+        f'<div class="ef-dre-section-kicker">Calibração do Último Trimestre ({html.escape(baseline_dre["periodo_label"])} · DRE × FCerta)</div>',
+        unsafe_allow_html=True,
+    )
+    cal_cards = construir_calibracao_3m_html(baseline_dre)
+    c_cols = st.columns(3, gap="small")
+    for col, card_html in zip(c_cols, cal_cards):
+        with col:
+            st.markdown(card_html, unsafe_allow_html=True)
     st.caption(
         _esc_md(
-            f"Período base: {periodo_selecionado} ({_fmt_du(dias_uteis_periodo)} DU decorridos / "
-            f"{_fmt_du(dias_uteis_mes)} DU no mês). "
-            f"CMV padrão: {cmv_tag} · Tributação: Lucro Real ({_fmt_du(aliquota_ir)}% sobre LAIR positivo)."
+            f"Ritmo do mês ({periodo_selecionado}): {_fmt_du(dias_uteis_periodo)} / {_fmt_du(dias_uteis_mes)} DU · "
+            f"Padrão operacional: {cmv_tag} · "
+            f"Toggle para fator CSP Contábil disponível na aba Simulador & Exportação Excel."
         )
     )
 
-    df_dre_exp = pd.DataFrame(proj["linhas_tabela"])
-    df_pe_exp = pd.DataFrame(pe.get("degraus") or [])
-    df_params_exp = pd.DataFrame([
-        {"Parametro": "Fonte Baseline", "Valor": f"DRE Gerencial XLSX {baseline_dre['periodo_label']}"},
-        {"Parametro": "Periodo", "Valor": periodo_selecionado},
-        {"Parametro": "Dias Uteis Decorridos", "Valor": dias_uteis_periodo},
-        {"Parametro": "Dias Uteis Mes Cheio", "Valor": dias_uteis_mes},
-        {"Parametro": "Fator ROB/FCerta", "Valor": baseline_dre["fator_rob_fcerta"] if aplicar_fator_rob else 1.0},
-        {"Parametro": "CMV Fonte", "Valor": proj["cmv_fonte"]},
-        {"Parametro": "Ajuste Receita (R$)", "Valor": ajuste_receita_r},
-        {"Parametro": "Ajuste Fixo (R$)", "Valor": ajuste_fixo_r},
-        {"Parametro": "Aliquota IR/CSLL Lucro Real (%)", "Valor": aliquota_ir},
-        {"Parametro": "Meta Margem Liquida (%)", "Valor": meta_pct},
-        {"Parametro": "PE EBITDA (R$/mes)", "Valor": pe.get("pe_ebitda_mes")},
-        {"Parametro": "PE Lucro (R$/mes)", "Valor": pe.get("pe_lucro_mes")},
-        {"Parametro": "Margem de Seguranca LL (%)", "Valor": pe.get("margem_seguranca_lucro_pct")},
-    ])
-    download_excel_button(
-        "Baixar Forecast DRE + Ponto de Equilíbrio (Excel)",
-        {
-            "Forecast_DRE": df_dre_exp,
-            "Ponto_Equilibrio": df_pe_exp,
-            "Parametros": df_params_exp,
-        },
-        file_name=f"forecast_dre_{pk}.xlsx",
-        key=f"forecast_dl_dre_{pk}",
+    # Camada 4 — Sub-abas de profundidade
+    tab_pe, tab_dre, tab_sim = st.tabs(
+        [
+            "Ponto de Equilíbrio & Metas",
+            "DRE Completa (Contas Analíticas)",
+            "Simulador & Exportação Excel",
+        ]
     )
+    with tab_pe:
+        with ef_card():
+            _render_bloco_ponto_equilibrio(pe, proj["rob_fc"], dias_uteis_mes)
+
+    with tab_dre:
+        with ef_card():
+            st.markdown(construir_tabela_forecast_html(proj["linhas_tabela"]), unsafe_allow_html=True)
+            st.caption(
+                _esc_md(
+                    f"Período base: {periodo_selecionado} ({_fmt_du(dias_uteis_periodo)} DU decorridos / "
+                    f"{_fmt_du(dias_uteis_mes)} DU no mês). "
+                    f"CMV: {cmv_tag} · Tributação: Lucro Real ({_fmt_du(cfg['aliquota_ir'])}% sobre LAIR positivo)."
+                )
+            )
+
+    with tab_sim:
+        with ef_card():
+            st.caption(
+                _esc_md(
+                    f"Base calibrada automaticamente pelos últimos {baseline_dre['qtd_meses']} meses XLSX fechados "
+                    f"({baseline_dre['periodo_label']}). Qualquer ajuste abaixo atualiza imediatamente o Hero, a Ponte e o Scorecard."
+                )
+            )
+            with st.expander("Simular cenários / Ajustar premissas", expanded=False):
+                c1, c2, c3 = st.columns(3)
+                with c1:
+                    st.markdown("**Receita, CMV & Calendário**")
+                    st.number_input(
+                        "Dias Úteis Totais do Mês:",
+                        value=float(du_mes_default),
+                        min_value=1.0,
+                        key=f"fcdre_du_{pk}",
+                    )
+                    st.checkbox(
+                        f"Aplicar fator histórico ROB / FCerta ({baseline_dre['fator_rob_fcerta']:.4f})".replace(".", ","),
+                        value=True,
+                        key=f"fcdre_frob_{pk}",
+                    )
+                    st.checkbox(
+                        f"Ajustar CMV pelo fator CSP Contábil ({baseline_dre['fator_csp_cmv_fcerta']:.4f})".replace(".", ","),
+                        value=False,
+                        help="Desmarcado por padrão: usa CMV FCerta puro como padrão operacional.",
+                        key=f"fcdre_fcmv_{pk}",
+                    )
+                    st.number_input(
+                        "Ajuste pontual de Receita / Cenário (R$):",
+                        value=0.0,
+                        step=10000.0,
+                        key=f"fcdre_ajrec_{pk}",
+                    )
+                    st.number_input(
+                        "Ajuste explícito de Gasto Fixo (R$):",
+                        value=0.0,
+                        step=5000.0,
+                        help="Positivo aumenta o gasto fixo; negativo simula redução de custo.",
+                        key=f"fcdre_ajfix_{pk}",
+                    )
+                with c2:
+                    st.markdown("**Alíquotas Variáveis (% ROB)**")
+                    st.number_input(
+                        "% Deduções / Impostos s/ Venda:",
+                        value=float(round(baseline_dre["pct_deducoes_rob"], 4)),
+                        min_value=0.0,
+                        key=f"fcdre_ded_{pk}",
+                    )
+                    base_vars_pct = baseline_dre.get("pct_variaveis_ex_mat_rob") or {}
+                    for kg, label in GRUPOS_VARIAVEIS_DRE_FORECAST:
+                        st.number_input(
+                            f"% {label}:",
+                            value=float(round(base_vars_pct.get(kg, 0.0), 4)),
+                            min_value=0.0,
+                            key=f"fcdre_var_{kg}_{pk}",
+                        )
+                with c3:
+                    st.markdown("**Fixos, Lucro Real & Meta**")
+                    base_fix_abs = baseline_dre.get("fixos_abs_medias") or {}
+                    for kf, label in GRUPOS_FIXOS_DRE_FORECAST:
+                        st.number_input(
+                            f"{label} (R$):",
+                            value=float(round(base_fix_abs.get(kf, 0.0), 2)),
+                            min_value=0.0,
+                            key=f"fcdre_fix_{kf}_{pk}",
+                        )
+                    st.number_input(
+                        "Depreciação / Amortização (R$):",
+                        value=float(round(abs(baseline_dre["depreciacao_media"]), 2)),
+                        min_value=0.0,
+                        key=f"fcdre_dep_{pk}",
+                    )
+                    st.number_input(
+                        "Receitas Financeiras líq. (R$):",
+                        value=float(round(baseline_dre["receitas_financeiras_media"], 2)),
+                        key=f"fcdre_rfin_{pk}",
+                    )
+                    st.number_input(
+                        "Despesas Financeiras / Emprést. (R$):",
+                        value=float(round(abs(baseline_dre["despesas_financeiras_media"]), 2)),
+                        min_value=0.0,
+                        key=f"fcdre_dfin_{pk}",
+                    )
+                    st.number_input(
+                        "% Juros Antecipação (ROB):",
+                        value=float(round(baseline_dre["pct_juros_antecipacao_rob"], 4)),
+                        min_value=0.0,
+                        key=f"fcdre_jant_{pk}",
+                    )
+                    st.number_input(
+                        "Alíquota IRPJ/CSLL Lucro Real (%):",
+                        value=float(DEFAULT_ALIQUOTA_IR_CSLL_LUCRO_REAL),
+                        min_value=0.0,
+                        max_value=99.0,
+                        key=f"fcdre_ir_{pk}",
+                    )
+                    st.number_input(
+                        "Meta de Margem Líquida (%):",
+                        value=float(DEFAULT_META_MARGEM_LIQUIDA),
+                        min_value=0.1,
+                        key=f"fcdre_meta_{pk}",
+                    )
+
+            df_dre_exp = pd.DataFrame(proj["linhas_tabela"])
+            df_pe_exp = pd.DataFrame(pe.get("degraus") or [])
+            df_params_exp = pd.DataFrame([
+                {"Parametro": "Fonte Baseline", "Valor": f"DRE Gerencial XLSX {baseline_dre['periodo_label']}"},
+                {"Parametro": "Periodo", "Valor": periodo_selecionado},
+                {"Parametro": "Dias Uteis Decorridos", "Valor": dias_uteis_periodo},
+                {"Parametro": "Dias Uteis Mes Cheio", "Valor": dias_uteis_mes},
+                {"Parametro": "Fator ROB/FCerta", "Valor": baseline_dre["fator_rob_fcerta"] if cfg["aplicar_fator_rob"] else 1.0},
+                {"Parametro": "CMV Fonte", "Valor": proj["cmv_fonte"]},
+                {"Parametro": "Recebimento Total 3M (DRE)", "Valor": baseline_dre.get("recebimento_total_trimestre")},
+                {"Parametro": "CSP Manipulacao 3M (DRE)", "Valor": baseline_dre.get("csp_manipulacao_trimestre")},
+                {"Parametro": "CMV Industrializado 3M (DRE)", "Valor": baseline_dre.get("cmv_industrializado_trimestre")},
+                {"Parametro": "Ajuste Receita (R$)", "Valor": cfg["ajuste_receita_r"]},
+                {"Parametro": "Ajuste Fixo (R$)", "Valor": cfg["ajuste_fixo_r"]},
+                {"Parametro": "Aliquota IR/CSLL Lucro Real (%)", "Valor": cfg["aliquota_ir"]},
+                {"Parametro": "Meta Margem Liquida (%)", "Valor": cfg["meta_pct"]},
+                {"Parametro": "PE EBITDA (R$/mes)", "Valor": pe.get("pe_ebitda_mes")},
+                {"Parametro": "PE Lucro (R$/mes)", "Valor": pe.get("pe_lucro_mes")},
+                {"Parametro": "Margem de Seguranca LL (%)", "Valor": pe.get("margem_seguranca_lucro_pct")},
+            ])
+            download_excel_button(
+                "Baixar Forecast DRE + Ponto de Equilíbrio (Excel)",
+                {
+                    "Forecast_DRE": df_dre_exp,
+                    "Ponto_Equilibrio": df_pe_exp,
+                    "Parametros": df_params_exp,
+                },
+                file_name=f"forecast_dre_{pk}.xlsx",
+                key=f"forecast_dl_dre_{pk}",
+            )
+
+        _render_comparativo(
+            df_ant,
+            df_atual,
+            periodo_anterior or "",
+            periodo_selecionado,
+            fmt_br,
+            calcular_variacao_fn,
+        )
 
 
 def _render_simulador_fluxo_caixa(
@@ -962,70 +1403,83 @@ def render_forecast(
     loja_selecionada: str = "",
     baseline_dre: Optional[Dict[str, Any]] = None,
 ) -> None:
-    section_header(
-        "Forecast DRE & Ponto de Equilíbrio",
-        "Projeção mensal calibrada pela DRE Gerencial (Competência), CMV FCerta e Lucro Real — com comparativo de Caixa.",
-        tip=TIP_PAINEL,
-        kicker="Projeção",
-    )
-
-    _render_comparativo(
-        df_ant,
-        df_atual,
-        periodo_anterior or "",
-        periodo_selecionado,
-        fmt_br,
-        calcular_variacao_fn,
-    )
-    _render_trimestre_fechado(df_historico, loja_selecionada, fmt_br)
+    tem_dre = bool(baseline_dre and baseline_dre.get("disponivel"))
+    h_top, f_top = st.columns([3.3, 1.7], gap="small")
+    with h_top:
+        section_header(
+            "Forecast DRE & Ponto de Equilíbrio",
+            "Cockpit executivo de FP&A calibrado pela DRE Gerencial (Competência), CMV FCerta e Lucro Real.",
+            tip=TIP_PAINEL,
+            kicker="Projeção",
+        )
+    opcoes_fonte = [FONTE_DRE, FONTE_CAIXA] if tem_dre else [FONTE_CAIXA]
+    with f_top:
+        st.markdown('<div style="height:18px;"></div>', unsafe_allow_html=True)
+        fonte_sel = st.selectbox(
+            "Baseline",
+            options=opcoes_fonte,
+            index=0,
+            label_visibility="collapsed",
+            key="fc_fonte_baseline",
+        )
 
     # Prepara meses cheios para estatística e fallback do modo Caixa
     idx_max = df_historico.groupby(["Nome da Loja", "Mês/Ano"])["Data Fim DT"].idxmax()
     df_meses_cheios = df_historico.loc[idx_max].copy()
 
-    # --- Simulador DRE Projetada & Ponto de Equilíbrio ---
-    with ef_card():
-        tem_dre = bool(baseline_dre and baseline_dre.get("disponivel"))
-        h_col, f_col = st.columns([3.2, 1.8], gap="small")
-        with h_col:
-            st.subheader("1. Simulador DRE Projetada & Ponto de Equilíbrio")
-        opcoes_fonte = [FONTE_DRE, FONTE_CAIXA] if tem_dre else [FONTE_CAIXA]
-        with f_col:
-            fonte_sel = st.selectbox(
-                "Baseline",
-                options=opcoes_fonte,
-                index=0,
-                label_visibility="collapsed",
-                key="fc_fonte_baseline",
-            )
-
-        if not simulador_dre_permitido(loja_selecionada):
+    if not simulador_dre_permitido(loja_selecionada):
+        with ef_card():
             st.warning(
                 f"O Simulador DRE usa base consolidada de **Toda a Rede**. "
                 f"Com a unidade filtrada em **{loja_selecionada}**, o cálculo foi bloqueado. "
                 "Selecione **Toda a Rede** no filtro **Unidade** para simular."
             )
-        else:
-            pk = str(periodo_selecionado).replace("/", "-")
-            dias_uteis_periodo = _safe_max(df_atual, "Qtde Dias Uteis")
-            faturamento_atual = _faturamento(df_atual)
-            cmv_req_atual = _safe_sum(df_atual, "CMV Requisicao Final")
-            cmv_rev_atual = _safe_sum(df_atual, "CMV Revenda")
-            du_mes_default = dias_uteis_mes_cheio(dt_base) or 22.0
+        _render_comparativo(
+            df_ant,
+            df_atual,
+            periodo_anterior or "",
+            periodo_selecionado,
+            fmt_br,
+            calcular_variacao_fn,
+        )
+        _render_trimestre_fechado(df_historico, loja_selecionada, fmt_br)
+    else:
+        pk = str(periodo_selecionado).replace("/", "-")
+        dias_uteis_periodo = _safe_max(df_atual, "Qtde Dias Uteis")
+        faturamento_atual = _faturamento(df_atual)
+        cmv_req_atual = _safe_sum(df_atual, "CMV Requisicao Final")
+        cmv_rev_atual = _safe_sum(df_atual, "CMV Revenda")
+        du_mes_default = dias_uteis_mes_cheio(dt_base) or 22.0
 
-            if fonte_sel == FONTE_DRE and tem_dre:
-                venda_total_atual = _safe_sum(df_atual, "Venda Total") or faturamento_atual
-                _render_simulador_dre_gerencial(
-                    baseline_dre=baseline_dre or {},
-                    faturamento_atual=venda_total_atual,
-                    cmv_req_atual=cmv_req_atual,
-                    cmv_rev_atual=cmv_rev_atual,
-                    dias_uteis_periodo=dias_uteis_periodo,
-                    du_mes_default=du_mes_default,
-                    periodo_selecionado=periodo_selecionado,
-                    pk=pk,
-                )
-            else:
+        if fonte_sel == FONTE_DRE and tem_dre:
+            venda_total_atual = _safe_sum(df_atual, "Venda Total") or faturamento_atual
+            _render_cockpit_dre_gerencial(
+                baseline_dre=baseline_dre or {},
+                faturamento_atual=venda_total_atual,
+                cmv_req_atual=cmv_req_atual,
+                cmv_rev_atual=cmv_rev_atual,
+                dias_uteis_periodo=dias_uteis_periodo,
+                du_mes_default=du_mes_default,
+                periodo_selecionado=periodo_selecionado,
+                pk=pk,
+                df_ant=df_ant,
+                df_atual=df_atual,
+                periodo_anterior=periodo_anterior or "",
+                fmt_br=fmt_br,
+                calcular_variacao_fn=calcular_variacao_fn,
+            )
+        else:
+            _render_comparativo(
+                df_ant,
+                df_atual,
+                periodo_anterior or "",
+                periodo_selecionado,
+                fmt_br,
+                calcular_variacao_fn,
+            )
+            _render_trimestre_fechado(df_historico, loja_selecionada, fmt_br)
+            with ef_card():
+                st.subheader("Simulador DRE Projetada · Fluxo de Caixa")
                 if not tem_dre:
                     st.caption(_esc_md("Base DRE Gerencial (XLSX) indisponível neste ambiente — exibindo fallback Fluxo de Caixa."))
                 _render_simulador_fluxo_caixa(

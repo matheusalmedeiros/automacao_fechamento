@@ -71,6 +71,9 @@ class _FakeStForecast:
     def expander(self, _label: str, **_kw: Any) -> _FakeCtx:
         return _FakeCtx()
 
+    def tabs(self, labels: list[str]) -> list[_FakeCtx]:
+        return [_FakeCtx() for _ in labels]
+
     def selectbox(
         self,
         label: str,
@@ -327,6 +330,23 @@ def test_baseline_dre_gerencial_seleciona_apenas_xlsx_e_evita_dupla_contagem(
     assert base["fator_rob_fcerta"] > 0
     assert base["fator_csp_cmv_fcerta"] > 0
 
+    # 3 parâmetros explícitos do último trimestre + reconciliação exata de materiais
+    assert base["qtd_meses_fc"] == 3
+    assert base["recebimento_total_trimestre"] == pytest.approx(base["rob_media"] * 3.0, abs=0.02)
+    assert base["recebimento_total_media"] == pytest.approx(base["rob_media"], abs=0.01)
+    assert base["fc_recebimento_total_trimestre"] == pytest.approx(base["faturamento_fcerta_tri"], abs=0.01)
+    assert base["diff_pct_recebimento"] is not None
+    assert base["csp_manipulacao_trimestre"] >= 0
+    assert base["cmv_industrializado_trimestre"] >= 0
+    assert base["csp_manipulacao_media"] == pytest.approx(base["csp_manipulacao_trimestre"] / 3.0, abs=0.01)
+    assert base["cmv_industrializado_media"] == pytest.approx(base["cmv_industrializado_trimestre"] / 3.0, abs=0.01)
+    assert base["cmv_manipulacao_fc_trimestre"] > 0
+    assert base["cmv_revenda_fc_trimestre"] > 0
+    assert base["diff_pct_cmv_manipulacao"] is not None
+    assert base["diff_pct_cmv_revenda"] is not None
+    soma_mat = base["csp_manipulacao_trimestre"] + base["cmv_industrializado_trimestre"]
+    assert abs(soma_mat - abs(base["cmv_csp_contabil_media"] * 3.0)) <= 0.02
+
 
 def test_projetar_dre_cmv_fcerta_padrao_lucro_real_e_markup() -> None:
     baseline = {
@@ -378,6 +398,24 @@ def test_projetar_dre_cmv_fcerta_padrao_lucro_real_e_markup() -> None:
         round((proj_fc["margem_liquida_rob_pct"] / DEFAULT_META_MARGEM_LIQUIDA) * 100.0, 1),
         abs=0.1,
     )
+    assert proj_fc["markup_geral_atual"] == proj_fc["markup_geral_fc"]
+    assert proj_fc["markup_geral_3m"] == pytest.approx(5.0, abs=0.01)
+    assert proj_fc["meta_ll_valor"] == pytest.approx(
+        round(proj_fc["rob_fc"] * (DEFAULT_META_MARGEM_LIQUIDA / 100.0), 2), abs=0.01
+    )
+    assert proj_fc["gap_meta_ll_valor"] == pytest.approx(
+        round(proj_fc["meta_ll_valor"] - proj_fc["lucro_liquido_fc"], 2), abs=0.01
+    )
+    assert set(proj_fc["delta_pp"].keys()) == {
+        "gasto_variavel",
+        "margem_contribuicao",
+        "gasto_fixo",
+        "ebitda",
+        "lucro_liquido",
+    }
+    # Fechamento exato do Waterfall
+    assert proj_fc["rob_fc"] + proj_fc["gasto_variavel_com_deducoes_fc"] == pytest.approx(proj_fc["mc_fc"], abs=0.01)
+    assert proj_fc["ebitda_fc"] + proj_fc["pos_ebitda_fc"] == pytest.approx(proj_fc["lucro_liquido_fc"], abs=0.01)
 
     # Toggle CSP Contábil aplica fator_csp_cmv_fcerta (1.3x)
     proj_csp = projetar_dre_forecast(
@@ -507,9 +545,39 @@ def test_render_forecast_modos_dre_caixa_fallback_ast_e_sem_azul_plotly(
             baseline_dre=baseline,
         )
     assert not st_dre.errors
-    assert len(st_dre.charts) >= 2
-    assert any("ef-dre-table" in m for m in st_dre.markdowns)
-    assert any("PE EBITDA = 0" in m for m in st_dre.markdowns)
+    assert len(st_dre.charts) >= 4
+    html_dre_joined = "\n".join(st_dre.markdowns)
+    assert "ef-dre-table" in html_dre_joined
+    assert "PE EBITDA = 0" in html_dre_joined
+    assert "ef-fc-prog-fill" in html_dre_joined
+    assert html_dre_joined.count('class="ef-fc-hero"') == 4
+    assert html_dre_joined.count('class="ef-fc-cal3m-card"') == 3
+    assert "Recebimento Total (Últ. Trimestre)" in html_dre_joined
+    assert "CSP Manipulação (Últ. Trimestre)" in html_dre_joined
+    assert "CMV Industrializado (Últ. Trimestre)" in html_dre_joined
+
+    # Scorecard exatamente 6 linhas sem duplicação de %
+    sc_html = fc_page.construir_scorecard_forecast_html(
+        projetar_dre_forecast(
+            baseline=baseline,
+            faturamento_atual=float(df_atual["Venda Total"].sum()),
+            cmv_req_atual=float(df_atual["CMV Requisicao Final"].sum()),
+            cmv_rev_atual=float(df_atual["CMV Revenda"].sum()),
+            du_decorridos=float(df_atual["Qtde Dias Uteis"].max()),
+            du_mes_total=fc_page.dias_uteis_mes_cheio(dt_base) or 22.0,
+        )
+    )
+    tbody_sc = sc_html.split("<tbody>", 1)[1].split("</tbody>", 1)[0]
+    assert tbody_sc.count("<tr") == 6
+    assert "Δ R$ · Δ pp" in sc_html
+    assert "Meta Margem Líq.:" in sc_html
+    assert "Atingimento:" in sc_html
+    assert "Markup Geral:" in sc_html
+
+    # Waterfall de 7 barras sem erro e sem azul padrão
+    wf_figs = [f for f in st_dre.charts if any(getattr(t, "type", "") == "waterfall" for t in f.data)]
+    assert len(wf_figs) == 1
+    assert len(wf_figs[0].data[0].x) == 7
 
     # Garante que o simulador DRE usa Venda Total (sem subtrair DESC REQ em duplicidade)
     du_mes_esp = fc_page.dias_uteis_mes_cheio(dt_base) or 22.0
@@ -529,9 +597,16 @@ def test_render_forecast_modos_dre_caixa_fallback_ast_e_sem_azul_plotly(
         du_decorridos=float(df_atual["Qtde Dias Uteis"].max()),
         du_mes_total=du_mes_esp,
     )
-    html_dre_joined = "\n".join(st_dre.markdowns)
     assert fc_page.fmt_moeda_tesouraria(proj_esp["rob_fc"]) in html_dre_joined
     assert fc_page.fmt_moeda_tesouraria(proj_errado["rob_fc"]) not in html_dre_joined
+
+    # Zero hex solto em ui/pages/forecast.py e bloco .ef-fc-* de ui/theme.py
+    import re
+    fc_src = (RAIZ / "ui" / "pages" / "forecast.py").read_text(encoding="utf-8")
+    assert not re.findall(r"#[0-9A-Fa-f]{6}\b", fc_src), "Hex literal encontrado em ui/pages/forecast.py"
+    theme_src = (RAIZ / "ui" / "theme.py").read_text(encoding="utf-8")
+    bloco_fc = theme_src.split("Cockpit Executivo FP&A", 1)[1].split("/* Plotly:", 1)[0]
+    assert not re.findall(r"#[0-9A-Fa-f]{6}\b", bloco_fc), "Hex literal encontrado no bloco .ef-fc-* de ui/theme.py"
 
     # Zero azul padrão do Plotly em todos os gráficos renderizados no modo DRE
     for fig in st_dre.charts:
@@ -589,6 +664,7 @@ def test_render_forecast_modos_dre_caixa_fallback_ast_e_sem_azul_plotly(
     for arq in (
         RAIZ / "src" / "forecast_baseline.py",
         RAIZ / "ui" / "pages" / "forecast.py",
+        RAIZ / "ui" / "theme.py",
         RAIZ / "dashboard.py",
     ):
         tree = ast.parse(arq.read_text(encoding="utf-8"), filename=str(arq))

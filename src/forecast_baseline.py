@@ -478,17 +478,24 @@ def baseline_trimestre_dre_gerencial(
     # Abertura exclusivamente de linhas ANALITICA (zero dupla contagem com SUBGRUPO)
     var_ex_mat_tri: Dict[str, float] = {k_g: 0.0 for k_g, _ in GRUPOS_VARIAVEIS_DRE_FORECAST}
     fixos_tri: Dict[str, float] = {k_f: 0.0 for k_f, _ in GRUPOS_FIXOS_DRE_FORECAST}
+    csp_mat_by_ym: Dict[str, float] = {ym: 0.0 for ym in meses_ym}
+    cmv_ind_by_ym: Dict[str, float] = {ym: 0.0 for ym in meses_ym}
     rec_fin_tri = 0.0
     juros_ant_tri = 0.0
     desp_fin_tri = 0.0
 
     for _ym, cod, desc, grp, sub, fv, val in linhas_analiticas:
+        ym_str = str(_ym or "").strip()
         c_str = str(cod or "").strip()
         g_str = str(grp or "").strip()
         s_str = str(sub or "").strip()
         v = float(val or 0.0)
 
-        if fv == "VARIAVEL" and s_str not in ("CMV - MATERIAIS", "CSP - MATERIAIS"):
+        if fv == "VARIAVEL" and s_str == "CSP - MATERIAIS":
+            csp_mat_by_ym[ym_str] = csp_mat_by_ym.get(ym_str, 0.0) + v
+        elif fv == "VARIAVEL" and s_str == "CMV - MATERIAIS":
+            cmv_ind_by_ym[ym_str] = cmv_ind_by_ym.get(ym_str, 0.0) + v
+        elif fv == "VARIAVEL" and s_str not in ("CMV - MATERIAIS", "CSP - MATERIAIS"):
             bucket = _classificar_variavel_dre(c_str, str(desc or ""))
             var_ex_mat_tri[bucket] += v
         elif fv == "FIXO":
@@ -502,29 +509,49 @@ def baseline_trimestre_dre_gerencial(
             else:
                 desp_fin_tri += v
 
+    csp_mat_tri = sum(csp_mat_by_ym.values())
+    cmv_ind_tri = sum(cmv_ind_by_ym.values())
+
     # Fatores FCerta estritamente sobre os mesmos meses
     meses_com_fc = [ym for ym in meses_ym if ym in fcerta_map and fcerta_map[ym]["faturamento"] > 0]
+    meses_com_fc_set = set(meses_com_fc)
     fat_fc_tri = sum(fcerta_map[ym]["faturamento"] for ym in meses_com_fc)
     cmv_req_fc_tri = sum(fcerta_map[ym]["cmv_req"] for ym in meses_com_fc)
     cmv_rev_fc_tri = sum(fcerta_map[ym]["cmv_rev"] for ym in meses_com_fc)
     cmv_tot_fc_tri = cmv_req_fc_tri + cmv_rev_fc_tri
 
     if meses_com_fc and fat_fc_tri > 0:
-        rob_com_fc = sum(float(r[1] or 0.0) for r in rows_m if str(r[0]) in set(meses_com_fc))
+        rob_com_fc = sum(float(r[1] or 0.0) for r in rows_m if str(r[0]) in meses_com_fc_set)
+        csp_mat_com_fc = sum(csp_mat_by_ym.get(ym, 0.0) for ym in meses_com_fc)
+        cmv_ind_com_fc = sum(cmv_ind_by_ym.get(ym, 0.0) for ym in meses_com_fc)
         fator_rob_fcerta = round(rob_com_fc / fat_fc_tri, 6)
         cmv_req_fc_media = _r2(cmv_req_fc_tri / len(meses_com_fc))
         cmv_rev_fc_media = _r2(cmv_rev_fc_tri / len(meses_com_fc))
         cmv_tot_fc_media = _r2(cmv_tot_fc_tri / len(meses_com_fc))
         fat_fc_media = _r2(fat_fc_tri / len(meses_com_fc))
+        diff_pct_recebimento: Optional[float] = round(((rob_com_fc / fat_fc_tri) - 1.0) * 100.0, 2)
+        diff_pct_cmv_manipulacao: Optional[float] = (
+            round(((abs(csp_mat_com_fc) / cmv_req_fc_tri) - 1.0) * 100.0, 2)
+            if cmv_req_fc_tri > 0
+            else None
+        )
+        diff_pct_cmv_revenda: Optional[float] = (
+            round(((abs(cmv_ind_com_fc) / cmv_rev_fc_tri) - 1.0) * 100.0, 2)
+            if cmv_rev_fc_tri > 0
+            else None
+        )
     else:
         fator_rob_fcerta = 1.0
         cmv_req_fc_media = 0.0
         cmv_rev_fc_media = 0.0
         cmv_tot_fc_media = 0.0
         fat_fc_media = 0.0
+        diff_pct_recebimento = None
+        diff_pct_cmv_manipulacao = None
+        diff_pct_cmv_revenda = None
 
     cmv_csp_com_fc = (
-        abs(sum(float(r[4] or 0.0) for r in rows_m if str(r[0]) in set(meses_com_fc)))
+        abs(sum(float(r[4] or 0.0) for r in rows_m if str(r[0]) in meses_com_fc_set))
         if meses_com_fc
         else abs(cmv_csp_tri)
     )
@@ -590,6 +617,20 @@ def baseline_trimestre_dre_gerencial(
         "pct_cmv_fcerta_rob": pct_cmv_fcerta_rob,
         "fator_rob_fcerta": fator_rob_fcerta,
         "fator_csp_cmv_fcerta": fator_csp_cmv_fcerta,
+        # 3 parâmetros explícitos do último trimestre (DRE Gerencial × FCerta nos mesmos meses)
+        "recebimento_total_trimestre": _r2(rob_tri),
+        "recebimento_total_media": rob_media,
+        "fc_recebimento_total_trimestre": _r2(fat_fc_tri),
+        "diff_pct_recebimento": diff_pct_recebimento,
+        "csp_manipulacao_trimestre": _r2(abs(csp_mat_tri)),
+        "csp_manipulacao_media": _r2(abs(csp_mat_tri) / k),
+        "cmv_manipulacao_fc_trimestre": _r2(cmv_req_fc_tri),
+        "diff_pct_cmv_manipulacao": diff_pct_cmv_manipulacao,
+        "cmv_industrializado_trimestre": _r2(abs(cmv_ind_tri)),
+        "cmv_industrializado_media": _r2(abs(cmv_ind_tri) / k),
+        "cmv_revenda_fc_trimestre": _r2(cmv_rev_fc_tri),
+        "diff_pct_cmv_revenda": diff_pct_cmv_revenda,
+        "qtd_meses_fc": len(meses_com_fc),
     }
 
 
@@ -806,6 +847,32 @@ def projetar_dre_forecast(
         _ln("Lucro Líquido", 0, "TOTAL", ll_3m, lucro_liquido_fc),
     ])
 
+    gasto_variavel_com_ded_fc = _r2(deducoes_fc + gasto_variavel_total_fc)
+    gasto_variavel_com_ded_3m = _r2(ded_3m + gvar_3m)
+    pos_ebitda_fc = _r2(depreciacao_fc + res_fin_fc + ir_csll_fc)
+    pos_ebitda_3m = _r2(depr_3m + res_fin_3m + ir_3m)
+
+    av_3m = {
+        "gasto_variavel": _av_pct_seguro(gasto_variavel_com_ded_3m, rob_3m),
+        "margem_contribuicao": _av_pct_seguro(mc_3m, rob_3m),
+        "gasto_fixo": _av_pct_seguro(gfix_3m, rob_3m),
+        "ebitda": _av_pct_seguro(ebitda_3m, rob_3m),
+        "lucro_liquido": _av_pct_seguro(ll_3m, rob_3m),
+    }
+    av_fc = {
+        "gasto_variavel": _av_pct_seguro(gasto_variavel_com_ded_fc, rob_fc),
+        "margem_contribuicao": mc_pct_rob,
+        "gasto_fixo": _av_pct_seguro(gasto_fixo_total_fc, rob_fc),
+        "ebitda": ebitda_pct_rob,
+        "lucro_liquido": ml_rob_pct,
+    }
+    delta_pp = {
+        k_pp: round(av_fc[k_pp] - av_3m[k_pp], 2)
+        for k_pp in ("gasto_variavel", "margem_contribuicao", "gasto_fixo", "ebitda", "lucro_liquido")
+    }
+    meta_ll_valor = _r2(rob_fc * (float(meta_margem_liquida_pct) / 100.0))
+    gap_meta_ll_valor = _r2(meta_ll_valor - lucro_liquido_fc)
+
     return {
         "rob_fc": rob_fc,
         "rob_3m": _r2(rob_3m),
@@ -816,12 +883,15 @@ def projetar_dre_forecast(
         "cmv_total_fc": cmv_total_fc,
         "variaveis_ex_mat_fc": vars_fc,
         "gasto_variavel_total_fc": gasto_variavel_total_fc,
+        "gasto_variavel_com_deducoes_fc": gasto_variavel_com_ded_fc,
+        "gasto_variavel_com_deducoes_3m": gasto_variavel_com_ded_3m,
         "mc_fc": mc_fc,
         "mc_3m": _r2(mc_3m),
         "mc_pct_rob": mc_pct_rob,
         "mc_pct_rl": mc_pct_rl,
         "fixos_fc": fixos_fc,
         "gasto_fixo_total_fc": gasto_fixo_total_fc,
+        "gasto_fixo_total_3m": _r2(gfix_3m),
         "ebitda_fc": ebitda_fc,
         "ebitda_3m": _r2(ebitda_3m),
         "ebitda_pct_rob": ebitda_pct_rob,
@@ -831,6 +901,8 @@ def projetar_dre_forecast(
         "despesas_fin_fc": desp_fin_fc,
         "juros_antecipacao_fc": juros_ant_fc,
         "resultado_financeiro_fc": res_fin_fc,
+        "pos_ebitda_fc": pos_ebitda_fc,
+        "pos_ebitda_3m": pos_ebitda_3m,
         "lair_fc": lair_fc,
         "ir_csll_fc": ir_csll_fc,
         "lucro_liquido_fc": lucro_liquido_fc,
@@ -838,9 +910,15 @@ def projetar_dre_forecast(
         "margem_liquida_rob_pct": ml_rob_pct,
         "margem_liquida_rl_pct": ml_rl_pct,
         "markup_geral_fc": markup_fc,
+        "markup_geral_atual": markup_fc,
         "markup_geral_3m": markup_3m,
         "meta_margem_liquida_pct": float(meta_margem_liquida_pct),
+        "meta_ll_valor": meta_ll_valor,
+        "gap_meta_ll_valor": gap_meta_ll_valor,
         "meta_atingida_pct": meta_atingida_pct,
+        "av_3m": av_3m,
+        "av_fc": av_fc,
+        "delta_pp": delta_pp,
         "cmv_fonte": "CSP_CONTABIL" if ajustar_cmv_pelo_csp else "FCERTA",
         "linhas_tabela": linhas_tabela,
     }

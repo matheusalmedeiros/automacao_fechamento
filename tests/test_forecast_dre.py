@@ -60,6 +60,7 @@ class _FakeStForecast:
         self.charts: list[Any] = []
         self.dataframes: list[Any] = []
         self.downloads: list[str] = []
+        self.widget_helps: list[tuple[str, str, Any]] = []
 
     def columns(self, spec: Any, **_kw: Any) -> list[_FakeCtx]:
         n = spec if isinstance(spec, int) else len(spec)
@@ -82,6 +83,7 @@ class _FakeStForecast:
         key: str | None = None,
         **_kw: Any,
     ) -> Any:
+        self.widget_helps.append(("segmented_control", str(label), _kw.get("help")))
         if key and key in self._overrides:
             return self._overrides[key]
         if label in self._overrides:
@@ -97,6 +99,7 @@ class _FakeStForecast:
         format_func: Any = None,
         **_kw: Any,
     ) -> Any:
+        self.widget_helps.append(("selectbox", str(label), _kw.get("help")))
         opts = list(options)
         if key and key in self._overrides:
             return self._overrides[key]
@@ -113,6 +116,7 @@ class _FakeStForecast:
         key: str | None = None,
         **_kw: Any,
     ) -> float:
+        self.widget_helps.append(("number_input", str(label), _kw.get("help")))
         if key and key in self._overrides:
             return float(self._overrides[key])
         if label in self._overrides:
@@ -126,6 +130,7 @@ class _FakeStForecast:
         key: str | None = None,
         **_kw: Any,
     ) -> bool:
+        self.widget_helps.append(("checkbox", str(label), _kw.get("help")))
         if key and key in self._overrides:
             return bool(self._overrides[key])
         if label in self._overrides:
@@ -139,6 +144,7 @@ class _FakeStForecast:
         key: str | None = None,
         **_kw: Any,
     ) -> bool:
+        self.widget_helps.append(("toggle", str(label), _kw.get("help")))
         if key and key in self._overrides:
             return bool(self._overrides[key])
         if key and key in self.session_state:
@@ -175,6 +181,7 @@ class _FakeStForecast:
         self.dataframes.append(df)
 
     def download_button(self, label: str, **_kw: Any) -> bool:
+        self.widget_helps.append(("download_button", str(label), _kw.get("help")))
         self.downloads.append(str(label))
         return False
 
@@ -1005,3 +1012,146 @@ def test_render_forecast_modos_dre_caixa_fallback_ast_e_sem_azul_plotly(
             if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load) and node.id not in definidos
         }
         assert not indefinidos, f"Possíveis NameErrors em {arq.name}: {sorted(indefinidos)}"
+
+
+def test_tooltips_forecast_cobertura_css_e_escape(tmp_path: Path) -> None:
+    """Valida CSS .ef-tip rico, escape HTML, cobertura integral DRE + Caixa e zero hex solto."""
+    import re
+
+    theme_src = (RAIZ / "ui" / "theme.py").read_text(encoding="utf-8")
+    for sel in (
+        ".ef-tip[data-tip]:hover::after",
+        'html[data-ef-theme="dark"] .ef-tip[data-tip]:hover::after',
+        ".ef-tip:not([data-tip])",
+        ".ef-tip-btn",
+        ".ef-tip-box",
+        ".ef-tip.is-left > .ef-tip-box",
+        ".ef-tip.is-right > .ef-tip-box",
+        ".ef-tip.is-down > .ef-tip-box",
+    ):
+        assert sel in theme_src, f"Seletor ausente em ui/theme.py: {sel}"
+
+    bloco_tip = theme_src.split("Tooltip rico reutilizável", 1)[1].split(".ef-pill", 1)[0]
+    assert not re.findall(r"#[0-9A-Fa-f]{6}\b", bloco_tip), "Hex literal encontrado no bloco .ef-tip rico"
+    bloco_fc = theme_src.split("Cockpit Executivo FP&A", 1)[1].split("/* Plotly:", 1)[0]
+    assert not re.findall(r"#[0-9A-Fa-f]{6}\b", bloco_fc), "Hex literal encontrado no bloco .ef-fc-*"
+    assert "@media (min-width: 900px)" in bloco_fc and ".ef-fc-scorecard-wrap" in bloco_fc
+
+    # Escape seguro de aspas, tags e e-comercial + classes posicionais e acessibilidade
+    tip_raw = 'Valor <10% & "alto" \'real\'>'
+    tip_l = fc_page._render_tip(tip_raw, align="left", down=True)
+    assert 'class="ef-tip is-left is-down"' in tip_l
+    assert 'tabindex="0"' in tip_l
+    assert 'role="tooltip"' in tip_l
+    assert "aria-label=" in tip_l
+    assert "&lt;10% &amp; &quot;alto&quot; &#x27;real&#x27;&gt;" in tip_l
+    assert "<10%" not in tip_l
+    tip_r = fc_page._render_tip("ok", align="right")
+    assert 'class="ef-tip is-right"' in tip_r
+
+    # Execução completa modo DRE Gerencial
+    db = _preparar_db_forecast_sintetico(tmp_path)
+    baseline = baseline_trimestre_dre_gerencial(db)
+    df_hist = _df_historico_sintetico()
+    df_atual = df_hist[df_hist["Mês/Ano"] == "09/2026"].copy()
+    df_ant = df_hist[df_hist["Mês/Ano"] == "08/2026"].copy()
+    dt_base = pd.to_datetime("25/09/2026", format="%d/%m/%Y")
+
+    def _fmt_br(val: float, prefix: str = "R$ ", precision: int = 2) -> str:
+        s = f"{abs(float(val)):,.{precision}f}".replace(",", "X").replace(".", ",").replace("X", ".")
+        return f"-{prefix}{s}" if float(val) < 0 else f"{prefix}{s}"
+
+    st_dre = _FakeStForecast()
+    with (
+        patch.object(fc_page, "st", st_dre),
+        patch.object(fc_page, "listar_meses_caixa", return_value=[]),
+        patch.object(fc_page, "carregar_lancamentos_caixa", return_value=pd.DataFrame()),
+        patch("ui.components.st", st_dre),
+        patch("ui.export_excel.st", st_dre),
+    ):
+        fc_page.render_forecast(
+            df_historico=df_hist,
+            df_atual=df_atual,
+            periodo_selecionado="25/09/2026",
+            dt_base=dt_base,
+            fmt_br=_fmt_br,
+            df_ant=df_ant,
+            periodo_anterior="31/08/2026",
+            df_caixa=pd.DataFrame(),
+            loja_selecionada="Toda a Rede",
+            baseline_dre=baseline,
+        )
+    assert not st_dre.errors
+    assert st_dre.widget_helps, "Nenhum widget registrado no modo DRE"
+    sem_help_dre = [
+        (kind, lbl) for kind, lbl, hlp in st_dre.widget_helps if not str(hlp or "").strip()
+    ]
+    assert not sem_help_dre, f"Widgets sem help= no modo DRE: {sem_help_dre}"
+
+    # Verifica contagem mínima de .ef-tip-btn por bloco HTML
+    proj = projetar_dre_forecast(
+        baseline=baseline,
+        faturamento_atual=float(df_atual["Venda Total"].sum()),
+        cmv_req_atual=float(df_atual["CMV Requisicao Final"].sum()),
+        cmv_rev_atual=float(df_atual["CMV Revenda"].sum()),
+        du_decorridos=float(df_atual["Qtde Dias Uteis"].max()),
+        du_mes_total=fc_page.dias_uteis_mes_cheio(dt_base) or 22.0,
+    )
+    pe = calcular_ponto_equilibrio(
+        mc_pct_rob=proj["mc_pct_rob"],
+        gasto_fixo=proj["gasto_fixo_total_fc"],
+        depreciacao=proj["depreciacao_fc"],
+        resultado_financeiro_liquido=proj["resultado_financeiro_fc"],
+        aliquota_ir_csll_pct=34.0,
+        dias_uteis_mes=21.8,
+        receita_projetada=proj["rob_fc"],
+        meta_custom_pct=7.4,
+    )
+    assert "\n".join(fc_page.construir_hero_cockpit_html(proj, 21.8)).count("ef-tip-btn") >= 5
+    assert fc_page.construir_scorecard_forecast_html(proj).count("ef-tip-btn") >= 12
+    assert "\n".join(fc_page.construir_calibracao_3m_html(baseline)).count("ef-tip-btn") >= 3
+    assert "\n".join(fc_page.construir_cards_pe_html(pe, rob_fc=proj["rob_fc"], du_mes=21.8, meta_pct=7.4)).count("ef-tip-btn") >= 4
+    assert fc_page.construir_tabela_pe_html(pe, receita_projetada=proj["rob_fc"], dias_uteis_mes=21.8, meta_pct=7.4).count("ef-tip-btn") >= 3
+    assert fc_page.construir_tabela_forecast_html(proj["linhas_tabela"]).count("ef-tip-btn") >= 15
+
+    html_dre = "\n".join(st_dre.markdowns)
+    assert "2. Análise Estatística (Histórico Oficial FCerta)" in html_dre
+    assert "Histórico Mensal: Venda Total × Margem Bruta" in html_dre
+    assert "Tendência Linear &amp; Projeção Estatística (+2 meses)" in html_dre
+    assert html_dre.count("ef-tip-btn") >= 45
+
+    # Execução completa modo secundário Fluxo de Caixa
+    st_cx = _FakeStForecast({"fc_fonte_baseline": fc_page.FONTE_CAIXA})
+    with (
+        patch.object(fc_page, "st", st_cx),
+        patch.object(fc_page, "listar_meses_caixa", return_value=[]),
+        patch.object(fc_page, "carregar_lancamentos_caixa", return_value=pd.DataFrame()),
+        patch("ui.components.st", st_cx),
+        patch("ui.export_excel.st", st_cx),
+    ):
+        fc_page.render_forecast(
+            df_historico=df_hist,
+            df_atual=df_atual,
+            periodo_selecionado="25/09/2026",
+            dt_base=dt_base,
+            fmt_br=_fmt_br,
+            df_ant=df_ant,
+            periodo_anterior="31/08/2026",
+            df_caixa=pd.DataFrame(),
+            loja_selecionada="Toda a Rede",
+            baseline_dre=baseline,
+        )
+    assert not st_cx.errors
+    sem_help_cx = [
+        (kind, lbl) for kind, lbl, hlp in st_cx.widget_helps if not str(hlp or "").strip()
+    ]
+    assert not sem_help_cx, f"Widgets sem help= no modo Fluxo de Caixa: {sem_help_cx}"
+    html_cx = "\n".join(st_cx.markdowns)
+    assert "Simulador DRE Projetada · Fluxo de Caixa" in html_cx
+    assert "Demonstração de Resultado (Projeção · Fluxo de Caixa)" in html_cx
+    assert "Margem líquida projetada em regime de caixa dividida pela meta" in html_cx
+    assert html_cx.count("ef-tip-btn") >= 8
+
+    # Zero hex literal em ui/pages/forecast.py
+    fc_src = (RAIZ / "ui" / "pages" / "forecast.py").read_text(encoding="utf-8")
+    assert not re.findall(r"#[0-9A-Fa-f]{6}\b", fc_src), "Hex literal encontrado em ui/pages/forecast.py"

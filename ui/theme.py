@@ -977,14 +977,14 @@ def inject_styles() -> None:
     color: #fff;
     -webkit-text-fill-color: #fff;
   }}
-  .ef-tip:hover::after {{
+  .ef-tip[data-tip]:hover::after {{
     content: attr(data-tip);
     position: absolute;
     left: 50%;
     bottom: calc(100% + 8px);
     transform: translateX(-50%);
     background: {FOREST};
-    color: #fff;
+    color: {CARD};
     padding: var(--ef-space-1) var(--ef-space-2);
     border-radius: var(--ef-radius-sm);
     font-size: var(--ef-text-xs);
@@ -996,11 +996,124 @@ def inject_styles() -> None:
     line-height: 1.35;
     box-shadow: 0 8px 20px rgba(0,0,0,0.18);
   }}
-  html[data-ef-theme="dark"] .ef-tip:hover::after {{
+  html[data-ef-theme="dark"] .ef-tip[data-tip]:hover::after {{
     background: {CARD_DARK};
     color: {TEXT_DARK};
     border: 1px solid {BORDER_DARK};
     box-shadow: 0 8px 24px rgba(0,0,0,0.55);
+  }}
+
+  /* Tooltip rico reutilizável (? com foco por teclado e anti-corte) — Paleta 6 */
+  .ef-tip:not([data-tip]) {{
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: auto;
+    height: auto;
+    border-radius: 0;
+    background: transparent;
+    border: none;
+    color: inherit;
+    -webkit-text-fill-color: currentColor;
+    position: relative;
+    vertical-align: middle;
+    margin-left: 4px;
+    z-index: 3;
+    cursor: default;
+  }}
+  html[data-ef-theme="dark"] .ef-tip:not([data-tip]) {{
+    background: transparent;
+    color: inherit;
+    -webkit-text-fill-color: currentColor;
+  }}
+  .ef-tip:not([data-tip]):hover,
+  .ef-tip:not([data-tip]):focus-within {{
+    z-index: 9999;
+  }}
+  .ef-tip-btn {{
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 15px;
+    height: 15px;
+    border-radius: var(--ef-radius-pill);
+    border: 1px solid var(--ef-border);
+    background: transparent;
+    color: var(--ef-muted);
+    -webkit-text-fill-color: var(--ef-muted);
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 1;
+    cursor: help;
+    outline: none;
+    transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
+  }}
+  .ef-tip-btn:hover,
+  .ef-tip-btn:focus-visible {{
+    border-color: {FOREST};
+    color: {FOREST};
+    -webkit-text-fill-color: {FOREST};
+    background: var(--ef-mint-soft);
+  }}
+  html[data-ef-theme="dark"] .ef-tip-btn:hover,
+  html[data-ef-theme="dark"] .ef-tip-btn:focus-visible {{
+    border-color: {MINT};
+    color: {MINT};
+    -webkit-text-fill-color: {MINT};
+    background: rgba(93, 220, 163, 0.14);
+  }}
+  .ef-tip-box {{
+    visibility: hidden;
+    opacity: 0;
+    pointer-events: none;
+    position: absolute;
+    left: 50%;
+    bottom: calc(100% + 8px);
+    transform: translateX(-50%);
+    width: max-content;
+    max-width: 265px;
+    white-space: normal;
+    line-height: 1.4;
+    font-size: 11.5px;
+    font-weight: 400;
+    text-transform: none;
+    letter-spacing: normal;
+    text-align: left;
+    padding: 7px 10px;
+    border-radius: var(--ef-radius-sm);
+    background: {FOREST};
+    color: {CARD};
+    -webkit-text-fill-color: {CARD};
+    border: 1px solid {ACCENT};
+    box-shadow: 0 8px 20px rgba(26, 51, 46, 0.22);
+    z-index: 9999;
+    transition: opacity 0.12s ease;
+  }}
+  html[data-ef-theme="dark"] .ef-tip-box {{
+    background: {CARD_DARK};
+    color: {TEXT_DARK};
+    -webkit-text-fill-color: {TEXT_DARK};
+    border-color: {MINT};
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+  }}
+  .ef-tip:hover > .ef-tip-box,
+  .ef-tip:focus-within > .ef-tip-box {{
+    visibility: visible;
+    opacity: 1;
+  }}
+  .ef-tip.is-left > .ef-tip-box {{
+    left: 0;
+    right: auto;
+    transform: none;
+  }}
+  .ef-tip.is-right > .ef-tip-box {{
+    left: auto;
+    right: 0;
+    transform: none;
+  }}
+  .ef-tip.is-down > .ef-tip-box {{
+    bottom: auto;
+    top: calc(100% + 8px);
   }}
 
   .ef-pill {{
@@ -1782,6 +1895,7 @@ def inject_styles() -> None:
     flex-direction: column;
     justify-content: space-between;
     gap: 6px;
+    overflow: visible;
   }}
   html[data-ef-theme="dark"] .ef-fc-hero {{
     box-shadow: 0 0 0 1px rgba(93, 220, 163, 0.18);
@@ -1949,6 +2063,11 @@ def inject_styles() -> None:
     background: var(--ef-card);
     box-shadow: 0 6px 18px rgba(26, 51, 46, 0.05);
   }}
+  @media (min-width: 900px) {{
+    .ef-fc-scorecard-wrap {{
+      overflow: visible;
+    }}
+  }}
   table.ef-fc-scorecard {{
     width: 100%;
     border-collapse: collapse;
@@ -2033,6 +2152,7 @@ def inject_styles() -> None:
     flex-direction: column;
     gap: 6px;
     height: 100%;
+    overflow: visible;
   }}
   html[data-ef-theme="dark"] .ef-fc-cal3m-card {{
     box-shadow: 0 0 0 1px rgba(93, 220, 163, 0.14);

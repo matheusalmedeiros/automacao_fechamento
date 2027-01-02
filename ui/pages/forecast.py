@@ -85,6 +85,110 @@ def _hex_to_rgba(hex_color: str, alpha: float) -> str:
     r, g, b = int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
     return f"rgba({r},{g},{b},{alpha:.2f})"
 
+
+def _render_tip(texto: str, *, align: str = "center", down: bool = False) -> str:
+    """Renderiza ícone '?' acessível com tooltip HTML escapado e anti-corte."""
+    safe = html.escape(str(texto), quote=True)
+    classes = ["ef-tip"]
+    if align == "left":
+        classes.append("is-left")
+    elif align == "right":
+        classes.append("is-right")
+    if down:
+        classes.append("is-down")
+    cls = " ".join(classes)
+    return (
+        f'<span class="{cls}">'
+        f'<span class="ef-tip-btn" tabindex="0" aria-label="{safe}">?</span>'
+        f'<span class="ef-tip-box" role="tooltip">{safe}</span>'
+        "</span>"
+    )
+
+
+_TIPS_LENTES_COCKPIT: Dict[str, str] = {
+    LENTE_SANKEY: "Mostra para onde vai cada real da Receita Operacional Bruta até virar Lucro Líquido ou sair em custos, despesas e impostos.",
+    LENTE_REGUA: "Posiciona o Forecast atual entre os pontos de equilíbrio (EBITDA e Lucro) e as metas de margem líquida configuradas.",
+    LENTE_SENSIBILIDADE: "Simula como o Lucro Líquido varia quando a ROB sobe ou cai, já considerando a mudança de alíquota efetiva do Lucro Real.",
+    LENTE_PONTE: "Decompõe o que explica a diferença entre o Lucro Líquido da Média 3M e o Lucro Líquido projetado neste mês.",
+}
+
+_TIPS_SCORECARD_LINHAS: Dict[str, str] = {
+    "Receita Operacional Bruta": "Faturamento bruto total antes de deduções e impostos sobre venda, base de 100% da Análise Vertical (AV).",
+    "Gasto Variável": "Soma de deduções/impostos sobre venda, CMV/CSP e despesas que oscilam conforme o volume vendido (comissão, cartões, frete, marketing variável).",
+    "Margem de Contribuição": "Valor que sobra da receita após os gastos variáveis para pagar os custos fixos e gerar resultado operacional.",
+    "Gasto Fixo": "Custos e despesas estruturais que pouco mudam com a venda do mês (pessoal fixo, aluguel, energia, administrativo e serviços contínuos).",
+    "EBITDA": "Geração operacional de resultado antes de depreciação, resultado financeiro e impostos sobre o lucro (IRPJ/CSLL).",
+    "Lucro Líquido": "Resultado final estimado após descontar depreciação, resultado financeiro líquido e IRPJ/CSLL.",
+}
+
+_TIPS_LINHAS_DRE_FORECAST: Dict[str, str] = {
+    "Receita Operacional Bruta (ROB)": "Receita bruta projetada antes de impostos e devoluções sobre venda; base de 100% da análise vertical.",
+    "Deduções / Impostos sobre Venda": "Tributos incidentes diretamente sobre o faturamento bruto (ex.: PIS, COFINS, ICMS e ISS).",
+    "Receita Líquida": "Receita Operacional Bruta menos deduções e impostos diretos sobre venda.",
+    "Custos e Despesas Variáveis": "Total de materiais (CMV/CSP) somado às despesas variáveis que acompanham o volume de vendas.",
+    "CMV / CSP — Materiais": "Custo das mercadorias vendidas e insumos usados na manipulação. Por padrão usa o FCerta; pode alternar para o fator CSP Contábil no Simulador.",
+    "CMV — Materiais": "Custo das mercadorias vendidas e insumos usados na manipulação. Por padrão usa o FCerta; pode alternar para o fator CSP Contábil no Simulador.",
+    "Margem de Contribuição": "Receita Líquida menos custos e despesas variáveis — quanto sobra para cobrir os custos fixos.",
+    "Custos e Despesas Fixos": "Soma das despesas estruturais mensais da operação, incluindo folha, provisões, administrativo e serviços fixos.",
+    "EBITDA": "Lucro antes de juros, impostos sobre lucro, depreciação e amortização — mede o desempenho operacional puro.",
+    "Depreciação / Amortização": "Desgaste contábil mensal de equipamentos, móveis e benfeitorias (não representa saída imediata de caixa).",
+    "Resultado Financeiro Líquido": "Receitas financeiras líquidas menos despesas financeiras e juros de antecipação de recebíveis.",
+    "Lucro Antes do IRPJ/CSLL (LAIR)": "EBITDA menos depreciação mais resultado financeiro líquido; base de cálculo do IRPJ/CSLL no Lucro Real.",
+    "IRPJ / CSLL": "Impostos sobre o lucro projetados (no Lucro Real, incidem apenas quando o LAIR é positivo).",
+    "Lucro Líquido": "Resultado final da DRE projetada após todos os custos, despesas, depreciação, financeiro e impostos sobre lucro.",
+}
+
+_TIPS_VAR_DRE_SIM: Dict[str, str] = {
+    "MARKETING_DIGITAL": "Percentual da ROB destinado a mídia paga, tráfego digital, redes sociais e influenciadores.",
+    "COMISSAO_PREMIOS": "Percentual da ROB gasto com comissões e prêmios variáveis vinculados às vendas.",
+    "TAXA_CARTAO": "Percentual da ROB retido em taxas administrativas de cartões de débito, crédito e maquininhas.",
+    "MARKETING_PARCEIROS": "Percentual da ROB voltado a parcerias e relacionamento com profissionais da saúde.",
+    "FRETE_POSTAIS": "Percentual da ROB gasto com entregas, motoboys, correios e despesas postais de pedidos.",
+    "DEVOLUCOES": "Percentual da ROB referente a cancelamentos, trocas ou devoluções de vendas.",
+    "OUTROS_VARIAVEIS": "Demais despesas variáveis residuais medidas como percentual da ROB na DRE Gerencial.",
+}
+
+_TIPS_FIX_DRE_SIM: Dict[str, str] = {
+    "CSP - PESSOAL": "Folha operacional de manipulação/produção com encargos e provisões mensais de férias e 13º salário.",
+    "DESPESAS OPERACIONAIS": "Gastos fixos de funcionamento das lojas e laboratório (aluguel, energia, água, telefonia, limpeza e manutenção).",
+    "DESPESAS ADMINISTRATIVAS": "Despesas fixas de retaguarda, sistemas, contabilidade, jurídico e suporte administrativo.",
+    "DESPESAS COMERCIAIS": "Despesas comerciais fixas que não oscilam diretamente com cada venda realizada.",
+    "DESPESAS PESSOAL": "Folha administrativa e comercial fixa com encargos e provisões mensais.",
+    "DESPESAS TRIBUTARIAS": "Taxas, alvarás, tributos fixos e demais despesas gerais não vinculadas ao faturamento.",
+}
+
+_TIPS_VAR_CAIXA_SIM: Dict[str, str] = {
+    "MARKETING_DIGITAL": "Percentual da ROB pago em anúncios e ações digitais no regime de caixa (Conta Azul).",
+    "IMPOSTOS_SOBRE_VENDA": "Percentual da ROB estimado para pagamentos de PIS, COFINS, ISS e ICMS no caixa.",
+    "DESPESAS_POSTAIS": "Percentual da ROB pago em fretes, correios e envios no caixa.",
+    "COMISSAO_SOBRE_VENDAS": "Percentual da ROB pago em comissões variáveis de vendas.",
+    "TAXA_CARTAO_CREDITO": "Percentual da ROB pago em taxas de operadoras de cartão.",
+    "MARKETING_PARCEIROS": "Percentual da ROB pago a parceiros e prescritores.",
+    "DEVOLUCOES": "Percentual da ROB devolvido a clientes (reembolsos/estornos) no caixa.",
+}
+
+_TIPS_FIX_CAIXA_SIM: Dict[str, str] = {
+    "DESPESAS_PESSOAL": "Média mensal paga em salários e folha fixa no Conta Azul.",
+    "ENCARGOS_PESSOAL": "Média mensal paga em INSS, FGTS e encargos trabalhistas.",
+    "SERVICOS_TERCEIROS": "Média mensal paga a prestadores de serviços fixos (TI, contabilidade, consultorias).",
+    "ALUGUEL_AGUA_LUZ_TELEFONE": "Média mensal paga em ocupação e utilidades das unidades.",
+    "PROVISAO_SALARIO_FGTS_INSS": "Reserva mensal estimada para 13º salário e encargos correlatos.",
+    "DESPESAS_TRANSPORTE": "Média mensal paga em combustível, deslocamento e transporte fixo.",
+    "DESPESAS_GERAIS": "Média mensal paga em materiais de consumo e despesas gerais de escritório/loja.",
+    "COMPRA_BENS_PEQUENO_VALOR": "Média mensal paga em utensílios e bens de pequeno valor.",
+    "MARKETING_SAZONAL": "Média mensal paga em campanhas institucionais ou sazonais fixas.",
+    "TARIFAS_BANCARIAS": "Média mensal paga em mensalidades, tarifas de conta e manutenção bancária.",
+}
+
+
+def _tip_linha_dre(conta: str) -> str:
+    if conta in _TIPS_LINHAS_DRE_FORECAST:
+        return _TIPS_LINHAS_DRE_FORECAST[conta]
+    for prefixo, msg in _TIPS_LINHAS_DRE_FORECAST.items():
+        if conta.startswith(prefixo):
+            return msg
+    return ""
+
 TIP_ROB = (
     "Receita operacional bruta projetada para o mês cheio. "
     "Ritmo FCerta por dia útil multiplicado pelos DU totais do mês, "
@@ -235,7 +339,15 @@ def _render_comparativo(
 ) -> None:
     """Bloco Comparativo: Dias Úteis, Faturamento, CMV Req/Rev — anterior vs atual."""
     with ef_card():
-        st.subheader("Comparativo (período base × comparação)")
+        tip_comp = _render_tip(
+            "Compara o período base com o período de comparação usando os mesmos totais do Resumo (Dias Úteis, Venda Total e CMV), mostrando variação em R$ e %.",
+            align="left",
+        )
+        st.markdown(
+            f'<h3 style="margin:0 0 4px 0;color:var(--ef-label);font-size:18px;font-weight:700;">'
+            f'Comparativo (período base × comparação) {tip_comp}</h3>',
+            unsafe_allow_html=True,
+        )
         st.caption(
             f"Mesmos números do Resumo da sidebar + Dias Úteis. "
             f"**Atual:** {periodo_selecionado or '—'} · **Anterior:** {periodo_anterior or '—'}."
@@ -299,7 +411,15 @@ def _render_trimestre_fechado(df_historico: pd.DataFrame, loja: str, fmt_br: Cal
     recebimento = recebimento_manipulacao_revenda(lancamentos, meses_caixa)
 
     with ef_card():
-        st.subheader("Último trimestre fechado")
+        tip_tri = _render_tip(
+            "Usa apenas meses encerrados completos (último dia do mês), evitando que cortes parciais distorçam o CMV e os recebimentos do trimestre.",
+            align="left",
+        )
+        st.markdown(
+            f'<h3 style="margin:0 0 4px 0;color:var(--ef-label);font-size:18px;font-weight:700;">'
+            f'Último trimestre fechado {tip_tri}</h3>',
+            unsafe_allow_html=True,
+        )
         recorte = ""
         if loja and loja != "Toda a Rede":
             recorte = f" CMV no recorte **{loja}**."
@@ -354,9 +474,11 @@ def construir_tabela_forecast_html(linhas: List[Dict[str, Any]]) -> str:
             if (varp is not None and float(varp) > 0.05)
             else ("num ef-dre-neg" if (varp is not None and float(varp) < -0.05) else "num")
         )
+        tip_ln = _tip_linha_dre(conta)
+        tip_ln_html = f" {_render_tip(tip_ln, align='left')}" if tip_ln else ""
         rows_html.append(
             f'<tr class="lvl-{lvl}">'
-            f'<td>{html.escape(conta)}</td>'
+            f'<td>{html.escape(conta)}{tip_ln_html}</td>'
             f'<td class="{m3_cls}">{html.escape(fmt_moeda_tesouraria(m3))}</td>'
             f'<td class="num">{html.escape(_pct_fmt(av3, casas=1))}</td>'
             f'<td class="{fc_cls}">{html.escape(fmt_moeda_tesouraria(fc))}</td>'
@@ -366,17 +488,23 @@ def construir_tabela_forecast_html(linhas: List[Dict[str, Any]]) -> str:
             f'</tr>'
         )
 
+    th_m3 = _render_tip("Média mensal realizada nos últimos 3 meses XLSX fechados.", down=True)
+    th_av3 = _render_tip("Análise Vertical (3M): peso de cada conta sobre a Receita Operacional Bruta média.", down=True)
+    th_fc = _render_tip("Valor projetado para o mês cheio atual com base no ritmo de DU e premissas ativas.", down=True)
+    th_avf = _render_tip("Análise Vertical (Forecast): peso de cada conta sobre a ROB projetada do mês.", down=True)
+    th_dif = _render_tip("Diferença em reais entre o Forecast do mês atual e a Média Real 3M.", align="right", down=True)
+    th_var = _render_tip("Variação percentual do Forecast em relação à Média Real 3M.", align="right", down=True)
     return (
         '<div class="ef-dre-table-wrap">'
         '<table class="ef-dre-table">'
         '<thead><tr>'
         '<th class="col-left">Conta / Grupo</th>'
-        '<th>Média Real 3M</th>'
-        '<th>% AV (3M)</th>'
-        '<th>Forecast Mês Atual</th>'
-        '<th>% AV (Atual)</th>'
-        '<th>Diferença (R$)</th>'
-        '<th>Var. %</th>'
+        f'<th>Média Real 3M {th_m3}</th>'
+        f'<th>% AV (3M) {th_av3}</th>'
+        f'<th>Forecast Mês Atual {th_fc}</th>'
+        f'<th>% AV (Atual) {th_avf}</th>'
+        f'<th>Diferença (R$) {th_dif}</th>'
+        f'<th>Var. % {th_var}</th>'
         '</tr></thead>'
         f'<tbody>{"".join(rows_html)}</tbody>'
         '</table></div>'
@@ -707,10 +835,11 @@ def construir_cards_pe_html(
         m_pill_txt = "Ajustar margem ou meta"
         m_pill_cls = "is-neg"
 
-    def _mini_card(lbl: str, val: str, sub: str, pill_txt: str, pill_cls: str) -> str:
+    def _mini_card(lbl: str, val: str, sub: str, pill_txt: str, pill_cls: str, tip: str, align: str = "center") -> str:
+        tip_html = _render_tip(tip, align=align, down=True)
         return (
             '<div class="ef-fc-hero is-compact">'
-            f'<div class="ef-fc-hero-label">{html.escape(lbl)}</div>'
+            f'<div class="ef-fc-hero-label">{html.escape(lbl)} {tip_html}</div>'
             f'<div class="ef-fc-hero-val">{html.escape(val)}</div>'
             f'<div class="ef-fc-hero-sub">{html.escape(sub)}</div>'
             f'<div><span class="ef-fc-pill {pill_cls}">{html.escape(pill_txt)}</span></div>'
@@ -724,6 +853,8 @@ def construir_cards_pe_html(
             f"Ritmo mínimo: {fmt_moeda_tesouraria(pe_eb_du)}/DU" if pe_eb_du is not None else "—",
             eb_txt,
             eb_cls,
+            "Faturamento bruto mínimo para cobrir custos fixos e gerar EBITDA zero (antes de depreciação, financeiro e IR).",
+            align="left",
         ),
         _mini_card(
             "PE Lucro Líq. = 0",
@@ -731,6 +862,7 @@ def construir_cards_pe_html(
             f"Ritmo mínimo: {fmt_moeda_tesouraria(pe_ll_du)}/DU" if pe_ll_du is not None else "—",
             ll_txt,
             ll_cls,
+            "Faturamento bruto mínimo para empatar o Lucro Líquido em zero, cobrindo fixos, depreciação e resultado financeiro.",
         ),
         _mini_card(
             "Ritmo Atual (Forecast)",
@@ -738,6 +870,7 @@ def construir_cards_pe_html(
             f"Ritmo atual: {fmt_moeda_tesouraria(rob_fc / du_seg)}/DU",
             st_txt,
             st_cls,
+            "Receita bruta projetada para o mês cheio no ritmo atual de dias úteis e sua posição frente aos pontos de equilíbrio.",
         ),
         _mini_card(
             f"Meta Alvo ({_pct_fmt(meta_pct)} Margem Líq.)",
@@ -745,6 +878,8 @@ def construir_cards_pe_html(
             m_sub_txt,
             m_pill_txt,
             m_pill_cls,
+            "Receita bruta necessária para alcançar a meta de margem líquida configurada no Simulador, já com o gross-up de impostos.",
+            align="right",
         ),
     ]
 
@@ -826,14 +961,17 @@ def construir_tabela_pe_html(
             f"Alavancagem acima do PE: +{_fmt_k_1casa(ganho_100k)} de LL a cada +R$ 100k de ROB"
         )
 
+    th_rob_du = _render_tip("Receita bruta mensal necessária e o ritmo equivalente por dia útil para atingir cada cenário.", down=True)
+    th_sit = _render_tip("Compara a receita de cada cenário com o Forecast atual, mostrando folga ou quanto falta em R$, % e R$/DU.", down=True)
+    th_ll_alvo = _render_tip("Lucro líquido mensal gerado exatamente no faturamento daquele degrau (zero nos pontos de equilíbrio).", align="right", down=True)
     return (
         '<div class="ef-fc-scorecard-wrap">'
         '<table class="ef-fc-scorecard">'
         "<thead><tr>"
         '<th class="col-left">Cenário</th>'
-        "<th>ROB Necessária · /DU</th>"
-        "<th>Situação / Gap vs. Forecast</th>"
-        "<th>Lucro Líq. Alvo</th>"
+        f"<th>ROB Necessária · /DU {th_rob_du}</th>"
+        f"<th>Situação / Gap vs. Forecast {th_sit}</th>"
+        f"<th>Lucro Líq. Alvo {th_ll_alvo}</th>"
         "</tr></thead>"
         f'<tbody>{"".join(rows_html)}</tbody>'
         "</table>"
@@ -866,8 +1004,13 @@ def _render_bloco_ponto_equilibrio(
     # Linha 2 — Painel lado a lado (1.08 : 1): Escada vs Forecast + Tabela HTML
     g_col, t_col = st.columns([1.08, 1.0], gap="medium")
     with g_col:
+        tip_escada = _render_tip(
+            "Linha tracejada marca o Forecast atual. Verde sólido indica degraus já superados; âmbar destaca a Meta Alvo; verde claro mostra metas superiores pendentes.",
+            align="left",
+            down=True,
+        )
         st.markdown(
-            '<div class="ef-dre-section-kicker" style="margin-top:10px;">Escada de Cenários vs. Forecast Atual</div>'
+            f'<div class="ef-dre-section-kicker" style="margin-top:10px;">Escada de Cenários vs. Forecast Atual {tip_escada}</div>'
             '<div class="ef-fc-hero-sub" style="margin-bottom:2px;">Degraus de faturamento mensal comparados à linha de corte do Forecast.</div>',
             unsafe_allow_html=True,
         )
@@ -879,8 +1022,13 @@ def _render_bloco_ponto_equilibrio(
         )
         st.plotly_chart(fig_pe, use_container_width=True, config={"displayModeBar": False})
     with t_col:
+        tip_tab_pe = _render_tip(
+            "Detalha a receita mensal, o ritmo por dia útil, a diferença frente ao Forecast e o lucro líquido esperado em cada cenário.",
+            align="left",
+            down=True,
+        )
         st.markdown(
-            '<div class="ef-dre-section-kicker" style="margin-top:10px;">Detalhamento dos Degraus &amp; Gap Acionável</div>'
+            f'<div class="ef-dre-section-kicker" style="margin-top:10px;">Detalhamento dos Degraus &amp; Gap Acionável {tip_tab_pe}</div>'
             '<div class="ef-fc-hero-sub" style="margin-bottom:6px;">Quanto falta ou sobra frente a cada patamar de equilíbrio e meta.</div>',
             unsafe_allow_html=True,
         )
@@ -944,10 +1092,32 @@ def construir_hero_cockpit_html(proj: Dict[str, Any], dias_uteis_mes: float) -> 
     else:
         gap_txt = "Meta atingida no alvo"
 
+    tip_h_rob = _render_tip(
+        "Receita Operacional Bruta projetada para o mês cheio via Venda Total FCerta × ritmo de dias úteis × fator histórico ROB/FCerta dos últimos 3 meses.",
+        align="left",
+        down=True,
+    )
+    tip_h_mc = _render_tip(
+        "Sobra da receita após deduções, CMV/CSP e demais despesas variáveis — é o valor disponível para pagar custos fixos e gerar lucro.",
+        down=True,
+    )
+    tip_h_mkp = _render_tip(
+        "Markup Geral = ROB dividida pelo custo de materiais (CMV/CSP) na mesma base operacional. Quanto maior, maior a margem bruta embutida na venda.",
+        down=True,
+    )
+    tip_h_eb = _render_tip(
+        "Geração operacional de caixa estimada antes de depreciação, resultado financeiro e impostos sobre o lucro (IRPJ/CSLL).",
+        down=True,
+    )
+    tip_h_ll = _render_tip(
+        "Resultado líquido final após depreciação, resultado financeiro e IRPJ/CSLL no Lucro Real (34% sobre LAIR positivo), mais o progresso até a meta.",
+        align="right",
+        down=True,
+    )
     c1 = (
         '<div class="ef-fc-hero">'
         '<div class="ef-fc-hero-top">'
-        '<span class="ef-fc-hero-label">Receita Operacional Bruta</span>'
+        f'<span class="ef-fc-hero-label">Receita Operacional Bruta {tip_h_rob}</span>'
         f'<span class="ef-fc-pill {rob_pill_cls}">{html.escape(rob_pill_txt)}</span>'
         '</div>'
         f'<div class="ef-fc-hero-val">{html.escape(fmt_moeda_tesouraria(rob_fc))}</div>'
@@ -960,7 +1130,7 @@ def construir_hero_cockpit_html(proj: Dict[str, Any], dias_uteis_mes: float) -> 
     c2 = (
         '<div class="ef-fc-hero">'
         '<div class="ef-fc-hero-top">'
-        '<span class="ef-fc-hero-label">Margem de Contribuição</span>'
+        f'<span class="ef-fc-hero-label">Margem de Contribuição {tip_h_mc}</span>'
         f'<span class="ef-fc-pill">{html.escape(_pct_fmt(mc_pct))} da ROB</span>'
         '</div>'
         f'<div class="ef-fc-hero-val">{html.escape(fmt_moeda_tesouraria(mc_fc))}</div>'
@@ -968,14 +1138,14 @@ def construir_hero_cockpit_html(proj: Dict[str, Any], dias_uteis_mes: float) -> 
         f'Gasto Variável: {html.escape(fmt_moeda_compacta(gvar_com_ded, com_prefixo=True))} ({html.escape(_pct_fmt(gvar_pct))})'
         '</div>'
         '<div class="ef-fc-hero-row">'
-        f'<span class="ef-fc-pill">Markup Geral: {html.escape(_fmt_markup(markup_atual))} (3M: {html.escape(_fmt_markup(markup_3m))})</span>'
+        f'<span class="ef-fc-pill">Markup Geral: {html.escape(_fmt_markup(markup_atual))} (3M: {html.escape(_fmt_markup(markup_3m))}){tip_h_mkp}</span>'
         '</div>'
         '</div>'
     )
     c3 = (
         '<div class="ef-fc-hero">'
         '<div class="ef-fc-hero-top">'
-        '<span class="ef-fc-hero-label">EBITDA Projetado</span>'
+        f'<span class="ef-fc-hero-label">EBITDA Projetado {tip_h_eb}</span>'
         f'<span class="ef-fc-pill">{html.escape(_pct_fmt(ebitda_pct))} da ROB</span>'
         '</div>'
         f'<div class="ef-fc-hero-val">{html.escape(fmt_moeda_tesouraria(ebitda_fc))}</div>'
@@ -990,7 +1160,7 @@ def construir_hero_cockpit_html(proj: Dict[str, Any], dias_uteis_mes: float) -> 
     c4 = (
         '<div class="ef-fc-hero">'
         '<div class="ef-fc-hero-top">'
-        '<span class="ef-fc-hero-label">Lucro Líquido &amp; Meta</span>'
+        f'<span class="ef-fc-hero-label">Lucro Líquido &amp; Meta {tip_h_ll}</span>'
         f'<span class="ef-fc-pill">{html.escape(_pct_fmt(ml_pct))} da ROB</span>'
         '</div>'
         f'<div class="ef-fc-hero-val">{html.escape(fmt_moeda_tesouraria(ll_fc))}</div>'
@@ -1972,6 +2142,10 @@ def _render_painel_lentes_forecast(
         LENTE_SENSIBILIDADE: ("Sensibilidade do Lucro (Alavancagem)", "Impacto no lucro líquido ao variar o faturamento."),
         LENTE_PONTE: ("Ponte de Variação do Lucro (3M → Forecast)", "O que explicou a diferença do lucro frente à média 3M."),
     }
+    help_lente = (
+        "Escolha como visualizar o resultado projetado: Fluxo (Sankey), Régua de Degraus, "
+        "Sensibilidade do Lucro ou Ponte de Variação (3M → Forecast)."
+    )
     key_sel = f"{key_prefix}_lente_ativa"
     if hasattr(st, "segmented_control"):
         sel_raw = st.segmented_control(
@@ -1979,6 +2153,7 @@ def _render_painel_lentes_forecast(
             options=list(LENTES_COCKPIT_FORECAST),
             default=LENTE_SANKEY,
             label_visibility="collapsed",
+            help=help_lente,
             key=key_sel,
         )
         lente = str(sel_raw) if sel_raw in LENTES_COCKPIT_FORECAST else LENTE_SANKEY
@@ -1988,13 +2163,15 @@ def _render_painel_lentes_forecast(
             options=list(LENTES_COCKPIT_FORECAST),
             index=0,
             label_visibility="collapsed",
+            help=help_lente,
             key=key_sel,
         )
         lente = str(sel_raw) if sel_raw in LENTES_COCKPIT_FORECAST else LENTE_SANKEY
 
     titulo, sub = subtitulos[lente]
+    tip_lente = _render_tip(_TIPS_LENTES_COCKPIT[lente], align="left", down=True)
     st.markdown(
-        f'<div class="ef-dre-section-kicker" style="margin-top:2px;">{html.escape(titulo)}</div>'
+        f'<div class="ef-dre-section-kicker" style="margin-top:2px;">{html.escape(titulo)} {tip_lente}</div>'
         f'<div class="ef-fc-hero-sub" style="margin-bottom:4px;">{html.escape(sub)}</div>',
         unsafe_allow_html=True,
     )
@@ -2077,9 +2254,10 @@ def construir_scorecard_forecast_html(proj: Dict[str, Any]) -> str:
             sub_delta = f"{_pct_fmt(rob_pct_d, com_sinal=True)}" if rob_pct_d is not None else "—"
         else:
             sub_delta = _fmt_pp(dpp, com_sinal=True)
+        tip_sc_ln = _render_tip(_TIPS_SCORECARD_LINHAS.get(nome, nome), align="left")
         rows_html.append(
             f"<tr{tr_cls}>"
-            f'<td class="col-left">{html.escape(nome)}</td>'
+            f'<td class="col-left">{html.escape(nome)} {tip_sc_ln}</td>'
             f'<td><div class="ef-fc-sc-main">{html.escape(fmt_moeda_tesouraria(m3))}</div>'
             f'<div class="ef-fc-sc-sub">{html.escape(_pct_fmt(av3))} ROB</div></td>'
             f'<td><div class="ef-fc-sc-main">{html.escape(fmt_moeda_tesouraria(fc))}</div>'
@@ -2095,21 +2273,28 @@ def construir_scorecard_forecast_html(proj: Dict[str, Any]) -> str:
     markup_3m = float(proj.get("markup_geral_3m") or 0.0)
     at_cls = "is-pos" if meta_ating >= 100.0 else ("is-warn" if meta_ating >= 70.0 else "is-neg")
 
+    th_sc_m3 = _render_tip("Média mensal dos últimos 3 meses XLSX fechados com o peso sobre a ROB.", down=True)
+    th_sc_fc = _render_tip("Projeção para o mês cheio atual com base no ritmo de DU e premissas ativas.", down=True)
+    th_sc_d = _render_tip("Variação em reais (Δ R$) e em pontos percentuais da ROB (Δ pp) frente à Média 3M.", align="right", down=True)
+    tip_ft_meta = _render_tip("Objetivo de margem líquida sobre a ROB configurado no Simulador.", align="left")
+    tip_ft_at = _render_tip("Percentual da meta de margem líquida já alcançado pelo Forecast atual.")
+    tip_ft_mkp = _render_tip("ROB dividida pelo custo de materiais (CMV/CSP) na mesma base operacional.", align="right")
+
     return (
         '<div class="ef-fc-scorecard-wrap">'
         '<table class="ef-fc-scorecard">'
         "<thead><tr>"
         '<th class="col-left">Indicador</th>'
-        "<th>Média 3M</th>"
-        "<th>Forecast</th>"
-        "<th>Δ R$ · Δ pp</th>"
+        f"<th>Média 3M {th_sc_m3}</th>"
+        f"<th>Forecast {th_sc_fc}</th>"
+        f"<th>Δ R$ · Δ pp {th_sc_d}</th>"
         "</tr></thead>"
         f'<tbody>{"".join(rows_html)}</tbody>'
         "</table>"
         '<div class="ef-fc-scorecard-foot">'
-        f'<span>Meta Margem Líq.: <strong>{html.escape(_pct_fmt(meta_pct, casas=2))}</strong></span>'
-        f'<span class="ef-fc-pill {at_cls}">Atingimento: {html.escape(_pct_fmt(meta_ating))}</span>'
-        f'<span>Markup Geral: <strong>{html.escape(_fmt_markup(markup_at))}</strong> vs {html.escape(_fmt_markup(markup_3m))} (3M)</span>'
+        f'<span>Meta Margem Líq.: <strong>{html.escape(_pct_fmt(meta_pct, casas=2))}</strong> {tip_ft_meta}</span>'
+        f'<span class="ef-fc-pill {at_cls}">Atingimento: {html.escape(_pct_fmt(meta_ating))} {tip_ft_at}</span>'
+        f'<span>Markup Geral: <strong>{html.escape(_fmt_markup(markup_at))}</strong> vs {html.escape(_fmt_markup(markup_3m))} (3M) {tip_ft_mkp}</span>'
         "</div>"
         "</div>"
     )
@@ -2118,14 +2303,15 @@ def construir_scorecard_forecast_html(proj: Dict[str, Any]) -> str:
 def construir_calibracao_3m_html(baseline_dre: Dict[str, Any]) -> List[str]:
     """Gera os 3 cards horizontais da Camada 3: Calibração do Último Trimestre (DRE × FCerta)."""
 
-    def _card(titulo: str, dre_3m: float, media: float, fc_lbl: str, fc_3m: float, diff_pct: Optional[float]) -> str:
+    def _card(titulo: str, dre_3m: float, media: float, fc_lbl: str, fc_3m: float, diff_pct: Optional[float], tip: str, align: str = "center") -> str:
         alerta = diff_pct is not None and abs(float(diff_pct)) >= 15.0
         diff_cls = "ef-fc-cal3m-diff is-alert" if alerta else "ef-fc-cal3m-diff"
         diff_txt = f"Δ {_pct_fmt(diff_pct, com_sinal=True)}" if diff_pct is not None else "Sem par FC"
+        tip_html = _render_tip(tip, align=align)
         return (
             '<div class="ef-fc-cal3m-card">'
             '<div class="ef-fc-cal3m-top">'
-            f"<span>{html.escape(titulo)}</span>"
+            f"<span>{html.escape(titulo)} {tip_html}</span>"
             f'<span class="{diff_cls}">{html.escape(diff_txt)}</span>'
             "</div>"
             f'<div class="ef-fc-cal3m-val">{html.escape(fmt_moeda_tesouraria(dre_3m))}</div>'
@@ -2144,6 +2330,8 @@ def construir_calibracao_3m_html(baseline_dre: Dict[str, Any]) -> List[str]:
             "FCerta 3M",
             float(baseline_dre.get("fc_recebimento_total_trimestre") or baseline_dre.get("faturamento_fcerta_tri", 0.0)),
             baseline_dre.get("diff_pct_recebimento"),
+            "Soma da ROB nos 3 meses XLSX fechados da DRE Gerencial comparada à Venda Total do FCerta nos mesmos 3 meses.",
+            align="left",
         ),
         _card(
             "CSP Manipulação (Últ. Trimestre)",
@@ -2152,6 +2340,7 @@ def construir_calibracao_3m_html(baseline_dre: Dict[str, Any]) -> List[str]:
             "CMV Manip. FC 3M",
             float(baseline_dre.get("cmv_manipulacao_fc_trimestre") or 0.0),
             baseline_dre.get("diff_pct_cmv_manipulacao"),
+            "Soma de CSP – Materiais/Manipulação na contabilidade (3 meses XLSX) frente ao CMV Requisição apurado no FCerta.",
         ),
         _card(
             "CMV Industrializado (Últ. Trimestre)",
@@ -2160,6 +2349,8 @@ def construir_calibracao_3m_html(baseline_dre: Dict[str, Any]) -> List[str]:
             "CMV Revenda FC 3M",
             float(baseline_dre.get("cmv_revenda_fc_trimestre") or 0.0),
             baseline_dre.get("diff_pct_cmv_revenda"),
+            "Soma de CMV – Industrializados/Revenda na contabilidade (3 meses XLSX) frente ao CMV Revenda do FCerta.",
+            align="right",
         ),
     ]
 
@@ -2283,15 +2474,24 @@ def _render_cockpit_dre_gerencial(
                 key_prefix=f"fc_dre_{pk}",
             )
         with s_col:
+            tip_sc_k = _render_tip(
+                "Resumo executivo em 6 linhas comparando a média mensal dos últimos 3 meses XLSX fechados com o Forecast do mês atual.",
+                align="left",
+                down=True,
+            )
             st.markdown(
-                '<div class="ef-dre-section-kicker" style="margin-top:4px;">Scorecard Comparativo (Média 3M × Forecast)</div>',
+                f'<div class="ef-dre-section-kicker" style="margin-top:4px;">Scorecard Comparativo (Média 3M × Forecast) {tip_sc_k}</div>',
                 unsafe_allow_html=True,
             )
             st.markdown(construir_scorecard_forecast_html(proj), unsafe_allow_html=True)
 
     # Camada 3 — Faixa 1×3: Calibração do Último Trimestre (sempre visível)
+    tip_cal_k = _render_tip(
+        "Concilia os 3 parâmetros-chave do último trimestre XLSX fechado entre a Contabilidade (DRE) e o sistema operacional (FCerta).",
+        align="left",
+    )
     st.markdown(
-        f'<div class="ef-dre-section-kicker">Calibração do Último Trimestre ({html.escape(baseline_dre["periodo_label"])} · DRE × FCerta)</div>',
+        f'<div class="ef-dre-section-kicker">Calibração do Último Trimestre ({html.escape(baseline_dre["periodo_label"])} · DRE × FCerta) {tip_cal_k}</div>',
         unsafe_allow_html=True,
     )
     cal_cards = construir_calibracao_3m_html(baseline_dre)
@@ -2329,6 +2529,15 @@ def _render_cockpit_dre_gerencial(
 
     with tab_dre:
         with ef_card():
+            tip_dre_k = _render_tip(
+                "Demonstrativo completo de resultado projetado por conta/grupo, comparando a Média Real 3M com o Forecast do mês atual em R$, % AV e variação.",
+                align="left",
+                down=True,
+            )
+            st.markdown(
+                f'<div class="ef-dre-section-kicker" style="margin-bottom:6px;">DRE Completa Projetada (Contas Analíticas) {tip_dre_k}</div>',
+                unsafe_allow_html=True,
+            )
             st.markdown(construir_tabela_forecast_html(proj["linhas_tabela"]), unsafe_allow_html=True)
             st.caption(
                 _esc_md(
@@ -2354,11 +2563,13 @@ def _render_cockpit_dre_gerencial(
                         "Dias Úteis Totais do Mês:",
                         value=float(du_mes_default),
                         min_value=1.0,
+                        help="Quantidade total de dias úteis comerciais ponderados do mês cheio (calendário comercial). Define a projeção do ritmo atual.",
                         key=f"fcdre_du_{pk}",
                     )
                     st.checkbox(
                         f"Aplicar fator histórico ROB / FCerta ({baseline_dre['fator_rob_fcerta']:.4f})".replace(".", ","),
                         value=True,
+                        help="Ajusta a Venda Total do FCerta para a escala de Receita Operacional Bruta contábil usando a relação real dos mesmos 3 meses fechados.",
                         key=f"fcdre_frob_{pk}",
                     )
                     st.checkbox(
@@ -2371,6 +2582,7 @@ def _render_cockpit_dre_gerencial(
                         "Ajuste pontual de Receita / Cenário (R$):",
                         value=0.0,
                         step=10000.0,
+                        help="Valor somado ou subtraído diretamente na ROB projetada para testar cenários otimista ou conservador.",
                         key=f"fcdre_ajrec_{pk}",
                     )
                     st.number_input(
@@ -2386,6 +2598,7 @@ def _render_cockpit_dre_gerencial(
                         "% Deduções / Impostos s/ Venda:",
                         value=float(round(baseline_dre["pct_deducoes_rob"], 4)),
                         min_value=0.0,
+                        help="Percentual da ROB consumido por tributos diretos sobre venda (PIS, COFINS, ICMS, ISS).",
                         key=f"fcdre_ded_{pk}",
                     )
                     base_vars_pct = baseline_dre.get("pct_variaveis_ex_mat_rob") or {}
@@ -2394,6 +2607,7 @@ def _render_cockpit_dre_gerencial(
                             f"% {label}:",
                             value=float(round(base_vars_pct.get(kg, 0.0), 4)),
                             min_value=0.0,
+                            help=_TIPS_VAR_DRE_SIM.get(kg, f"Percentual da ROB alocado em {label}."),
                             key=f"fcdre_var_{kg}_{pk}",
                         )
                 with c3:
@@ -2404,29 +2618,34 @@ def _render_cockpit_dre_gerencial(
                             f"{label} (R$):",
                             value=float(round(base_fix_abs.get(kf, 0.0), 2)),
                             min_value=0.0,
+                            help=_TIPS_FIX_DRE_SIM.get(kf, f"Valor mensal estimado para {label}."),
                             key=f"fcdre_fix_{kf}_{pk}",
                         )
                     st.number_input(
                         "Depreciação / Amortização (R$):",
                         value=float(round(abs(baseline_dre["depreciacao_media"]), 2)),
                         min_value=0.0,
+                        help="Despesa contábil mensal de desgaste do ativo imobilizado (reduz o LAIR, mas não sai do caixa).",
                         key=f"fcdre_dep_{pk}",
                     )
                     st.number_input(
                         "Receitas Financeiras líq. (R$):",
                         value=float(round(baseline_dre["receitas_financeiras_media"], 2)),
+                        help="Rendimentos mensais de aplicações financeiras líquidos de tributos diretos.",
                         key=f"fcdre_rfin_{pk}",
                     )
                     st.number_input(
                         "Despesas Financeiras / Emprést. (R$):",
                         value=float(round(abs(baseline_dre["despesas_financeiras_media"]), 2)),
                         min_value=0.0,
+                        help="Juros de empréstimos, tarifas e encargos financeiros fixos estimados para o mês.",
                         key=f"fcdre_dfin_{pk}",
                     )
                     st.number_input(
                         "% Juros Antecipação (ROB):",
                         value=float(round(baseline_dre["pct_juros_antecipacao_rob"], 4)),
                         min_value=0.0,
+                        help="Percentual da ROB gasto com taxas de antecipação de recebíveis de cartão.",
                         key=f"fcdre_jant_{pk}",
                     )
                     st.number_input(
@@ -2434,12 +2653,14 @@ def _render_cockpit_dre_gerencial(
                         value=float(DEFAULT_ALIQUOTA_IR_CSLL_LUCRO_REAL),
                         min_value=0.0,
                         max_value=99.0,
+                        help="Alíquota combinada aplicada sobre o LAIR positivo (padrão Lucro Real: 34%). Quando há prejuízo, o imposto projetado é R$ 0.",
                         key=f"fcdre_ir_{pk}",
                     )
                     st.number_input(
                         "Meta de Margem Líquida (%):",
                         value=float(DEFAULT_META_MARGEM_LIQUIDA),
                         min_value=0.1,
+                        help="Percentual-alvo de Lucro Líquido sobre a ROB. Atualiza a barra de progresso do Hero, a Régua de Degraus e a aba de Ponto de Equilíbrio.",
                         key=f"fcdre_meta_{pk}",
                     )
 
@@ -2472,6 +2693,7 @@ def _render_cockpit_dre_gerencial(
                 },
                 file_name=f"forecast_dre_{pk}.xlsx",
                 key=f"forecast_dl_dre_{pk}",
+                help="Exporta uma planilha Excel com 3 abas (Forecast_DRE, Ponto_Equilibrio e Parametros) refletindo as premissas ativas do simulador.",
             )
 
         _render_comparativo(
@@ -2523,10 +2745,31 @@ def _render_simulador_fluxo_caixa(
         col1, col2, col3 = st.columns(3)
         with col1:
             st.markdown("**Variáveis do Trimestre**")
-            csp_mani_tri = st.number_input("CSP Manipulação Último Tri (R$):", value=float(csp_default), key=f"fc_csp_{pk}")
-            cmv_ind_tri = st.number_input("CMV Industrializado Último Tri (R$):", value=float(cmv_ind_default), key=f"fc_cmv_ind_{pk}")
-            rec_total_tri = st.number_input("Recebimento Total Último Tri (R$):", value=float(rec_default), key=f"fc_rec_{pk}")
-            dias_uteis_mes = st.number_input("Dias Úteis Totais deste Mês:", value=float(du_mes_default), min_value=1.0, key=f"fc_du_{pk}")
+            csp_mani_tri = st.number_input(
+                "CSP Manipulação Último Tri (R$):",
+                value=float(csp_default),
+                help="Total pago de insumos de manipulação no Conta Azul nos 3 meses anteriores fechados.",
+                key=f"fc_csp_{pk}",
+            )
+            cmv_ind_tri = st.number_input(
+                "CMV Industrializado Último Tri (R$):",
+                value=float(cmv_ind_default),
+                help="Total pago de produtos de revenda/industrializados no Conta Azul nos 3 meses anteriores fechados.",
+                key=f"fc_cmv_ind_{pk}",
+            )
+            rec_total_tri = st.number_input(
+                "Recebimento Total Último Tri (R$):",
+                value=float(rec_default),
+                help="Total de recebimentos operacionais de clientes registrados no Conta Azul nos 3 meses anteriores fechados.",
+                key=f"fc_rec_{pk}",
+            )
+            dias_uteis_mes = st.number_input(
+                "Dias Úteis Totais deste Mês:",
+                value=float(du_mes_default),
+                min_value=1.0,
+                help="Total de dias úteis comerciais ponderados do mês cheio para extrapolar o ritmo atual de caixa.",
+                key=f"fc_du_{pk}",
+            )
         with col2:
             st.markdown("**% Despesas Variáveis (ROB)**")
             pct_inputs: Dict[str, float] = {}
@@ -2534,19 +2777,60 @@ def _render_simulador_fluxo_caixa(
                 if cat in ("CMV_MATERIAIS", "CSP_MATERIAIS"):
                     continue
                 default_pct = pct_sobre_rob(baseline, cat, DEFAULT_PCT_VARIAVEIS.get(cat, 0.0), somente_despesa=True)
-                pct_inputs[cat] = st.number_input(f"% {label}:", value=float(round(default_pct, 4)), key=f"fc_pct_{cat}_{pk}") / 100.0
+                pct_inputs[cat] = st.number_input(
+                    f"% {label}:",
+                    value=float(round(default_pct, 4)),
+                    help=_TIPS_VAR_CAIXA_SIM.get(cat, f"Percentual da ROB pago em {label}."),
+                    key=f"fc_pct_{cat}_{pk}",
+                ) / 100.0
         with col3:
             st.markdown("**Despesas Fixas (média mensal)**")
             fixos_inputs: Dict[str, float] = {}
             for cat, label in LINHAS_FIXAS:
-                fixos_inputs[cat] = st.number_input(f"{label} (R$):", value=float(round(abs(media_mensal_trimestre(baseline, cat)), 2)), key=f"fc_fix_{cat}_{pk}")
+                fixos_inputs[cat] = st.number_input(
+                    f"{label} (R$):",
+                    value=float(round(abs(media_mensal_trimestre(baseline, cat)), 2)),
+                    help=_TIPS_FIX_CAIXA_SIM.get(cat, f"Média mensal paga em {label}."),
+                    key=f"fc_fix_{cat}_{pk}",
+                )
             st.markdown("**Outros (manuais)**")
-            depreciacao = st.number_input("Depreciação (R$):", value=0.0, key=f"fc_dep_{pk}")
-            p_ir_csll = st.number_input("% IR e CSLL:", value=float(round(fin_defs["p_ir"], 4)), key=f"fc_ir_{pk}") / 100.0
-            rec_fin = st.number_input("Receita Financeira (R$):", value=float(round(fin_defs["rec_fin"], 2)), key=f"fc_rfin_{pk}")
-            desp_fin = st.number_input("Despesas Financeiras (R$):", value=float(round(fin_defs["desp_fin"], 2)), key=f"fc_dfin_{pk}")
-            p_juros_ant = st.number_input("% Juros Antecipação:", value=float(round(fin_defs["p_juros"], 4)), key=f"fc_juros_{pk}") / 100.0
-            meta_pct = st.number_input("Meta de Margem Líquida (%):", value=float(DEFAULT_META_MARGEM_LIQUIDA), min_value=0.01, key=f"fc_meta_{pk}") / 100.0
+            depreciacao = st.number_input(
+                "Depreciação (R$):",
+                value=0.0,
+                help="No regime de caixa costuma ficar em R$ 0,00; ajuste apenas se quiser deduzir desgaste contábil estimado.",
+                key=f"fc_dep_{pk}",
+            )
+            p_ir_csll = st.number_input(
+                "% IR e CSLL:",
+                value=float(round(fin_defs["p_ir"], 4)),
+                help="Percentual sobre a ROB reservado para pagamentos de IRPJ e CSLL no regime de caixa.",
+                key=f"fc_ir_{pk}",
+            ) / 100.0
+            rec_fin = st.number_input(
+                "Receita Financeira (R$):",
+                value=float(round(fin_defs["rec_fin"], 2)),
+                help="Média mensal de rendimentos financeiros recebidos no Conta Azul.",
+                key=f"fc_rfin_{pk}",
+            )
+            desp_fin = st.number_input(
+                "Despesas Financeiras (R$):",
+                value=float(round(fin_defs["desp_fin"], 2)),
+                help="Média mensal de juros e despesas financeiras pagas no Conta Azul.",
+                key=f"fc_dfin_{pk}",
+            )
+            p_juros_ant = st.number_input(
+                "% Juros Antecipação:",
+                value=float(round(fin_defs["p_juros"], 4)),
+                help="Percentual da ROB pago em juros de antecipação de recebíveis no caixa.",
+                key=f"fc_juros_{pk}",
+            ) / 100.0
+            meta_pct = st.number_input(
+                "Meta de Margem Líquida (%):",
+                value=float(DEFAULT_META_MARGEM_LIQUIDA),
+                min_value=0.01,
+                help="Percentual-alvo de margem líquida de caixa sobre a ROB.",
+                key=f"fc_meta_{pk}",
+            ) / 100.0
 
     if dias_uteis_periodo == 0:
         st.error("Erro: Período Atual tem 0 Dias Úteis mapeados.")
@@ -2607,7 +2891,15 @@ def _render_simulador_fluxo_caixa(
     markup_fc = rob_fc / abs(denom_mat_fc) if denom_mat_fc != 0 else 0.0
     markup_tri = rob_tri / abs(cmv_mat_tri + csp_mat_tri) if (cmv_mat_tri + csp_mat_tri) != 0 else 0.0
 
-    st.markdown("### Demonstração de Resultado (Projeção · Fluxo de Caixa)")
+    tip_dre_cx = _render_tip(
+        "DRE projetada no regime de caixa (entradas e saídas efetivamente pagas/recebidas no Conta Azul, sem provisões contábeis automáticas).",
+        align="left",
+    )
+    st.markdown(
+        f'<h3 style="margin:6px 0 8px 0;color:var(--ef-label);font-size:18px;font-weight:700;">'
+        f'Demonstração de Resultado (Projeção · Fluxo de Caixa) {tip_dre_cx}</h3>',
+        unsafe_allow_html=True,
+    )
     k1, k2, k3 = st.columns(3, gap="small")
     with k1:
         kpi_card("Markup Geral (Trimestre)", f"{markup_tri:.2f}x", tip="ROB ÷ |CMV+CSP| no trimestre.")
@@ -2617,6 +2909,7 @@ def _render_simulador_fluxo_caixa(
         kpi_card(
             "% da Meta Atingida",
             _pct_fmt(meta_atingida * 100.0),
+            tip="Margem líquida projetada em regime de caixa dividida pela meta de margem líquida configurada.",
             delta=f"Meta {_pct_fmt(meta_pct * 100.0)}",
             delta_dir="up" if meta_atingida >= 1 else ("down" if meta_atingida < 0.8 else "flat"),
         )
@@ -2703,6 +2996,7 @@ def _render_simulador_fluxo_caixa(
         {"DRE_Projetada": df_dre},
         file_name=f"forecast_caixa_{pk}.xlsx",
         key=f"forecast_dl_caixa_{pk}",
+        help="Exporta a tabela da DRE projetada em regime de caixa (Conta Azul) para Excel.",
     )
 
 
@@ -2736,6 +3030,7 @@ def render_forecast(
             options=opcoes_fonte,
             index=0,
             label_visibility="collapsed",
+            help="Escolha a base de cálculo: DRE Gerencial (regime de competência contábil, com depreciação, provisões e Lucro Real 34%) ou Fluxo de Caixa (regime de caixa do Conta Azul).",
             key="fc_fonte_baseline",
         )
 
@@ -2795,7 +3090,15 @@ def render_forecast(
             )
             _render_trimestre_fechado(df_historico, loja_selecionada, fmt_br)
             with ef_card():
-                st.subheader("Simulador DRE Projetada · Fluxo de Caixa")
+                tip_sim_cx = _render_tip(
+                    "Alternativa em regime de caixa baseada no Conta Azul: útil para comparar desembolsos e recebimentos reais com a visão contábil.",
+                    align="left",
+                )
+                st.markdown(
+                    f'<h3 style="margin:0 0 4px 0;color:var(--ef-label);font-size:18px;font-weight:700;">'
+                    f'Simulador DRE Projetada · Fluxo de Caixa {tip_sim_cx}</h3>',
+                    unsafe_allow_html=True,
+                )
                 if not tem_dre:
                     st.caption(_esc_md("Base DRE Gerencial (XLSX) indisponível neste ambiente — exibindo fallback Fluxo de Caixa."))
                 _render_simulador_fluxo_caixa(
@@ -2814,7 +3117,15 @@ def render_forecast(
 
     # --- Análise Estatística (Histórico Oficial FCerta) ---
     with ef_card():
-        st.subheader("2. Análise Estatística (Histórico Oficial FCerta)")
+        tip_est = _render_tip(
+            "Analisa o histórico mensal oficial fechado no FCerta para acompanhar a evolução de vendas, margem bruta e tendência linear estatística.",
+            align="left",
+        )
+        st.markdown(
+            f'<h3 style="margin:0 0 6px 0;color:var(--ef-label);font-size:18px;font-weight:700;">'
+            f'2. Análise Estatística (Histórico Oficial FCerta) {tip_est}</h3>',
+            unsafe_allow_html=True,
+        )
 
         df_agrupado_mes = (
             df_meses_cheios.groupby("Mês/Ano")
@@ -2829,6 +3140,7 @@ def render_forecast(
 
         omitir_ultimo = st.toggle(
             "Omitir último mês da análise (usar se o mês atual estiver incompleto)",
+            help="Quando ativado, exclui o último mês parcial da série para evitar viés de queda artificial na linha de tendência e na projeção.",
             key="fc_omitir_ultimo",
         )
         if eh_parcial and omitir_ultimo:
@@ -2842,6 +3154,14 @@ def render_forecast(
             st.warning("É necessário histórico de pelo menos 2 meses.")
             return
 
+        tip_g1 = _render_tip(
+            "Série mensal oficial do FCerta comparando faturamento bruto (Venda Total) e Margem Bruta em cada mês fechado.",
+            align="left",
+        )
+        st.markdown(
+            f'<div class="ef-dre-section-kicker" style="margin:6px 0 2px 0;">Histórico Mensal: Venda Total × Margem Bruta {tip_g1}</div>',
+            unsafe_allow_html=True,
+        )
         dark = _theme_type() == "dark"
         fig_meses = go.Figure()
         fig_meses.add_trace(
@@ -2920,6 +3240,14 @@ def render_forecast(
                     textposition=["top center", "bottom center"][: len(y_futuro_reg)],
                     cliponaxis=False,
                 )
+            )
+            tip_g2 = _render_tip(
+                "Regressão linear simples (OLS) sobre os meses oficiais com projeção estatística para +2 meses. Diferente do Simulador de DRE, não considera dias úteis nem premissas manuais.",
+                align="left",
+            )
+            st.markdown(
+                f'<div class="ef-dre-section-kicker" style="margin:6px 0 2px 0;">Tendência Linear &amp; Projeção Estatística (+2 meses) {tip_g2}</div>',
+                unsafe_allow_html=True,
             )
             aplicar_tema_plotly(fig_forecast)
             todos_y = [float(v) for v in (y_vendas + y_tendencia) if pd.notna(v)]

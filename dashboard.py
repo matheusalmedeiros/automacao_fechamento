@@ -110,6 +110,10 @@ from src.tesouraria_metrics import (
     carregar_ultimo_sync_tesouraria,
 )
 from src.tesouraria_sheets_sync import executar_sync_sob_demanda
+from src.balancete_patrimonial import (
+    carregar_contas_balancete,
+    carregar_serie_patrimonial,
+)
 from src.dre_metrics import (
     carregar_conciliacao_oficial_gerencial,
     carregar_cruzamento_dre_bi,
@@ -358,6 +362,41 @@ def carregar_dre_cruzamento_ui(
     ano: int | None = None,
 ) -> dict:
     return dict(_carregar_dre_cruzamento_cached(_sqlite_cache_key(DB_PATH), visao, ano))
+
+
+@st.cache_data(show_spinner=False, max_entries=4)
+def _carregar_serie_balanco_cached(cache_key: tuple[int, int, int, int]) -> pd.DataFrame:
+    return carregar_serie_patrimonial(DB_PATH)
+
+
+def carregar_serie_balanco_ui() -> pd.DataFrame:
+    return _carregar_serie_balanco_cached(_sqlite_cache_key(DB_PATH)).copy()
+
+
+@st.cache_data(show_spinner=False, max_entries=4)
+def _carregar_contas_balanco_cached(
+    cache_key: tuple[int, int, int, int],
+    competencia: str,
+    grupo: str | None,
+    nivel_max: int | None,
+) -> pd.DataFrame:
+    return carregar_contas_balancete(
+        competencia,
+        DB_PATH,
+        grupo=grupo,
+        nivel_max=nivel_max,
+    )
+
+
+def carregar_contas_balanco_ui(
+    competencia: str,
+    *,
+    grupo: str | None = None,
+    nivel_max: int | None = None,
+) -> pd.DataFrame:
+    return _carregar_contas_balanco_cached(
+        _sqlite_cache_key(DB_PATH), competencia, grupo, nivel_max
+    ).copy()
 
 
 @st.cache_data(show_spinner=False, max_entries=4)
@@ -1742,12 +1781,18 @@ if df_geral.empty:
             render_tesouraria(None, None, None, carregar_tesouraria_bloco_mensal, erro_carga=str(err_tes))
     elif pagina == "dre":
         try:
+            try:
+                _serie_bal = carregar_serie_balanco_ui()
+            except Exception:
+                _serie_bal = pd.DataFrame()
             render_dre(
                 carregar_dre_resumo("GERENCIAL"),
                 carregar_dre_resumo("OFICIAL"),
                 carregar_dre_arvore_ui,
                 carregar_dre_conciliacao_ui,
                 carregar_dre_cruzamento_ui,
+                serie_balanco_df=_serie_bal,
+                carregar_contas_balanco_fn=carregar_contas_balanco_ui,
             )
         except Exception as err_dre:
             render_dre(
@@ -1841,12 +1886,18 @@ else:
             render_tesouraria(None, None, None, carregar_tesouraria_bloco_mensal, erro_carga=str(err_tes))
     elif pagina == "dre":
         try:
+            try:
+                _serie_bal = carregar_serie_balanco_ui()
+            except Exception:
+                _serie_bal = pd.DataFrame()
             render_dre(
                 carregar_dre_resumo("GERENCIAL"),
                 carregar_dre_resumo("OFICIAL"),
                 carregar_dre_arvore_ui,
                 carregar_dre_conciliacao_ui,
                 carregar_dre_cruzamento_ui,
+                serie_balanco_df=_serie_bal,
+                carregar_contas_balanco_fn=carregar_contas_balanco_ui,
             )
         except Exception as err_dre:
             render_dre(

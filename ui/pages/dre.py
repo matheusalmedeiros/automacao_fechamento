@@ -11,6 +11,7 @@ import streamlit as st
 
 from src.dre_contabil_sync import DEFAULT_DRE_VISAO, TOLERANCIA_XLSX
 from ui.components import ef_card, esc_md, kpi_card
+from ui.pages.balanco_patrimonial import render_balanco_patrimonial
 from ui.pages.tesouraria import fmt_mes_curto, fmt_moeda_compacta, fmt_moeda_tesouraria
 from ui.theme import (
     ACCENT,
@@ -831,6 +832,8 @@ def render_dre(
     carregar_cruzamento_fn: Callable[..., Dict[str, Any]],
     *,
     erro_carga: str = "",
+    serie_balanco_df: Optional[pd.DataFrame] = None,
+    carregar_contas_balanco_fn: Optional[Callable[..., pd.DataFrame]] = None,
 ) -> None:
     """Renderiza a aba completa Contabilidade (DRE) com fallback gracioso para base vazia."""
     if erro_carga:
@@ -1047,11 +1050,12 @@ def render_dre(
         else:
             st.caption("Sem dados suficientes para a janela selecionada.")
 
-    # --- D. 3 Sub-abas internas ---
-    tab_dem, tab_conc, tab_aud = st.tabs([
+    # --- D. 4 Sub-abas internas ---
+    tab_dem, tab_conc, tab_aud, tab_bal = st.tabs([
         "Demonstrativo (DRE)",
         "Conciliação Oficial ↔ Gerencial",
         "Auditoria Cruzada (DRE × FCerta × Conta Azul)",
+        "Balanço Patrimonial",
     ])
     with tab_dem:
         _render_subaba_demonstrativo(
@@ -1074,4 +1078,9 @@ def render_dre(
             visao=visao,
             ano_sel=ano_sel,
             carregar_cruzamento_fn=carregar_cruzamento_fn,
+        )
+    with tab_bal:
+        render_balanco_patrimonial(
+            serie_balanco_df,
+            carregar_contas_balanco_fn,
         )

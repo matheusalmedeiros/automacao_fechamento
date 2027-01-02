@@ -116,6 +116,7 @@ from src.dre_metrics import (
     carregar_dre_arvore,
     carregar_dre_resumo_mensal,
 )
+from src.forecast_baseline import baseline_trimestre_dre_gerencial
 from src.plano_contas import LIMITE_ALTO_RISCO
 from src.report_executivo import (
     gerar_excel_fechamento_bytes,
@@ -357,6 +358,15 @@ def carregar_dre_cruzamento_ui(
     ano: int | None = None,
 ) -> dict:
     return dict(_carregar_dre_cruzamento_cached(_sqlite_cache_key(DB_PATH), visao, ano))
+
+
+@st.cache_data(show_spinner=False, max_entries=4)
+def _carregar_baseline_dre_forecast_cached(cache_key: tuple[int, int, int, int]) -> dict:
+    return baseline_trimestre_dre_gerencial(DB_PATH, visao="GERENCIAL", n_meses=3)
+
+
+def carregar_baseline_dre_forecast() -> dict:
+    return dict(_carregar_baseline_dre_forecast_cached(_sqlite_cache_key(DB_PATH)))
 
 
 def _status_icon(status: str) -> str:
@@ -1865,6 +1875,10 @@ else:
     elif pagina == "fpna":
         render_fpna(render_aba_conciliacao_fpna)
     elif pagina == "forecast":
+        try:
+            baseline_dre_fc = carregar_baseline_dre_forecast()
+        except Exception:
+            baseline_dre_fc = None
         render_forecast(
             df_historico,
             df_atual,
@@ -1876,5 +1890,6 @@ else:
             df_caixa=df_caixa_global,
             calcular_variacao_fn=calcular_variacao,
             loja_selecionada=loja_selecionada,
+            baseline_dre=baseline_dre_fc,
         )
 

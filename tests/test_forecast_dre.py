@@ -1,0 +1,618 @@
+"""Testes offline do Forecast calibrado com DRE Gerencial, Lucro Real e Ponto de Equilíbrio."""
+
+from __future__ import annotations
+
+import ast
+import builtins
+import sqlite3
+from pathlib import Path
+from typing import Any
+from unittest.mock import patch
+
+import pandas as pd
+import pytest
+
+from src.dre_contabil_sync import sincronizar_dre_contabil
+from src.forecast_baseline import (
+    DEFAULT_ALIQUOTA_IR_CSLL_LUCRO_REAL,
+    DEFAULT_META_MARGEM_LIQUIDA,
+    GRUPOS_FIXOS_DRE_FORECAST,
+    GRUPOS_VARIAVEIS_DRE_FORECAST,
+    baseline_trimestre_dre_gerencial,
+    calcular_ponto_equilibrio,
+    projetar_dre_forecast,
+)
+from tests.test_dre_contabil import _FakePdfReader, _criar_xlsx_sintetico
+from ui.pages import forecast as fc_page
+
+RAIZ = Path(__file__).resolve().parent.parent
+_PLOTLY_AZUIS = (
+    "#636efa",
+    "#1f77b4",
+    "#4c78a8",
+    "#00b4d8",
+    "#0ea5e9",
+    "#3b82f6",
+    "#2563eb",
+)
+
+
+class _FakeCtx:
+    def __enter__(self) -> "_FakeCtx":
+        return self
+
+    def __exit__(self, *_args: Any) -> bool:
+        return False
+
+
+class _FakeStForecast:
+    """Mock mínimo de Streamlit capaz de executar render_forecast em múltiplos modos."""
+
+    def __init__(self, overrides: dict[str, Any] | None = None) -> None:
+        self.session_state: dict[str, Any] = {}
+        self._overrides = dict(overrides or {})
+        self.markdowns: list[str] = []
+        self.captions: list[str] = []
+        self.infos: list[str] = []
+        self.successes: list[str] = []
+        self.warnings: list[str] = []
+        self.errors: list[str] = []
+        self.charts: list[Any] = []
+        self.dataframes: list[Any] = []
+        self.downloads: list[str] = []
+
+    def columns(self, spec: Any, **_kw: Any) -> list[_FakeCtx]:
+        n = spec if isinstance(spec, int) else len(spec)
+        return [_FakeCtx() for _ in range(n)]
+
+    def container(self, **_kw: Any) -> _FakeCtx:
+        return _FakeCtx()
+
+    def expander(self, _label: str, **_kw: Any) -> _FakeCtx:
+        return _FakeCtx()
+
+    def selectbox(
+        self,
+        label: str,
+        options: list[Any],
+        index: int = 0,
+        key: str | None = None,
+        format_func: Any = None,
+        **_kw: Any,
+    ) -> Any:
+        opts = list(options)
+        if key and key in self._overrides:
+            return self._overrides[key]
+        if label in self._overrides:
+            return self._overrides[label]
+        if format_func is not None and opts:
+            _ = [format_func(o) for o in opts]
+        return opts[index] if opts else None
+
+    def number_input(
+        self,
+        label: str,
+        value: float = 0.0,
+        key: str | None = None,
+        **_kw: Any,
+    ) -> float:
+        if key and key in self._overrides:
+            return float(self._overrides[key])
+        if label in self._overrides:
+            return float(self._overrides[label])
+        return float(value)
+
+    def checkbox(
+        self,
+        label: str,
+        value: bool = False,
+        key: str | None = None,
+        **_kw: Any,
+    ) -> bool:
+        if key and key in self._overrides:
+            return bool(self._overrides[key])
+        if label in self._overrides:
+            return bool(self._overrides[label])
+        return bool(value)
+
+    def toggle(
+        self,
+        label: str,
+        value: bool = False,
+        key: str | None = None,
+        **_kw: Any,
+    ) -> bool:
+        if key and key in self._overrides:
+            return bool(self._overrides[key])
+        if key and key in self.session_state:
+            return bool(self.session_state[key])
+        if label in self._overrides:
+            return bool(self._overrides[label])
+        return bool(value)
+
+    def subheader(self, _body: str, **_kw: Any) -> None:
+        return None
+
+    def markdown(self, body: str, **_kw: Any) -> None:
+        self.markdowns.append(str(body))
+
+    def caption(self, body: str, **_kw: Any) -> None:
+        self.captions.append(str(body))
+
+    def info(self, body: str, **_kw: Any) -> None:
+        self.infos.append(str(body))
+
+    def success(self, body: str, **_kw: Any) -> None:
+        self.successes.append(str(body))
+
+    def warning(self, body: str, **_kw: Any) -> None:
+        self.warnings.append(str(body))
+
+    def error(self, body: str, **_kw: Any) -> None:
+        self.errors.append(str(body))
+
+    def plotly_chart(self, fig: Any, **_kw: Any) -> None:
+        self.charts.append(fig)
+
+    def dataframe(self, df: Any, **_kw: Any) -> None:
+        self.dataframes.append(df)
+
+    def download_button(self, label: str, **_kw: Any) -> bool:
+        self.downloads.append(str(label))
+        return False
+
+
+def _preparar_db_forecast_sintetico(tmp_path: Path) -> Path:
+    """Cria DB temporário com 01–08/2026 XLSX (+ SUBGRUPO fixo sem filhas) e 09/2026 PDF_PRELIMINAR."""
+    dre_dir = tmp_path / "dre_fc"
+    db = tmp_path / "forecast_dre.db"
+    lock = tmp_path / "forecast_dre.lock"
+
+    _criar_xlsx_sintetico(
+        dre_dir / "2026" / "2026.08" / "Eficácia - 202608 - Demonstrações Contábeis Gerenciais.xlsx",
+        2026,
+        list(range(1, 9)),
+        escala=1.0,
+    )
+    pdf_fake = (
+        dre_dir
+        / "2026"
+        / "2026.09"
+        / "Eficácia - 20261027 - Apresentação por Competência - Demonstrações Contábeis Gerenciais.pptx.pdf"
+    )
+    pdf_fake.parent.mkdir(parents=True, exist_ok=True)
+    pdf_fake.write_bytes(b"%PDF-1.4 mock")
+
+    conn = sqlite3.connect(db)
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS resultados_consolidados (
+            "Data Fim" TEXT,
+            "Venda Total" REAL,
+            "CMV Revenda" REAL,
+            "CMV Requisicao Final" REAL
+        )
+        """
+    )
+    for m in range(1, 10):
+        ultimo_dia = 28 if m == 2 else (30 if m in (4, 6, 9) else 31)
+        conn.execute(
+            "INSERT INTO resultados_consolidados VALUES (?, ?, ?, ?)",
+            (f"{ultimo_dia:02d}/{m:02d}/2026", 100000.0 + m * 1000.0, 2000.0, 18000.0),
+        )
+    conn.commit()
+    conn.close()
+
+    with patch("src.dre_contabil_sync.pypdf.PdfReader", _FakePdfReader):
+        res = sincronizar_dre_contabil(dre_dir, db, lock_path=lock)
+    assert len(res["arquivos"]) == 2
+
+    # Injeta exatamente o padrão real do Excel: SUBGRUPO fixo sem linhas ANALITICA filhas
+    conn = sqlite3.connect(db)
+    for ym in ("2026-06", "2026-07", "2026-08"):
+        soma_antiga = conn.execute(
+            """
+            SELECT COALESCE(SUM(valor), 0.0) FROM dre_contabil_linhas
+            WHERE ano_mes = ? AND visao = 'GERENCIAL'
+              AND grupo = 'CUSTO E DESPESAS FIXOS' AND subgrupo = 'DESPESAS COMERCIAIS'
+              AND tipo_linha = 'ANALITICA'
+            """,
+            (ym,),
+        ).fetchone()[0]
+        conn.execute(
+            """
+            DELETE FROM dre_contabil_linhas
+            WHERE ano_mes = ? AND visao = 'GERENCIAL'
+              AND grupo = 'CUSTO E DESPESAS FIXOS' AND subgrupo = 'DESPESAS COMERCIAIS'
+            """,
+            (ym,),
+        )
+        conn.execute(
+            """
+            INSERT INTO dre_contabil_linhas (
+                ano_mes, visao, ordem, codigo_conta, descricao, grupo, subgrupo,
+                nivel, tipo_linha, regime, fixo_variavel, valor,
+                fonte_tipo, precisao, arquivo_origem, hash_origem
+            ) VALUES (?, 'GERENCIAL', 999, NULL, 'DESPESAS COMERCIAIS',
+                      'CUSTO E DESPESAS FIXOS', 'DESPESAS COMERCIAIS',
+                      2, 'SUBGRUPO', 'NAO_INFORMADO', 'FIXO', -28000.0,
+                      'XLSX', 'CENTAVOS', 'sintetico.xlsx', 'abc123')
+            """,
+            (ym,),
+        )
+        delta_fixo = -28000.0 - float(soma_antiga)
+        conn.execute(
+            """
+            UPDATE dre_contabil_mensal
+            SET despesas_fixas = ROUND(despesas_fixas + ?, 2),
+                ebitda = ROUND(ebitda + ?, 2),
+                resultado_liquido = ROUND(resultado_liquido + ?, 2)
+            WHERE ano_mes = ? AND visao = 'GERENCIAL'
+            """,
+            (delta_fixo, delta_fixo, delta_fixo, ym),
+        )
+        # Garante também uma depreciação real diferente de zero
+        conn.execute(
+            """
+            UPDATE dre_contabil_mensal
+            SET depreciacao = -11500.0
+            WHERE ano_mes = ? AND visao = 'GERENCIAL'
+            """,
+            (ym,),
+        )
+    conn.commit()
+    conn.close()
+    return db
+
+
+def _df_historico_sintetico() -> pd.DataFrame:
+    linhas = []
+    for m, (dt_s, du, venda, cmv_req, cmv_rev) in enumerate(
+        [
+            ("30/06/2026", 21.0, 1_400_000.0, 240_000.0, 25_000.0),
+            ("31/07/2026", 22.8, 1_500_000.0, 260_000.0, 30_000.0),
+            ("31/08/2026", 21.4, 1_480_000.0, 255_000.0, 28_000.0),
+            ("25/09/2026", 17.8, 1_210_000.0, 210_000.0, 22_000.0),
+        ],
+        start=1,
+    ):
+        dt = pd.to_datetime(dt_s, format="%d/%m/%Y")
+        linhas.append(
+            {
+                "Nome da Loja": "Loja Matriz",
+                "Mês/Ano": dt.strftime("%m/%Y"),
+                "Data Fim": dt_s,
+                "Data Fim DT": dt,
+                "Qtde Dias Uteis": du,
+                "Venda Total": venda,
+                "Venda Revenda": venda * 0.15,
+                "Venda Requisição": venda * 0.85,
+                "DESC VER": 0.0,
+                "DESC REQ": 0.0,
+                "CMV Requisicao Final": cmv_req,
+                "CMV Revenda": cmv_rev,
+                "Margem Bruta Total": venda - (cmv_req + cmv_rev),
+            }
+        )
+    return pd.DataFrame(linhas)
+
+
+def test_baseline_dre_gerencial_seleciona_apenas_xlsx_e_evita_dupla_contagem(
+    tmp_path: Path,
+) -> None:
+    db_vazio = tmp_path / "vazio.db"
+    sqlite3.connect(db_vazio).close()
+    assert baseline_trimestre_dre_gerencial(db_vazio)["disponivel"] is False
+    assert baseline_trimestre_dre_gerencial(tmp_path / "inexistente.db")["disponivel"] is False
+
+    db = _preparar_db_forecast_sintetico(tmp_path)
+    base = baseline_trimestre_dre_gerencial(db)
+
+    assert base["disponivel"] is True
+    # Ignora 2026-09 (PDF_PRELIMINAR) e usa exatamente os últimos 3 XLSX
+    assert base["meses"] == ["2026-06", "2026-07", "2026-08"]
+    assert base["periodo_label"] == "06/2026–08/2026"
+
+    # Zero dupla contagem nas despesas variáveis ex-materiais e inclusão do SUBGRUPO fixo sem filhas
+    soma_var = sum(base["var_ex_mat_medias"].values())
+    esperado_var = base["despesas_variaveis_total_media"] - base["cmv_csp_contabil_media"]
+    assert abs(soma_var - esperado_var) <= 0.02
+
+    assert set(base["fixos_medias"].keys()) == {k for k, _ in GRUPOS_FIXOS_DRE_FORECAST}
+    assert base["fixos_medias"]["DESPESAS COMERCIAIS"] == pytest.approx(-28000.0, abs=0.01)
+    soma_fix = sum(base["fixos_medias"].values())
+    assert abs(soma_fix - base["despesas_fixas_total_media"]) <= 0.01
+
+    assert base["depreciacao_media"] == pytest.approx(-11500.0, abs=0.01)
+    assert base["fator_rob_fcerta"] > 0
+    assert base["fator_csp_cmv_fcerta"] > 0
+
+
+def test_projetar_dre_cmv_fcerta_padrao_lucro_real_e_markup() -> None:
+    baseline = {
+        "rob_media": 1_500_000.0,
+        "deducoes_media": -90_000.0,
+        "rl_media": 1_410_000.0,
+        "cmv_csp_contabil_media": -390_000.0,
+        "cmv_total_fcerta_media": 300_000.0,
+        "despesas_variaveis_total_media": -690_000.0,
+        "mc_media": 720_000.0,
+        "despesas_fixas_total_media": -500_000.0,
+        "ebitda_media": 220_000.0,
+        "depreciacao_media": -12_000.0,
+        "receitas_financeiras_media": 200.0,
+        "despesas_financeiras_media": -10_000.0,
+        "juros_antecipacao_media": -20_000.0,
+        "resultado_financeiro_media": -29_800.0,
+        "irpj_csll_media": -50_000.0,
+        "resultado_liquido_media": 128_200.0,
+        "pct_deducoes_rob": 6.0,
+        "pct_variaveis_ex_mat_rob": {k: (20.0 if k == "MARKETING_DIGITAL" else 0.0) for k, _ in GRUPOS_VARIAVEIS_DRE_FORECAST},
+        "var_ex_mat_medias": {k: (-300_000.0 if k == "MARKETING_DIGITAL" else 0.0) for k, _ in GRUPOS_VARIAVEIS_DRE_FORECAST},
+        "fixos_medias": {k: (-500_000.0 if k == "CSP - PESSOAL" else 0.0) for k, _ in GRUPOS_FIXOS_DRE_FORECAST},
+        "fixos_abs_medias": {k: (500_000.0 if k == "CSP - PESSOAL" else 0.0) for k, _ in GRUPOS_FIXOS_DRE_FORECAST},
+        "pct_juros_antecipacao_rob": 1.0,
+        "fator_rob_fcerta": 1.0,
+        "fator_csp_cmv_fcerta": 1.3,
+    }
+
+    # CMV FCerta puro (default) com LAIR positivo -> IR/CSLL = 34% sobre LAIR
+    proj_fc = projetar_dre_forecast(
+        baseline=baseline,
+        faturamento_atual=800_000.0,
+        cmv_req_atual=130_000.0,
+        cmv_rev_atual=20_000.0,
+        du_decorridos=10.0,
+        du_mes_total=20.0,
+        ajustar_cmv_pelo_csp=False,
+        aliquota_ir_csll_pct=DEFAULT_ALIQUOTA_IR_CSLL_LUCRO_REAL,
+        meta_margem_liquida_pct=DEFAULT_META_MARGEM_LIQUIDA,
+    )
+    assert proj_fc["cmv_fonte"] == "FCERTA"
+    assert proj_fc["rob_fc"] == pytest.approx(1_600_000.0)
+    assert proj_fc["cmv_total_fc"] == pytest.approx(-300_000.0)
+    assert proj_fc["markup_geral_fc"] == pytest.approx(round(1_600_000.0 / 300_000.0, 2))
+    assert proj_fc["lair_fc"] > 0
+    assert proj_fc["ir_csll_fc"] == pytest.approx(-round(proj_fc["lair_fc"] * 0.34, 2), abs=0.02)
+    assert proj_fc["meta_atingida_pct"] == pytest.approx(
+        round((proj_fc["margem_liquida_rob_pct"] / DEFAULT_META_MARGEM_LIQUIDA) * 100.0, 1),
+        abs=0.1,
+    )
+
+    # Toggle CSP Contábil aplica fator_csp_cmv_fcerta (1.3x)
+    proj_csp = projetar_dre_forecast(
+        baseline=baseline,
+        faturamento_atual=800_000.0,
+        cmv_req_atual=130_000.0,
+        cmv_rev_atual=20_000.0,
+        du_decorridos=10.0,
+        du_mes_total=20.0,
+        ajustar_cmv_pelo_csp=True,
+    )
+    assert proj_csp["cmv_fonte"] == "CSP_CONTABIL"
+    assert proj_csp["cmv_total_fc"] == pytest.approx(-390_000.0)
+
+    # LAIR negativo -> IRPJ/CSLL = R$ 0,00 no Lucro Real
+    proj_prej = projetar_dre_forecast(
+        baseline=baseline,
+        faturamento_atual=200_000.0,
+        cmv_req_atual=60_000.0,
+        cmv_rev_atual=10_000.0,
+        du_decorridos=10.0,
+        du_mes_total=20.0,
+        ajustar_cmv_pelo_csp=False,
+    )
+    assert proj_prej["lair_fc"] < 0
+    assert proj_prej["ir_csll_fc"] == 0.0
+    assert proj_prej["lucro_liquido_fc"] == proj_prej["lair_fc"]
+
+
+def test_calcular_ponto_equilibrio_gross_up_e_divisao_zero() -> None:
+    mc_pct = 55.0
+    fixo = -780_000.0
+    depr = -12_000.0
+    res_fin = -33_000.0
+    aliq = 34.0
+    du = 21.8
+    rec_proj = 1_650_000.0
+
+    pe = calcular_ponto_equilibrio(
+        mc_pct_rob=mc_pct,
+        gasto_fixo=fixo,
+        depreciacao=depr,
+        resultado_financeiro_liquido=res_fin,
+        aliquota_ir_csll_pct=aliq,
+        dias_uteis_mes=du,
+        receita_projetada=rec_proj,
+        meta_custom_pct=7.4,
+    )
+    assert pe["viavel"] is True
+    assert pe["pe_ebitda_mes"] == pytest.approx(780_000.0 / 0.55, abs=0.05)
+    assert pe["pe_ebitda_du"] == pytest.approx(pe["pe_ebitda_mes"] / du, abs=0.05)
+    base_contabil = 780_000.0 + 12_000.0 + 33_000.0
+    assert pe["pe_lucro_mes"] == pytest.approx(base_contabil / 0.55, abs=0.05)
+    assert pe["pe_lucro_du"] == pytest.approx(pe["pe_lucro_mes"] / du, abs=0.05)
+    assert pe["margem_seguranca_lucro_pct"] == pytest.approx(
+        ((rec_proj - pe["pe_lucro_mes"]) / rec_proj) * 100.0, abs=0.05
+    )
+
+    # Prova numérica round-trip do gross-up Lucro Real para 5%, 7,4%, 10% e 15%
+    degraus_meta = {d["meta_pct"]: d for d in pe["degraus"] if d["meta_pct"] > 0}
+    assert set(degraus_meta.keys()) == {5.0, 7.4, 10.0, 15.0}
+    for m_pct, d in degraus_meta.items():
+        assert d["viavel"] is True
+        r_nec = d["receita_necessaria"]
+        lair = r_nec * (mc_pct / 100.0) - base_contabil
+        ll = lair * (1.0 - aliq / 100.0)
+        assert (ll / r_nec) * 100.0 == pytest.approx(m_pct, abs=0.01)
+
+    # Proteção contra divisão por zero (MC% <= 0)
+    pe_zero = calcular_ponto_equilibrio(
+        mc_pct_rob=0.0,
+        gasto_fixo=fixo,
+        depreciacao=depr,
+        resultado_financeiro_liquido=res_fin,
+    )
+    assert pe_zero["viavel"] is False
+    assert pe_zero["pe_ebitda_mes"] is None
+    assert pe_zero["status_ritmo"] == "INVIAVEL"
+
+    # Proteção quando meta_lair_frac >= mc_frac (ex.: MC%=10%, Meta=15% -> gross-up 22,7% > 10%)
+    pe_baixo = calcular_ponto_equilibrio(
+        mc_pct_rob=10.0,
+        gasto_fixo=fixo,
+        depreciacao=depr,
+        resultado_financeiro_liquido=res_fin,
+        aliquota_ir_csll_pct=34.0,
+        meta_custom_pct=15.0,
+    )
+    meta_15 = [d for d in pe_baixo["degraus"] if d["meta_pct"] == 15.0][0]
+    assert meta_15["viavel"] is False
+    assert meta_15["receita_necessaria"] is None
+
+
+def test_render_forecast_modos_dre_caixa_fallback_ast_e_sem_azul_plotly(
+    tmp_path: Path,
+) -> None:
+    db = _preparar_db_forecast_sintetico(tmp_path)
+    baseline = baseline_trimestre_dre_gerencial(db)
+    df_hist = _df_historico_sintetico()
+    df_atual = df_hist[df_hist["Mês/Ano"] == "09/2026"].copy()
+    df_ant = df_hist[df_hist["Mês/Ano"] == "08/2026"].copy()
+    dt_base = pd.to_datetime("25/09/2026", format="%d/%m/%Y")
+
+    def _fmt_br(val: float, prefix: str = "R$ ", precision: int = 2) -> str:
+        s = f"{abs(float(val)):,.{precision}f}".replace(",", "X").replace(".", ",").replace("X", ".")
+        return f"-{prefix}{s}" if float(val) < 0 else f"{prefix}{s}"
+
+    # 1. Modo padrão DRE Gerencial
+    st_dre = _FakeStForecast()
+    with (
+        patch.object(fc_page, "st", st_dre),
+        patch.object(fc_page, "listar_meses_caixa", return_value=[]),
+        patch.object(fc_page, "carregar_lancamentos_caixa", return_value=pd.DataFrame()),
+        patch("ui.components.st", st_dre),
+        patch("ui.export_excel.st", st_dre),
+    ):
+        fc_page.render_forecast(
+            df_historico=df_hist,
+            df_atual=df_atual,
+            periodo_selecionado="25/09/2026",
+            dt_base=dt_base,
+            fmt_br=_fmt_br,
+            df_ant=df_ant,
+            periodo_anterior="31/08/2026",
+            df_caixa=pd.DataFrame(),
+            loja_selecionada="Toda a Rede",
+            baseline_dre=baseline,
+        )
+    assert not st_dre.errors
+    assert len(st_dre.charts) >= 2
+    assert any("ef-dre-table" in m for m in st_dre.markdowns)
+    assert any("PE EBITDA = 0" in m for m in st_dre.markdowns)
+
+    # Zero azul padrão do Plotly em todos os gráficos renderizados no modo DRE
+    for fig in st_dre.charts:
+        fig_json = fig.to_json().lower()
+        for azul in _PLOTLY_AZUIS:
+            assert azul not in fig_json, f"Azul padrão do Plotly detectado: {azul}"
+
+    # 2. Modo secundário Fluxo de Caixa (a 1 clique)
+    st_caixa = _FakeStForecast({"fc_fonte_baseline": fc_page.FONTE_CAIXA})
+    with (
+        patch.object(fc_page, "st", st_caixa),
+        patch.object(fc_page, "listar_meses_caixa", return_value=[]),
+        patch.object(fc_page, "carregar_lancamentos_caixa", return_value=pd.DataFrame()),
+        patch("ui.components.st", st_caixa),
+        patch("ui.export_excel.st", st_caixa),
+    ):
+        fc_page.render_forecast(
+            df_historico=df_hist,
+            df_atual=df_atual,
+            periodo_selecionado="25/09/2026",
+            dt_base=dt_base,
+            fmt_br=_fmt_br,
+            df_ant=df_ant,
+            periodo_anterior="31/08/2026",
+            df_caixa=pd.DataFrame(),
+            loja_selecionada="Toda a Rede",
+            baseline_dre=baseline,
+        )
+    assert not st_caixa.errors
+    assert len(st_caixa.dataframes) >= 1
+
+    # 3. Fallback gracioso quando baseline_dre está indisponível
+    st_fb = _FakeStForecast()
+    with (
+        patch.object(fc_page, "st", st_fb),
+        patch.object(fc_page, "listar_meses_caixa", return_value=[]),
+        patch.object(fc_page, "carregar_lancamentos_caixa", return_value=pd.DataFrame()),
+        patch("ui.components.st", st_fb),
+        patch("ui.export_excel.st", st_fb),
+    ):
+        fc_page.render_forecast(
+            df_historico=df_hist,
+            df_atual=df_atual,
+            periodo_selecionado="25/09/2026",
+            dt_base=dt_base,
+            fmt_br=_fmt_br,
+            loja_selecionada="Toda a Rede",
+            baseline_dre={"disponivel": False},
+        )
+    assert not st_fb.errors
+    assert any("indisponível" in c for c in st_fb.captions)
+
+    # 4. Varredura AST conservadora (zero nomes indefinidos)
+    builtin_names = set(dir(builtins)) | {"__file__", "__name__", "__doc__", "__package__"}
+    for arq in (
+        RAIZ / "src" / "forecast_baseline.py",
+        RAIZ / "ui" / "pages" / "forecast.py",
+        RAIZ / "dashboard.py",
+    ):
+        tree = ast.parse(arq.read_text(encoding="utf-8"), filename=str(arq))
+        definidos = set(builtin_names)
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                definidos.add(node.name)
+                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    for a in (
+                        list(node.args.posonlyargs)
+                        + list(node.args.args)
+                        + list(node.args.kwonlyargs)
+                    ):
+                        definidos.add(a.arg)
+                    if node.args.vararg:
+                        definidos.add(node.args.vararg.arg)
+                    if node.args.kwarg:
+                        definidos.add(node.args.kwarg.arg)
+            elif isinstance(node, ast.Import):
+                for al in node.names:
+                    definidos.add(al.asname or al.name.split(".")[0])
+            elif isinstance(node, ast.ImportFrom):
+                for al in node.names:
+                    definidos.add(al.asname or al.name)
+            elif isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store):
+                definidos.add(node.id)
+            elif isinstance(node, ast.ExceptHandler) and node.name:
+                definidos.add(node.name)
+            elif isinstance(node, ast.comprehension):
+                if isinstance(node.target, ast.Name):
+                    definidos.add(node.target.id)
+                elif isinstance(node.target, (ast.Tuple, ast.List)):
+                    for el in node.target.elts:
+                        if isinstance(el, ast.Name):
+                            definidos.add(el.id)
+            elif isinstance(node, ast.Lambda):
+                for a in (
+                    list(node.args.posonlyargs)
+                    + list(node.args.args)
+                    + list(node.args.kwonlyargs)
+                ):
+                    definidos.add(a.arg)
+
+        indefinidos = {
+            node.id
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load) and node.id not in definidos
+        }
+        assert not indefinidos, f"Possíveis NameErrors em {arq.name}: {sorted(indefinidos)}"

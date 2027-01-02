@@ -293,9 +293,9 @@ def construir_fig_evolucao_patrimonial(
             )
 
     fig.update_layout(
-        margin=dict(t=36, b=72, l=64, r=18),
+        margin=dict(t=36, b=72, l=72, r=18),
         legend=dict(orientation="h", yanchor="top", y=-0.18, x=0, xanchor="left"),
-        yaxis=dict(title="", showgrid=True),
+        yaxis=dict(title="", tickprefix="R$ ", showgrid=True),
         xaxis=dict(showgrid=False, tickangle=-35 if len(xs) > 14 else 0),
     )
     _desativar_spikes_e_hover_unico(fig)
@@ -369,14 +369,21 @@ def construir_fig_liquidez_giro(
     for tr in fig.data:
         tr.update(hovertemplate="%{hovertext}<extra></extra>")
 
-    # Linha horizontal de equilíbrio de curto prazo (1,00×)
+    # Faixa suave de alerta abaixo de 1,00× + linha horizontal de equilíbrio de curto prazo
+    fig.add_hrect(
+        y0=0.0,
+        y1=1.0,
+        fillcolor=_hex_to_rgba(DANGER, 0.10 if dark else 0.06),
+        line_width=0,
+        layer="below",
+    )
     fig.add_hline(y=1.0, line_dash="dash", line_color=cor_ref, line_width=1.4)
     fig.add_annotation(
-        x=0.99,
+        x=0.01,
         y=1.0,
         xref="paper",
         yref="y",
-        xanchor="right",
+        xanchor="left",
         yanchor="bottom",
         text="Equilíbrio CP (1,00×)",
         showarrow=False,
@@ -453,28 +460,33 @@ def construir_fig_composicao_balanco(
     denom_pp = max(forn + obrig_tt + emp_tot + outros_pass + pl_pos, pass_tot + pl_pos, 1e-9)
 
     segmentos = [
-        # Lado Ativo
-        ("Disponibilidades", "Estrutura do Ativo", disp, denom_at, MINT_BRIGHT if dark else MINT, cor_dark_txt),
-        ("Clientes / Cartões", "Estrutura do Ativo", rec, denom_at, ACCENT, CARD),
-        ("Estoques", "Estrutura do Ativo", est, denom_at, MINT if dark else FOREST, cor_card_txt),
-        ("Créditos Tributários", "Estrutura do Ativo", cred_trib, denom_at, _hex_to_rgba(MINT, 0.45), cor_dark_txt),
-        ("Outros AC", "Estrutura do Ativo", outros_ac, denom_at, _hex_to_rgba(MUTED_DARK if dark else MUTED, 0.45), cor_dark_txt),
-        ("Imobilizado / ANC", "Estrutura do Ativo", anc_val, denom_at, _hex_to_rgba(FOREST if not dark else BORDER_DARK, 0.78), CARD),
-        # Lado Passivo + PL
-        ("Fornecedores", "Origem (Passivo + PL)", forn, denom_pp, DELTA_NEG_DARK if dark else _hex_to_rgba(DANGER, 0.85), BG_DARK if dark else CARD),
-        ("Obrig. Trab. & Trib.", "Origem (Passivo + PL)", obrig_tt, denom_pp, _hex_to_rgba(DELTA_NEG_DARK, 0.65), cor_dark_txt),
-        ("Empréstimos (CP + LP)", "Origem (Passivo + PL)", emp_tot, denom_pp, _hex_to_rgba(DANGER if not dark else DELTA_NEG_DARK, 0.48), cor_dark_txt),
-        ("Credores / Outros Pass.", "Origem (Passivo + PL)", outros_pass, denom_pp, _hex_to_rgba(MUTED_DARK if dark else MUTED, 0.52), cor_dark_txt),
-        ("PL Ajustado", "Origem (Passivo + PL)", pl_pos, denom_pp, MINT if dark else FOREST, cor_card_txt),
+        # Lado Ativo (ordem esquerda → direita)
+        ("Disponibilidades", "Disponib.", "Estrutura do Ativo", disp, denom_at, MINT_BRIGHT if dark else MINT, cor_dark_txt),
+        ("Clientes / Cartões", "Clientes/Cartões", "Estrutura do Ativo", rec, denom_at, _hex_to_rgba(MINT, 0.65) if dark else _hex_to_rgba(ACCENT, 0.72), BG_DARK if dark else CARD),
+        ("Estoques", "Estoques", "Estrutura do Ativo", est, denom_at, ACCENT if dark else FOREST, CARD),
+        ("Créditos Tributários", "Créd. Trib.", "Estrutura do Ativo", cred_trib, denom_at, _hex_to_rgba(MINT, 0.40), cor_dark_txt),
+        ("Outros AC", "Outros AC", "Estrutura do Ativo", outros_ac, denom_at, _hex_to_rgba(MUTED_DARK if dark else MUTED, 0.45), cor_dark_txt),
+        ("Imobilizado / ANC", "Imobilizado/ANC", "Estrutura do Ativo", anc_val, denom_at, BORDER_DARK if dark else _hex_to_rgba(FOREST, 0.52), CARD),
+        # Lado Passivo + PL (ordem esquerda → direita; PL Ajustado distinto de Estoques)
+        ("Fornecedores", "Fornecedores", "Origem (Passivo + PL)", forn, denom_pp, DELTA_NEG_DARK if dark else _hex_to_rgba(DANGER, 0.85), BG_DARK if dark else CARD),
+        ("Obrig. Trab. & Trib.", "Obrig. Trab./Trib.", "Origem (Passivo + PL)", obrig_tt, denom_pp, _hex_to_rgba(DELTA_NEG_DARK, 0.65), cor_dark_txt),
+        ("Empréstimos (CP + LP)", "Empréstimos", "Origem (Passivo + PL)", emp_tot, denom_pp, _hex_to_rgba(DANGER if not dark else DELTA_NEG_DARK, 0.48), cor_dark_txt),
+        ("Credores / Outros Pass.", "Credores/Outros", "Origem (Passivo + PL)", outros_pass, denom_pp, _hex_to_rgba(MUTED_DARK if dark else MUTED, 0.52), cor_dark_txt),
+        ("PL Ajustado", "PL Ajustado", "Origem (Passivo + PL)", pl_pos, denom_pp, MINT_BRIGHT if dark else ACCENT, BG_DARK if dark else CARD),
     ]
 
     fig = go.Figure()
-    for nome, barra, valor, denom, cor, txt_cor in segmentos:
+    for nome, nome_curto, barra, valor, denom, cor, txt_cor in segmentos:
         pct = (valor / denom) * 100.0
         pct_at = (valor / max(at, 1e-9)) * 100.0
         if pct <= 0.01:
             continue
-        lbl_seg = f"{_fmt_pct(pct, casas=0)}" if pct >= 9.0 else ""
+        if pct >= 10.0:
+            lbl_seg = f"{nome_curto}<br>{_fmt_pct(pct, casas=0)}"
+        elif pct >= 6.0:
+            lbl_seg = f"{_fmt_pct(pct, casas=0)}"
+        else:
+            lbl_seg = ""
         hv = (
             f"<b>{nome}</b> ({barra})<br>"
             f"Competência: {competencia_label or _fmt_comp_br(str(row.get('competencia') or ''))}<br>"
@@ -517,7 +529,15 @@ def construir_fig_composicao_balanco(
 
     fig.update_layout(
         margin=dict(t=32, b=104, l=140, r=20),
-        legend=dict(orientation="h", yanchor="top", y=-0.20, x=0, xanchor="left", font=dict(size=10)),
+        legend=dict(
+            orientation="h",
+            traceorder="normal",
+            yanchor="top",
+            y=-0.20,
+            x=0,
+            xanchor="left",
+            font=dict(size=10),
+        ),
         xaxis=dict(range=[0.0, 100.0], ticksuffix="%", showgrid=True),
         yaxis=dict(showgrid=False),
     )
@@ -898,243 +918,250 @@ def render_balanco_patrimonial(
         )
         return
 
-    df_ord = serie_df.copy().sort_values("competencia").reset_index(drop=True)
-    comps_asc = [str(c) for c in df_ord["competencia"].tolist()]
-    comps_desc = list(reversed(comps_asc))
-    labels_comp = {c: _fmt_comp_br(c) for c in comps_asc}
+    def _render_conteudo_balanco() -> None:
+        df_ord = serie_df.copy().sort_values("competencia").reset_index(drop=True)
+        comps_asc = [str(c) for c in df_ord["competencia"].tolist()]
+        comps_desc = list(reversed(comps_asc))
+        labels_comp = {c: _fmt_comp_br(c) for c in comps_asc}
 
-    # --- A. Barra Superior de Controles & Status de Base ---
-    c_sel, c_cmp, c_status = st.columns([1.2, 1.2, 2.8], gap="small")
-    with c_sel:
-        comp_sel = str(
-            st.selectbox(
-                "Competência",
-                options=comps_desc,
-                index=0,
-                format_func=lambda x: labels_comp.get(x, x),
-                help="Selecione o mês de referência do Balancete Patrimonial (padrão: competência mais recente ingerida).",
-                key="bal_comp_sel",
-            )
-        )
-    idx_sel = comps_asc.index(comp_sel) if comp_sel in comps_asc else len(comps_asc) - 1
-    comp_cmp_default = comps_asc[idx_sel - 1] if idx_sel > 0 else comp_sel
-    opcoes_cmp = [c for c in comps_desc if c != comp_sel] or [comp_sel]
-    idx_cmp_def = opcoes_cmp.index(comp_cmp_default) if comp_cmp_default in opcoes_cmp else 0
-    with c_cmp:
-        comp_cmp = str(
-            st.selectbox(
-                "Comparar com",
-                options=opcoes_cmp,
-                index=idx_cmp_def,
-                format_func=lambda x: labels_comp.get(x, x),
-                help="Escolha a competência de comparação (padrão: mês imediatamente anterior disponível; também permite comparar contra 05/2023 ou YoY).",
-                key="bal_comp_cmp",
-            )
-        )
-
-    row_atual = df_ord.loc[df_ord["competencia"] == comp_sel].iloc[0].to_dict()
-    row_comp_df = df_ord.loc[df_ord["competencia"] == comp_cmp]
-    row_comp = row_comp_df.iloc[0].to_dict() if not row_comp_df.empty else None
-    label_atual = _fmt_comp_br(comp_sel)
-    label_cmp = _fmt_comp_br(comp_cmp)
-
-    diff_eq = _float_seguro(row_atual.get("diff_equacao"))
-    eq_ok = abs(diff_eq) <= TOLERANCIA_EQUACAO
-    badge_eq_cls = "ef-dre-badge-ok" if eq_ok else "ef-dre-badge-err"
-    badge_eq_txt = (
-        f"Equação Patrimonial: OK (Diff {fmt_moeda_tesouraria(diff_eq)})"
-        if eq_ok
-        else f"Equação Patrimonial: DIVERGENTE ({fmt_moeda_tesouraria(diff_eq)})"
-    )
-    lacunas = detectar_lacunas_competencias(comps_asc)
-    lacunas_html = (
-        f'<div class="ef-dre-audit-sub">Lacunas pendentes de PDF: {html.escape(", ".join(_fmt_comp_br(c) for c in lacunas))}</div>'
-        if lacunas
-        else ""
-    )
-    janela_txt = f"{_fmt_comp_br(comps_asc[0])}–{_fmt_comp_br(comps_asc[-1])} · {len(comps_asc)} meses"
-    with c_status:
-        st.markdown(
-            '<div style="padding-top:18px;display:flex;flex-wrap:wrap;align-items:center;gap:8px;">'
-            f'<span class="ef-dre-ctx-pill">{html.escape(janela_txt)}</span>'
-            f'<span class="{badge_eq_cls}">{html.escape(badge_eq_txt)}</span>'
-            "</div>"
-            f"{lacunas_html}",
-            unsafe_allow_html=True,
-        )
-
-    # --- B. Camada 1 — Hero 1×4 ---
-    hero_cards = construir_hero_balanco_html(row_atual, row_comp, label_comp=label_cmp)
-    h_cols = st.columns(4, gap="small")
-    for col, c_html in zip(h_cols, hero_cards):
-        with col:
-            st.markdown(c_html, unsafe_allow_html=True)
-
-    # --- C. Camada 2 — Painel Assimétrico (1.15 : 1) ---
-    with ef_card():
-        g_col, s_col = st.columns([1.15, 1.0], gap="medium")
-        with g_col:
-            help_lente = (
-                "Alterne entre a evolução histórica do balanço, os índices de liquidez "
-                "e a composição percentual de Ativo vs Passivo + PL."
-            )
-            if hasattr(st, "segmented_control"):
-                lente_raw = st.segmented_control(
-                    "Lente do Balanço",
-                    options=list(LENTES_BALANCO),
-                    default=LENTE_EVOLUCAO,
-                    label_visibility="collapsed",
-                    help=help_lente,
-                    key="bal_lente_ativa",
-                )
-                lente = str(lente_raw) if lente_raw in LENTES_BALANCO else LENTE_EVOLUCAO
-            else:
-                lente_raw = st.selectbox(
-                    "Lente do Balanço",
-                    options=list(LENTES_BALANCO),
+        # --- A. Barra Superior de Controles & Status de Base ---
+        c_sel, c_cmp, c_status = st.columns([1.2, 1.2, 2.8], gap="small")
+        with c_sel:
+            comp_sel = str(
+                st.selectbox(
+                    "Competência",
+                    options=comps_desc,
                     index=0,
-                    label_visibility="collapsed",
-                    help=help_lente,
-                    key="bal_lente_ativa",
+                    format_func=lambda x: labels_comp.get(x, x),
+                    help="Selecione o mês de referência do Balancete Patrimonial (padrão: competência mais recente ingerida).",
+                    key="bal_comp_sel",
                 )
-                lente = str(lente_raw) if lente_raw in LENTES_BALANCO else LENTE_EVOLUCAO
+            )
+        idx_sel = comps_asc.index(comp_sel) if comp_sel in comps_asc else len(comps_asc) - 1
+        comp_cmp_default = comps_asc[idx_sel - 1] if idx_sel > 0 else comp_sel
+        opcoes_cmp = [c for c in comps_desc if c != comp_sel] or [comp_sel]
+        idx_cmp_def = opcoes_cmp.index(comp_cmp_default) if comp_cmp_default in opcoes_cmp else 0
+        with c_cmp:
+            comp_cmp = str(
+                st.selectbox(
+                    "Comparar com",
+                    options=opcoes_cmp,
+                    index=idx_cmp_def,
+                    format_func=lambda x: labels_comp.get(x, x),
+                    help="Escolha a competência de comparação (padrão: mês imediatamente anterior disponível; também permite comparar contra 05/2023 ou YoY).",
+                    key="bal_comp_cmp",
+                )
+            )
 
-            tip_lente = _render_tip(_TIPS_LENTES_BALANCO[lente], align="left", down=True)
+        row_atual = df_ord.loc[df_ord["competencia"] == comp_sel].iloc[0].to_dict()
+        row_comp_df = df_ord.loc[df_ord["competencia"] == comp_cmp]
+        row_comp = row_comp_df.iloc[0].to_dict() if not row_comp_df.empty else None
+        label_atual = _fmt_comp_br(comp_sel)
+        label_cmp = _fmt_comp_br(comp_cmp)
+
+        diff_eq = _float_seguro(row_atual.get("diff_equacao"))
+        eq_ok = abs(diff_eq) <= TOLERANCIA_EQUACAO
+        badge_eq_cls = "ef-dre-badge-ok" if eq_ok else "ef-dre-badge-err"
+        badge_eq_txt = (
+            f"Equação Patrimonial: OK (Diff {fmt_moeda_tesouraria(diff_eq)})"
+            if eq_ok
+            else f"Equação Patrimonial: DIVERGENTE ({fmt_moeda_tesouraria(diff_eq)})"
+        )
+        lacunas = detectar_lacunas_competencias(comps_asc)
+        lacunas_html = (
+            f'<div class="ef-dre-audit-sub">Lacunas pendentes de PDF: {html.escape(", ".join(_fmt_comp_br(c) for c in lacunas))}</div>'
+            if lacunas
+            else ""
+        )
+        janela_txt = f"{_fmt_comp_br(comps_asc[0])}–{_fmt_comp_br(comps_asc[-1])} · {len(comps_asc)} meses"
+        with c_status:
             st.markdown(
-                f'<div class="ef-dre-section-kicker" style="margin-top:4px;">{html.escape(lente)} {tip_lente}</div>',
+                '<div style="padding-top:18px;display:flex;flex-wrap:wrap;align-items:center;gap:8px;">'
+                f'<span class="ef-dre-ctx-pill">{html.escape(janela_txt)}</span>'
+                f'<span class="{badge_eq_cls}">{html.escape(badge_eq_txt)}</span>'
+                "</div>"
+                f"{lacunas_html}",
                 unsafe_allow_html=True,
             )
-            if lente == LENTE_LIQUIDEZ:
-                fig = construir_fig_liquidez_giro(df_ord, competencia_sel=comp_sel)
-            elif lente == LENTE_COMPOSICAO:
-                fig = construir_fig_composicao_balanco(row_atual, competencia_label=label_atual)
-            else:
-                fig = construir_fig_evolucao_patrimonial(df_ord, competencia_sel=comp_sel)
-            st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
 
-        with s_col:
-            tip_sc = _render_tip(
-                "Comparativo hierárquico entre as competências selecionadas com valores em R$, peso sobre o Ativo Total (% AT) e variação em R$ e pp.",
+        # --- B. Camada 1 — Hero 1×4 ---
+        hero_cards = construir_hero_balanco_html(row_atual, row_comp, label_comp=label_cmp)
+        h_cols = st.columns(4, gap="small")
+        for col, c_html in zip(h_cols, hero_cards):
+            with col:
+                st.markdown(c_html, unsafe_allow_html=True)
+
+        # --- C. Camada 2 — Painel Assimétrico (1.15 : 1) ---
+        with ef_card():
+            g_col, s_col = st.columns([1.15, 1.0], gap="medium")
+            with g_col:
+                help_lente = (
+                    "Alterne entre a evolução histórica do balanço, os índices de liquidez "
+                    "e a composição percentual de Ativo vs Passivo + PL."
+                )
+                if hasattr(st, "segmented_control"):
+                    lente_raw = st.segmented_control(
+                        "Lente do Balanço",
+                        options=list(LENTES_BALANCO),
+                        default=LENTE_EVOLUCAO,
+                        label_visibility="collapsed",
+                        help=help_lente,
+                        key="bal_lente_ativa",
+                    )
+                    lente = str(lente_raw) if lente_raw in LENTES_BALANCO else LENTE_EVOLUCAO
+                else:
+                    lente_raw = st.selectbox(
+                        "Lente do Balanço",
+                        options=list(LENTES_BALANCO),
+                        index=0,
+                        label_visibility="collapsed",
+                        help=help_lente,
+                        key="bal_lente_ativa",
+                    )
+                    lente = str(lente_raw) if lente_raw in LENTES_BALANCO else LENTE_EVOLUCAO
+
+                tip_lente = _render_tip(_TIPS_LENTES_BALANCO[lente], align="left", down=True)
+                st.markdown(
+                    f'<div class="ef-dre-section-kicker" style="margin-top:4px;">{html.escape(lente)} {tip_lente}</div>',
+                    unsafe_allow_html=True,
+                )
+                if lente == LENTE_LIQUIDEZ:
+                    fig = construir_fig_liquidez_giro(df_ord, competencia_sel=comp_sel)
+                elif lente == LENTE_COMPOSICAO:
+                    fig = construir_fig_composicao_balanco(row_atual, competencia_label=label_atual)
+                else:
+                    fig = construir_fig_evolucao_patrimonial(df_ord, competencia_sel=comp_sel)
+                st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
+
+            with s_col:
+                tip_sc = _render_tip(
+                    "Comparativo hierárquico entre as competências selecionadas com valores em R$, peso sobre o Ativo Total (% AT) e variação em R$ e pp.",
+                    align="left",
+                    down=True,
+                )
+                st.markdown(
+                    f'<div class="ef-dre-section-kicker" style="margin-top:4px;">Scorecard Patrimonial Comparativo {tip_sc}</div>',
+                    unsafe_allow_html=True,
+                )
+                st.markdown(
+                    construir_scorecard_balanco_html(
+                        row_atual,
+                        row_comp,
+                        label_atual=label_atual,
+                        label_comp=label_cmp,
+                    ),
+                    unsafe_allow_html=True,
+                )
+
+        # --- D. Camada 3 — Balancete Hierárquico Auditável & Exportação Excel ---
+        with ef_card():
+            tip_det = _render_tip(
+                "Consulta auditável das contas do Balancete Analítico ingerido do PDF oficial da contabilidade, com saldo anterior, movimentação e saldo final.",
                 align="left",
                 down=True,
             )
             st.markdown(
-                f'<div class="ef-dre-section-kicker" style="margin-top:4px;">Scorecard Patrimonial Comparativo {tip_sc}</div>',
+                f'<div class="ef-dre-section-kicker" style="margin-bottom:6px;">Balancete Hierárquico Auditável · {html.escape(label_atual)} {tip_det}</div>',
                 unsafe_allow_html=True,
             )
-            st.markdown(
-                construir_scorecard_balanco_html(
-                    row_atual,
-                    row_comp,
-                    label_atual=label_atual,
-                    label_comp=label_cmp,
-                ),
-                unsafe_allow_html=True,
+            f_grp, f_vis, f_bsc, f_exp = st.columns([1.2, 1.5, 2.0, 1.3], gap="small")
+            with f_grp:
+                grp_lbl = st.selectbox(
+                    "Grupo",
+                    options=list(_GRUPOS_FILTRO.keys()),
+                    index=0,
+                    help="Filtra o balancete por grande grupo contábil (Ativo, Passivo, PL ou Resultado).",
+                    key="bal_det_grupo",
+                )
+            with f_vis:
+                vis_lbl = st.selectbox(
+                    "Visão",
+                    options=[_VISAO_SINTETICA, _VISAO_ANALITICA],
+                    index=0,
+                    help="Sintéticas N1–N3 mostra a árvore resumida executiva; Todas as Contas exibe também as contas analíticas folha.",
+                    key="bal_det_visao",
+                )
+            with f_bsc:
+                busca = st.text_input(
+                    "Buscar código ou descrição",
+                    value="",
+                    placeholder="Ex.: 1.01.04 ou Estoque",
+                    help="Filtra instantaneamente por código de classificação (ex.: 2.01.03) ou trecho da descrição da conta.",
+                    key="bal_det_busca",
+                )
+
+            df_full = (
+                carregar_contas_fn(comp_sel, grupo=None, nivel_max=None)
+                if carregar_contas_fn is not None
+                else pd.DataFrame()
+            )
+            df_filtrado = df_full.copy() if df_full is not None and not df_full.empty else pd.DataFrame()
+            grupo_cod = _GRUPOS_FILTRO.get(grp_lbl)
+            if not df_filtrado.empty and grupo_cod:
+                df_filtrado = df_filtrado[df_filtrado["grupo"] == grupo_cod]
+            if not df_filtrado.empty and vis_lbl == _VISAO_SINTETICA:
+                df_filtrado = df_filtrado[pd.to_numeric(df_filtrado["nivel"], errors="coerce") <= 3]
+            q = _norm_busca(busca)
+            if not df_filtrado.empty and q:
+                mask = df_filtrado.apply(
+                    lambda r: q in _norm_busca(f"{r.get('classificacao', '')} {r.get('descricao', '')}"),
+                    axis=1,
+                )
+                df_filtrado = df_filtrado[mask]
+
+            planilhas_xlsx = montar_planilhas_excel_balanco(
+                row_atual,
+                row_comp,
+                df_full if df_full is not None else pd.DataFrame(),
+                label_atual=label_atual,
+                label_comp=label_cmp,
+            )
+            with f_exp:
+                st.markdown('<div style="height:26px;"></div>', unsafe_allow_html=True)
+                download_excel_button(
+                    "Exportar Excel (.xlsx)",
+                    planilhas_xlsx,
+                    file_name=f"balanco_patrimonial_{comp_sel}.xlsx",
+                    key=f"bal_dl_xlsx_{comp_sel}",
+                    help="Baixa planilha Excel em PT-BR com 2 abas: Resumo & Indicadores e Balancete Completo da competência selecionada.",
+                )
+
+            if df_filtrado.empty:
+                st.caption(esc_md("Nenhuma conta encontrada para os filtros selecionados."))
+            elif vis_lbl == _VISAO_ANALITICA and len(df_filtrado) > _LIMITE_LINHAS_HTML_BALANCETE:
+                at_den = max(abs(_float_seguro(row_atual.get("ativo_total"))), 1e-9)
+                df_show = pd.DataFrame(
+                    [
+                        {
+                            "Classificação": str(r.get("classificacao") or ""),
+                            "Descrição": str(r.get("descricao") or ""),
+                            "Saldo Anterior": fmt_moeda_tesouraria(r.get("saldo_anterior")),
+                            "Débitos": fmt_moeda_tesouraria(r.get("debitos")),
+                            "Créditos": fmt_moeda_tesouraria(r.get("creditos")),
+                            "Saldo Atual": fmt_moeda_tesouraria(r.get("saldo_atual")),
+                            "% Ativo": _fmt_pct((_float_seguro(r.get("saldo_atual")) / at_den) * 100.0),
+                        }
+                        for r in df_filtrado.to_dict(orient="records")
+                    ]
+                )
+                st.dataframe(df_show, use_container_width=True, hide_index=True)
+            else:
+                st.markdown(
+                    construir_tabela_balancete_html(
+                        df_filtrado,
+                        ativo_total=_float_seguro(row_atual.get("ativo_total")),
+                    ),
+                    unsafe_allow_html=True,
+                )
+            st.caption(
+                esc_md(
+                    f"Exibindo {len(df_filtrado)} conta(s) · Convenção algébrica: Ativo D+ (redutoras negativas); "
+                    "Passivo, PL e Resultado C+ (despesas/prejuízos negativos)."
+                )
             )
 
-    # --- D. Camada 3 — Balancete Hierárquico Auditável & Exportação Excel ---
-    with ef_card():
-        tip_det = _render_tip(
-            "Consulta auditável das contas do Balancete Analítico ingerido do PDF oficial da contabilidade, com saldo anterior, movimentação e saldo final.",
-            align="left",
-            down=True,
-        )
-        st.markdown(
-            f'<div class="ef-dre-section-kicker" style="margin-bottom:6px;">Balancete Hierárquico Auditável · {html.escape(label_atual)} {tip_det}</div>',
-            unsafe_allow_html=True,
-        )
-        f_grp, f_vis, f_bsc, f_exp = st.columns([1.2, 1.5, 2.0, 1.3], gap="small")
-        with f_grp:
-            grp_lbl = st.selectbox(
-                "Grupo",
-                options=list(_GRUPOS_FILTRO.keys()),
-                index=0,
-                help="Filtra o balancete por grande grupo contábil (Ativo, Passivo, PL ou Resultado).",
-                key="bal_det_grupo",
-            )
-        with f_vis:
-            vis_lbl = st.selectbox(
-                "Visão",
-                options=[_VISAO_SINTETICA, _VISAO_ANALITICA],
-                index=0,
-                help="Sintéticas N1–N3 mostra a árvore resumida executiva; Todas as Contas exibe também as contas analíticas folha.",
-                key="bal_det_visao",
-            )
-        with f_bsc:
-            busca = st.text_input(
-                "Buscar código ou descrição",
-                value="",
-                placeholder="Ex.: 1.01.04 ou Estoque",
-                help="Filtra instantaneamente por código de classificação (ex.: 2.01.03) ou trecho da descrição da conta.",
-                key="bal_det_busca",
-            )
-
-        df_full = (
-            carregar_contas_fn(comp_sel, grupo=None, nivel_max=None)
-            if carregar_contas_fn is not None
-            else pd.DataFrame()
-        )
-        df_filtrado = df_full.copy() if df_full is not None and not df_full.empty else pd.DataFrame()
-        grupo_cod = _GRUPOS_FILTRO.get(grp_lbl)
-        if not df_filtrado.empty and grupo_cod:
-            df_filtrado = df_filtrado[df_filtrado["grupo"] == grupo_cod]
-        if not df_filtrado.empty and vis_lbl == _VISAO_SINTETICA:
-            df_filtrado = df_filtrado[pd.to_numeric(df_filtrado["nivel"], errors="coerce") <= 3]
-        q = _norm_busca(busca)
-        if not df_filtrado.empty and q:
-            mask = df_filtrado.apply(
-                lambda r: q in _norm_busca(f"{r.get('classificacao', '')} {r.get('descricao', '')}"),
-                axis=1,
-            )
-            df_filtrado = df_filtrado[mask]
-
-        planilhas_xlsx = montar_planilhas_excel_balanco(
-            row_atual,
-            row_comp,
-            df_full if df_full is not None else pd.DataFrame(),
-            label_atual=label_atual,
-            label_comp=label_cmp,
-        )
-        with f_exp:
-            st.markdown('<div style="height:26px;"></div>', unsafe_allow_html=True)
-            download_excel_button(
-                "Exportar Excel (.xlsx)",
-                planilhas_xlsx,
-                file_name=f"balanco_patrimonial_{comp_sel}.xlsx",
-                key=f"bal_dl_xlsx_{comp_sel}",
-                help="Baixa planilha Excel em PT-BR com 2 abas: Resumo & Indicadores e Balancete Completo da competência selecionada.",
-            )
-
-        if df_filtrado.empty:
-            st.caption(esc_md("Nenhuma conta encontrada para os filtros selecionados."))
-        elif vis_lbl == _VISAO_ANALITICA and len(df_filtrado) > _LIMITE_LINHAS_HTML_BALANCETE:
-            at_den = max(abs(_float_seguro(row_atual.get("ativo_total"))), 1e-9)
-            df_show = pd.DataFrame(
-                [
-                    {
-                        "Classificação": str(r.get("classificacao") or ""),
-                        "Descrição": str(r.get("descricao") or ""),
-                        "Saldo Anterior": fmt_moeda_tesouraria(r.get("saldo_anterior")),
-                        "Débitos": fmt_moeda_tesouraria(r.get("debitos")),
-                        "Créditos": fmt_moeda_tesouraria(r.get("creditos")),
-                        "Saldo Atual": fmt_moeda_tesouraria(r.get("saldo_atual")),
-                        "% Ativo": _fmt_pct((_float_seguro(r.get("saldo_atual")) / at_den) * 100.0),
-                    }
-                    for r in df_filtrado.to_dict(orient="records")
-                ]
-            )
-            st.dataframe(df_show, use_container_width=True, hide_index=True)
-        else:
-            st.markdown(
-                construir_tabela_balancete_html(
-                    df_filtrado,
-                    ativo_total=_float_seguro(row_atual.get("ativo_total")),
-                ),
-                unsafe_allow_html=True,
-            )
-        st.caption(
-            esc_md(
-                f"Exibindo {len(df_filtrado)} conta(s) · Convenção algébrica: Ativo D+ (redutoras negativas); "
-                "Passivo, PL e Resultado C+ (despesas/prejuízos negativos)."
-            )
-        )
+    frag = getattr(st, "fragment", None)
+    if callable(frag):
+        frag(_render_conteudo_balanco)()
+    else:
+        _render_conteudo_balanco()

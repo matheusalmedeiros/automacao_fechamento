@@ -1883,6 +1883,54 @@ def inject_styles() -> None:
     margin: 0 0 4px 0;
   }}
 
+  /* Barra persistente de sub-abas de Contabilidade (DRE) — estilo abas sublinhadas Paleta 6 */
+  .st-key-ef_dre_subtabs {{
+    margin: 8px 0 12px 0;
+  }}
+  .st-key-ef_dre_subtabs [data-testid="stButtonGroup"] > div {{
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    border-bottom: 1px solid var(--ef-border);
+    padding-bottom: 0;
+  }}
+  .st-key-ef_dre_subtabs [data-testid="stButtonGroup"] button {{
+    background: transparent !important;
+    border: none !important;
+    border-bottom: 2.5px solid transparent !important;
+    border-radius: 0 !important;
+    color: var(--ef-muted) !important;
+    box-shadow: none !important;
+    padding: 8px 14px !important;
+    font-size: var(--ef-text-sm) !important;
+    font-weight: 600 !important;
+    transition: color 0.15s ease, border-color 0.15s ease;
+  }}
+  .st-key-ef_dre_subtabs [data-testid="stButtonGroup"] button:hover {{
+    color: {FOREST} !important;
+    border-bottom-color: var(--ef-border) !important;
+    background: rgba(45, 106, 79, 0.04) !important;
+  }}
+  html[data-ef-theme="dark"] .st-key-ef_dre_subtabs [data-testid="stButtonGroup"] button:hover {{
+    color: {MINT} !important;
+    background: rgba(93, 220, 163, 0.06) !important;
+  }}
+  .st-key-ef_dre_subtabs [data-testid="stButtonGroup"] button[aria-pressed="true"],
+  .st-key-ef_dre_subtabs [data-testid="stButtonGroup"] button[aria-checked="true"],
+  .st-key-ef_dre_subtabs [data-testid="stButtonGroup"] button[kind="segmented_controlActive"] {{
+    color: {FOREST} !important;
+    border-bottom: 2.5px solid {FOREST} !important;
+    font-weight: 700 !important;
+    background: transparent !important;
+  }}
+  html[data-ef-theme="dark"] .st-key-ef_dre_subtabs [data-testid="stButtonGroup"] button[aria-pressed="true"],
+  html[data-ef-theme="dark"] .st-key-ef_dre_subtabs [data-testid="stButtonGroup"] button[aria-checked="true"],
+  html[data-ef-theme="dark"] .st-key-ef_dre_subtabs [data-testid="stButtonGroup"] button[kind="segmented_controlActive"] {{
+    color: {MINT} !important;
+    border-bottom-color: {MINT} !important;
+    background: transparent !important;
+  }}
+
   /* Cockpit Executivo FP&A — Forecast (.ef-fc-*) — Paleta 6 estrita */
   .ef-fc-hero {{
     background: var(--ef-card);

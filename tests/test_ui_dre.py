@@ -57,6 +57,20 @@ class _FakeStDRE:
     def container(self, **_kw: Any) -> _FakeCtx:
         return _FakeCtx()
 
+    def segmented_control(
+        self,
+        label: str,
+        options: list[Any],
+        default: Any = None,
+        key: str | None = None,
+        **_kw: Any,
+    ) -> Any:
+        if key and key in self._overrides:
+            return self._overrides[key]
+        if label in self._overrides:
+            return self._overrides[label]
+        return default
+
     def selectbox(
         self,
         label: str,
@@ -185,21 +199,29 @@ def _rodar_render(db: Path, overrides: dict[str, Any] | None = None) -> _FakeStD
 def test_render_dre_gerencial_oficial_preliminar_e_ytd(tmp_path: Path) -> None:
     db = _preparar_db_dre_sintetico(tmp_path)
 
-    # 1. GERENCIAL + 2026-08 (XLSX) + busca
-    st_08 = _rodar_render(db, {"dre_visao": "GERENCIAL", "dre_recorte": "Mês", "dre_mes_sel": "2026-08", "dre_det_nivel": "Completa", "dre_det_busca": "4.03.04.009"})
+    # 1. GERENCIAL + 2026-08 (XLSX) + busca nas 3 sub-abas DRE persistentes
+    st_08 = _rodar_render(db, {"dre_visao": "GERENCIAL", "dre_recorte": "Mês", "dre_mes_sel": "2026-08", "dre_det_nivel": "Completa", "dre_det_busca": "4.03.04.009", "dre_subtab_ativa": "Demonstrativo (DRE)"})
     joined_08 = "\n".join(st_08.markdowns)
     assert "Contabilidade (DRE)" in joined_08
-    assert "Residual: R$ 0,00" in joined_08
     assert "4.03.04.009" in joined_08
-    assert "DIVERGENCIA" in joined_08
-    assert "-R$ 13.627,84" in joined_08
-    assert "2026-05" in joined_08
-    assert any("CMV FCerta" in c for c in st_08.captions)
-    assert len(st_08.charts) == 2
+    assert len(st_08.charts) == 1
     assert not st_08.errors
 
-    # 2. GERENCIAL + 2026-09 (PDF_PRELIMINAR)
-    st_09 = _rodar_render(db, {"dre_visao": "GERENCIAL", "dre_recorte": "Mês", "dre_mes_sel": "2026-09"})
+    st_08_c = _rodar_render(db, {"dre_visao": "GERENCIAL", "dre_recorte": "Mês", "dre_mes_sel": "2026-08", "dre_subtab_ativa": "Conciliação Oficial ↔ Gerencial"})
+    assert "Residual: R$ 0,00" in "\n".join(st_08_c.markdowns)
+    assert not st_08_c.errors
+
+    st_08_a = _rodar_render(db, {"dre_visao": "GERENCIAL", "dre_recorte": "Mês", "dre_mes_sel": "2026-08", "dre_subtab_ativa": "Auditoria Cruzada (DRE × FCerta × Conta Azul)"})
+    joined_08_a = "\n".join(st_08_a.markdowns)
+    assert "DIVERGENCIA" in joined_08_a
+    assert "-R$ 13.627,84" in joined_08_a
+    assert "2026-05" in joined_08_a
+    assert any("CMV FCerta" in c for c in st_08_a.captions)
+    assert len(st_08_a.charts) == 2
+    assert not st_08_a.errors
+
+    # 2. GERENCIAL + 2026-09 (PDF_PRELIMINAR) na conciliação
+    st_09 = _rodar_render(db, {"dre_visao": "GERENCIAL", "dre_recorte": "Mês", "dre_mes_sel": "2026-09", "dre_subtab_ativa": "Conciliação Oficial ↔ Gerencial"})
     joined_09 = "\n".join(st_09.markdowns)
     assert "Preliminar · PDF (R$ mil)" in joined_09
     assert any("preliminar" in msg.lower() for msg in st_09.infos)  # aviso na conciliação

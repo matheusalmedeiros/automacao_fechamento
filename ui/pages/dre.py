@@ -41,6 +41,13 @@ METRICAS_LINHA_DRE: Tuple[str, ...] = (
     "Margem EBITDA (%)",
 )
 
+SUBTABS_DRE: Tuple[str, ...] = (
+    "Demonstrativo (DRE)",
+    "Conciliação Oficial ↔ Gerencial",
+    "Auditoria Cruzada (DRE × FCerta × Conta Azul)",
+    "Balanço Patrimonial",
+)
+
 _REGIME_LABELS: Dict[str, Tuple[str, str]] = {
     "COMPETENCIA": ("Competência", "comp"),
     "CAIXA": ("Caixa", "caixa"),
@@ -1050,14 +1057,35 @@ def render_dre(
         else:
             st.caption("Sem dados suficientes para a janela selecionada.")
 
-    # --- D. 4 Sub-abas internas ---
-    tab_dem, tab_conc, tab_aud, tab_bal = st.tabs([
-        "Demonstrativo (DRE)",
-        "Conciliação Oficial ↔ Gerencial",
-        "Auditoria Cruzada (DRE × FCerta × Conta Azul)",
-        "Balanço Patrimonial",
-    ])
-    with tab_dem:
+    # --- D. 4 Sub-abas internas persistidas em session_state (evita reset no rerun) ---
+    ultima_subtab = str(st.session_state.get("_dre_subtab_ultima") or SUBTABS_DRE[0])
+    if ultima_subtab not in SUBTABS_DRE:
+        ultima_subtab = SUBTABS_DRE[0]
+    with st.container(key="ef_dre_subtabs"):
+        if hasattr(st, "segmented_control"):
+            subtab_raw = st.segmented_control(
+                "Sub-aba Contabilidade",
+                options=list(SUBTABS_DRE),
+                default=ultima_subtab,
+                label_visibility="collapsed",
+                key="dre_subtab_ativa",
+            )
+            subtab_ativa = str(subtab_raw) if subtab_raw in SUBTABS_DRE else ultima_subtab
+        elif hasattr(st, "radio"):
+            subtab_raw = st.radio(
+                "Sub-aba Contabilidade",
+                options=list(SUBTABS_DRE),
+                index=SUBTABS_DRE.index(ultima_subtab),
+                horizontal=True,
+                label_visibility="collapsed",
+                key="dre_subtab_ativa",
+            )
+            subtab_ativa = str(subtab_raw) if subtab_raw in SUBTABS_DRE else ultima_subtab
+        else:
+            subtab_ativa = ultima_subtab
+    st.session_state["_dre_subtab_ultima"] = subtab_ativa
+
+    if subtab_ativa == SUBTABS_DRE[0]:
         _render_subaba_demonstrativo(
             visao=visao,
             modo_recorte=modo_recorte,
@@ -1066,20 +1094,20 @@ def render_dre(
             meses_do_ano=meses_do_ano,
             carregar_arvore_fn=carregar_arvore_fn,
         )
-    with tab_conc:
+    elif subtab_ativa == SUBTABS_DRE[1]:
         _render_subaba_conciliacao(
             modo_recorte=modo_recorte,
             ano_sel=ano_sel,
             mes_ativo=mes_ativo,
             carregar_conciliacao_fn=carregar_conciliacao_fn,
         )
-    with tab_aud:
+    elif subtab_ativa == SUBTABS_DRE[2]:
         _render_subaba_auditoria(
             visao=visao,
             ano_sel=ano_sel,
             carregar_cruzamento_fn=carregar_cruzamento_fn,
         )
-    with tab_bal:
+    else:
         render_balanco_patrimonial(
             serie_balanco_df,
             carregar_contas_balanco_fn,

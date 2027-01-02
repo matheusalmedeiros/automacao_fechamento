@@ -216,6 +216,9 @@ def test_graficos_balanco_light_dark_lacunas_e_sem_azul() -> None:
                 for azul in _PLOTLY_AZUIS:
                     assert azul not in js, f"Azul padrão Plotly ({tema}): {azul}"
 
+            # Retoque 1: prefixo monetário "R$ " no eixo Y da Evolução Patrimonial
+            assert f_ev.layout.yaxis.tickprefix == "R$ "
+
             # Lacunas 2024-11 e 2025-11 aparecem como None e connectgaps=False
             xs_ev = list(f_ev.data[0].x)
             ys_ev = list(f_ev.data[0].y)
@@ -224,18 +227,36 @@ def test_graficos_balanco_light_dark_lacunas_e_sem_azul() -> None:
             assert ys_ev[xs_ev.index("Nov/25")] is None
             assert f_ev.data[0].connectgaps is False
             assert f_lq.data[0].connectgaps is False
-            # Linha horizontal 1,00× presente na lente Liquidez & Giro
+            # Retoque 2: Linha 1,00× + anotação Equilíbrio CP à esquerda + faixa hrect abaixo de 1,00×
             assert any(
                 s.type == "line" and abs(float(s.y0) - 1.0) < 1e-6 and abs(float(s.y1) - 1.0) < 1e-6
                 for s in f_lq.layout.shapes
             )
+            assert any(
+                s.type == "rect" and abs(float(s.y0) - 0.0) < 1e-6 and abs(float(s.y1) - 1.0) < 1e-6
+                for s in f_lq.layout.shapes
+            )
+            ann_eq = [a for a in f_lq.layout.annotations if "Equilíbrio CP" in str(a.text)]
+            assert ann_eq and ann_eq[0].xanchor == "left" and float(ann_eq[0].x) <= 0.05
             assert "CCL (AC − PC)" in str(f_lq.data[0].hovertext[-1])
+
+            # Retoque 3: Composição do Balanço — rótulo nome + % nas fatias >= 10%, cores distintas e legenda normal
+            assert f_cp.layout.legend.traceorder == "normal"
+            traces_por_nome = {t.name: t for t in f_cp.data}
+            assert traces_por_nome["PL Ajustado"].marker.color != traces_por_nome["Estoques"].marker.color
+            assert any("Estoques<br>" in str(t) for t in traces_por_nome["Estoques"].text)
+            assert any("Fornecedores<br>" in str(t) for t in traces_por_nome["Fornecedores"].text)
+            assert any("PL Ajustado<br>" in str(t) for t in traces_por_nome["PL Ajustado"].text)
+
             # PL negativo exibe aviso sem quebrar barra empilhada
             assert any("negativo" in str(a.text).lower() for a in f_cp_neg.layout.annotations)
 
-    # Zero hex literal em ui/pages/balanco_patrimonial.py
+    # Zero hex literal em ui/pages/balanco_patrimonial.py e no CSS .st-key-ef_dre_subtabs
     src = (RAIZ / "ui" / "pages" / "balanco_patrimonial.py").read_text(encoding="utf-8")
     assert not re.findall(r"#[0-9A-Fa-f]{6}\b", src)
+    theme_src = (RAIZ / "ui" / "theme.py").read_text(encoding="utf-8")
+    bloco_tabs = theme_src.split("st-key-ef_dre_subtabs", 1)[1].split("Cockpit Executivo FP&A", 1)[0]
+    assert not re.findall(r"#[0-9A-Fa-f]{6}\b", bloco_tabs)
 
 
 def test_render_balanco_lentes_empty_state_tooltips_e_excel() -> None:
@@ -304,14 +325,8 @@ def test_integracao_4a_subaba_em_render_dre(tmp_path: Path) -> None:
     db = _preparar_db_dre_sintetico(tmp_path)
     df_s = _serie_sintetica_com_lacunas()
     df_ct = _contas_sinteticas()
-    fst = _FakeStBalanco()
-    tabs_vistas: list[list[str]] = []
+    fst = _FakeStBalanco({"dre_subtab_ativa": "Balanço Patrimonial"})
 
-    def _cap_tabs(labels: list[str]) -> list[_FakeCtx]:
-        tabs_vistas.append(list(labels))
-        return [_FakeCtx() for _ in labels]
-
-    fst.tabs = _cap_tabs  # type: ignore[method-assign]
     with (
         patch.object(dre_page, "st", fst),
         patch.object(bal_page, "st", fst),
@@ -328,7 +343,7 @@ def test_integracao_4a_subaba_em_render_dre(tmp_path: Path) -> None:
             carregar_contas_balanco_fn=lambda comp, grupo=None, nivel_max=None: df_ct,
         )
     assert not fst.errors
-    assert tabs_vistas and tabs_vistas[0] == [
+    assert list(dre_page.SUBTABS_DRE) == [
         "Demonstrativo (DRE)",
         "Conciliação Oficial ↔ Gerencial",
         "Auditoria Cruzada (DRE × FCerta × Conta Azul)",
@@ -337,7 +352,67 @@ def test_integracao_4a_subaba_em_render_dre(tmp_path: Path) -> None:
     joined = "\n".join(fst.markdowns)
     assert "Contabilidade (DRE)" in joined
     assert "Equação Patrimonial: OK" in joined
-    assert len(fst.charts) == 3  # 2 DRE + 1 Balanço
+    assert len(fst.charts) == 2  # 1 DRE evolução + 1 Balanço (somente sub-aba ativa)
+
+
+def test_persistencia_subaba_balanco_com_apptest(tmp_path: Path) -> None:
+    """Reproduz o fluxo real no Streamlit 1.62 via AppTest: sub-aba nunca reseta ao trocar lente/mês."""
+    from streamlit.testing.v1 import AppTest
+
+    db = _preparar_db_dre_sintetico(tmp_path)
+    script = f"""
+import sys
+from pathlib import Path
+import pandas as pd
+sys.path.insert(0, {str(RAIZ)!r})
+from src.dre_metrics import (
+    carregar_conciliacao_oficial_gerencial,
+    carregar_cruzamento_dre_bi,
+    carregar_dre_arvore,
+    carregar_dre_resumo_mensal,
+)
+from tests.test_balancete_ui import _contas_sinteticas, _serie_sintetica_com_lacunas
+from ui.pages.dre import render_dre
+
+db = Path({str(db)!r})
+df_s = _serie_sintetica_com_lacunas()
+df_ct = _contas_sinteticas()
+render_dre(
+    carregar_dre_resumo_mensal(db, visao="GERENCIAL"),
+    carregar_dre_resumo_mensal(db, visao="OFICIAL"),
+    lambda **kw: carregar_dre_arvore(db, **kw),
+    lambda **kw: carregar_conciliacao_oficial_gerencial(db, **kw),
+    lambda **kw: carregar_cruzamento_dre_bi(db, **kw),
+    serie_balanco_df=df_s,
+    carregar_contas_balanco_fn=lambda comp, grupo=None, nivel_max=None: df_ct,
+)
+"""
+    at = AppTest.from_string(script, default_timeout=20).run()
+    assert not at.exception
+    assert at.session_state["dre_subtab_ativa"] == "Demonstrativo (DRE)"
+
+    # 1. Abre a 4ª sub-aba Balanço Patrimonial
+    at.segmented_control(key="dre_subtab_ativa").set_value("Balanço Patrimonial").run()
+    assert not at.exception
+    assert at.session_state["dre_subtab_ativa"] == "Balanço Patrimonial"
+
+    # 2. Clica pela 1ª vez em Liquidez & Giro -> DEVE continuar em Balanço Patrimonial
+    at.segmented_control(key="bal_lente_ativa").set_value("Liquidez & Giro").run()
+    assert not at.exception
+    assert at.session_state["dre_subtab_ativa"] == "Balanço Patrimonial"
+    assert at.session_state["bal_lente_ativa"] == "Liquidez & Giro"
+
+    # 3. Clica em Composição do Balanço -> DEVE continuar em Balanço Patrimonial
+    at.segmented_control(key="bal_lente_ativa").set_value("Composição do Balanço").run()
+    assert not at.exception
+    assert at.session_state["dre_subtab_ativa"] == "Balanço Patrimonial"
+    assert at.session_state["bal_lente_ativa"] == "Composição do Balanço"
+
+    # 4. Troca Competência para 2025-12 -> DEVE continuar em Balanço Patrimonial
+    at.selectbox(key="bal_comp_sel").set_value("2025-12").run()
+    assert not at.exception
+    assert at.session_state["dre_subtab_ativa"] == "Balanço Patrimonial"
+    assert at.session_state["bal_comp_sel"] == "2025-12"
 
 
 def test_ast_sem_nomes_indefinidos_fase3b() -> None:
@@ -345,6 +420,7 @@ def test_ast_sem_nomes_indefinidos_fase3b() -> None:
     for arq in (
         RAIZ / "ui" / "pages" / "balanco_patrimonial.py",
         RAIZ / "ui" / "pages" / "dre.py",
+        RAIZ / "ui" / "theme.py",
         RAIZ / "dashboard.py",
     ):
         tree = ast.parse(arq.read_text(encoding="utf-8"), filename=str(arq))

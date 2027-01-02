@@ -47,6 +47,7 @@ class HubCtx:
     tesouraria_posicao: Optional[Dict[str, Any]] = None
     tesouraria_bloco_mensal: Optional[Dict[str, Any]] = None
     tesouraria_patrimonio: Optional[Dict[str, Any]] = None
+    dre_resumo: Optional[Dict[str, Any]] = None
 
 
 def _sum(df: pd.DataFrame, col: str) -> float:
@@ -824,6 +825,68 @@ def resumir_integridade_checks(df_atual: pd.DataFrame) -> Dict[str, Any]:
     }
 
 
+def _dre_ytd_alvo(ctx: HubCtx) -> Optional[Dict[str, Any]]:
+    resumo = ctx.dre_resumo or {}
+    ytd_map = resumo.get("ytd_por_ano") or {}
+    if not ytd_map:
+        return None
+    mes_base = _mes_ano(ctx)
+    ano_base = mes_base[3:7] if len(mes_base) == 7 else ""
+    if ano_base and ano_base in ytd_map:
+        return ytd_map[ano_base]
+    anos = sorted(ytd_map.keys())
+    return ytd_map[anos[-1]] if anos else None
+
+
+def _kpi_dre_ebitda_ytd(ctx: HubCtx) -> Dict[str, Any]:
+    bloco = _dre_ytd_alvo(ctx)
+    if not bloco or bloco.get("ebitda") is None:
+        return {"value": "—", "subtitle": "Sem base DRE", "delta": None, "dir": "flat"}
+    val = float(bloco["ebitda"])
+    ano = bloco.get("ano", "")
+    suf = " (incl. PDF*)" if bloco.get("tem_preliminar") else ""
+    m_pct = bloco.get("margem_ebitda_pct")
+    sub = f"YTD {ano}{suf}" + (f" · {_fmt_pct_br(float(m_pct))} da RL" if m_pct is not None else "")
+    yoy = bloco.get("ebitda_yoy_pct")
+    delta = f"{'+' if float(yoy) > 0 else ''}{_fmt_pct_br(float(yoy))} YoY" if yoy is not None else None
+    direcao = "up" if (yoy is not None and float(yoy) > 0) else ("down" if (yoy is not None and float(yoy) < 0) else "flat")
+    return {"value": fmt_moeda_tesouraria(val), "subtitle": sub, "delta": delta, "dir": direcao}
+
+
+def _kpi_dre_resultado_liquido_ytd(ctx: HubCtx) -> Dict[str, Any]:
+    bloco = _dre_ytd_alvo(ctx)
+    if not bloco or bloco.get("resultado_liquido") is None:
+        return {"value": "—", "subtitle": "Sem base DRE", "delta": None, "dir": "flat"}
+    val = float(bloco["resultado_liquido"])
+    ano = bloco.get("ano", "")
+    suf = " (incl. PDF*)" if bloco.get("tem_preliminar") else ""
+    m_pct = bloco.get("margem_liquida_pct")
+    sub = f"YTD {ano}{suf}" + (f" · {_fmt_pct_br(float(m_pct))} da RL" if m_pct is not None else "")
+    return {"value": fmt_moeda_tesouraria(val), "subtitle": sub, "delta": None, "dir": "flat"}
+
+
+def _kpi_dre_ebitda_ultimo_mes(ctx: HubCtx) -> Dict[str, Any]:
+    resumo = ctx.dre_resumo or {}
+    meses = resumo.get("meses") or []
+    if not meses:
+        return {"value": "—", "subtitle": "Sem base DRE", "delta": None, "dir": "flat"}
+    ult = sorted(meses, key=lambda r: str(r.get("ano_mes") or ""))[-1]
+    val = ult.get("ebitda")
+    if val is None:
+        return {"value": "—", "subtitle": "Sem base DRE", "delta": None, "dir": "flat"}
+    mm_aaaa = str(ult.get("mes_ano") or ult.get("ano_mes") or "")
+    eh_pre = str(ult.get("fonte_tipo") or "") == "PDF_PRELIMINAR"
+    m_lbl = fmt_mes_curto(mm_aaaa) if "/" in mm_aaaa else mm_aaaa
+    sub = f"{m_lbl}" + (" (PDF·R$ mil)" if eh_pre else " (XLSX)")
+    m_pct = ult.get("margem_ebitda_pct")
+    if m_pct is not None:
+        sub += f" · {_fmt_pct_br(float(m_pct))} da RL"
+    mom = ult.get("ebitda_mom_pct")
+    delta = f"{'+' if float(mom) > 0 else ''}{_fmt_pct_br(float(mom))} MoM" if mom is not None else None
+    direcao = "up" if (mom is not None and float(mom) > 0) else ("down" if (mom is not None and float(mom) < 0) else "flat")
+    return {"value": fmt_moeda_tesouraria(float(val)), "subtitle": sub, "delta": delta, "dir": direcao}
+
+
 def _render_alertas(ctx: HubCtx) -> None:
     info = resumir_integridade_checks(ctx.df_atual)
     if info["total"] == 0:
@@ -965,6 +1028,21 @@ CATALOG: List[CardDef] = [
         _kpi_du_mes,
     ),
     CardDef(
+        "dre_ebitda_ytd", "DRE", "EBITDA DRE (YTD)", "kpi",
+        "EBITDA acumulado no ano na visão Gerencial da Contabilidade (inclui PDF preliminar quando aplicável).",
+        _kpi_dre_ebitda_ytd,
+    ),
+    CardDef(
+        "dre_resultado_liquido_ytd", "DRE", "Res. Líquido DRE (YTD)", "kpi",
+        "Resultado líquido acumulado no ano na visão Gerencial da Contabilidade.",
+        _kpi_dre_resultado_liquido_ytd,
+    ),
+    CardDef(
+        "dre_ebitda_ultimo_mes", "DRE", "EBITDA DRE (Últ. Mês)", "kpi",
+        "EBITDA do último mês carregado na visão Gerencial da Contabilidade (indica se XLSX ou PDF preliminar).",
+        _kpi_dre_ebitda_ultimo_mes,
+    ),
+    CardDef(
         "caixa_receita", "Caixa", "Receita Caixa (Op.)", "kpi",
         "Entradas operacionais de caixa no mês (Conta Azul). "
         "Exclui empréstimos, rendimentos financeiros e transferências internas.",
@@ -1053,7 +1131,7 @@ def render_kpi_card(card: CardDef, ctx: HubCtx) -> None:
         return
     data = card.compute(ctx)
     eh_escopo_rede = (
-        card.grupo in ("Caixa", "Tesouraria")
+        card.grupo in ("Caixa", "Tesouraria", "DRE")
         and bool(ctx.loja_selecionada)
         and ctx.loja_selecionada != "Toda a Rede"
     )

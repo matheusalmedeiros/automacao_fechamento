@@ -1515,6 +1515,261 @@ def inject_styles() -> None:
     padding: 6px 0;
   }}
 
+  /* ===== Contabilidade (DRE) — escopo estrito .ef-dre-* (Paleta 6 oficial) ===== */
+  .ef-dre-header-wrap {{
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    min-height: 40px;
+  }}
+  .ef-dre-title {{
+    font-size: var(--ef-text-lg);
+    font-weight: 700;
+    color: var(--ef-label);
+    line-height: 1.2;
+    letter-spacing: -0.01em;
+  }}
+  .ef-dre-ctx-pill {{
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 10px;
+    border-radius: var(--ef-radius-pill);
+    background: var(--ef-mint-soft);
+    border: 1px solid var(--ef-border);
+    color: var(--ef-forest);
+    font-size: var(--ef-text-xs);
+    font-weight: 600;
+    white-space: nowrap;
+  }}
+  html[data-ef-theme="dark"] .ef-dre-ctx-pill {{
+    color: var(--ef-mint);
+    background: var(--ef-mint-soft);
+    border-color: var(--ef-border);
+  }}
+  .ef-dre-badge-prelim,
+  .ef-dre-badge-ok,
+  .ef-dre-badge-err,
+  .ef-dre-badge-muted {{
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 10px;
+    border-radius: var(--ef-radius-pill);
+    font-size: var(--ef-text-xs);
+    font-weight: 700;
+    white-space: nowrap;
+    line-height: 1.25;
+  }}
+  .ef-dre-badge-prelim {{
+    background: rgba(240, 180, 41, 0.16);
+    border: 1px solid {DELTA_NEG_DARK};
+    color: var(--ef-text);
+  }}
+  html[data-ef-theme="dark"] .ef-dre-badge-prelim {{
+    background: rgba(240, 180, 41, 0.18);
+    border-color: {DELTA_NEG_DARK};
+    color: {DELTA_NEG_DARK};
+  }}
+  .ef-dre-badge-ok {{
+    background: var(--ef-mint-soft);
+    border: 1px solid {FOREST};
+    color: {FOREST};
+  }}
+  html[data-ef-theme="dark"] .ef-dre-badge-ok {{
+    background: rgba(93, 220, 163, 0.14);
+    border-color: {MINT};
+    color: {MINT};
+  }}
+  .ef-dre-badge-err {{
+    background: rgba(185, 28, 28, 0.10);
+    border: 1px solid {DANGER};
+    color: {DANGER};
+  }}
+  html[data-ef-theme="dark"] .ef-dre-badge-err {{
+    background: rgba(240, 180, 41, 0.18);
+    border-color: {DELTA_NEG_DARK};
+    color: {DELTA_NEG_DARK};
+  }}
+  .ef-dre-badge-muted {{
+    background: var(--ef-bg);
+    border: 1px solid var(--ef-border);
+    color: var(--ef-muted);
+  }}
+  .ef-dre-audit-banner {{
+    background: var(--ef-card);
+    border: 1px solid var(--ef-border);
+    border-left: 4px solid {FOREST};
+    border-radius: var(--ef-radius-md);
+    padding: 12px 16px;
+    margin: 8px 0 12px 0;
+    color: var(--ef-text);
+    font-size: var(--ef-text-sm);
+    box-shadow: 0 4px 14px rgba(26, 51, 46, 0.04);
+  }}
+  .ef-dre-audit-banner.is-err {{
+    border-left-color: {DANGER};
+  }}
+  .ef-dre-audit-banner.is-prelim {{
+    border-left-color: {DELTA_NEG_DARK};
+  }}
+  html[data-ef-theme="dark"] .ef-dre-audit-banner {{
+    border-left-color: {MINT};
+  }}
+  html[data-ef-theme="dark"] .ef-dre-audit-banner.is-err {{
+    border-left-color: {DELTA_NEG_DARK};
+  }}
+  .ef-dre-audit-title {{
+    font-weight: 700;
+    color: var(--ef-label);
+    margin-bottom: 4px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }}
+  .ef-dre-audit-sub {{
+    color: var(--ef-muted);
+    font-size: var(--ef-text-xs);
+    line-height: 1.45;
+  }}
+  .ef-dre-audit-sub strong {{
+    color: var(--ef-text);
+  }}
+  .ef-dre-table-wrap {{
+    width: 100%;
+    overflow-x: auto;
+    border: 1px solid var(--ef-border);
+    border-radius: var(--ef-radius-md);
+    background: var(--ef-card);
+    box-shadow: 0 6px 18px rgba(26, 51, 46, 0.05);
+  }}
+  table.ef-dre-table {{
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+    color: var(--ef-text);
+    background: var(--ef-card);
+  }}
+  table.ef-dre-table thead th {{
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--ef-mint-soft);
+    color: {FOREST};
+    font-weight: 700;
+    font-size: 12px;
+    text-align: right;
+    padding: 9px 12px;
+    border-bottom: 1px solid var(--ef-border);
+    white-space: nowrap;
+  }}
+  table.ef-dre-table thead th:first-child,
+  table.ef-dre-table thead th.col-left {{
+    text-align: left;
+  }}
+  html[data-ef-theme="dark"] table.ef-dre-table thead th {{
+    background: var(--ef-mint-soft);
+    color: {MINT};
+  }}
+  table.ef-dre-table tbody td {{
+    padding: 7px 12px;
+    border-bottom: 1px solid var(--ef-border);
+    vertical-align: middle;
+  }}
+  table.ef-dre-table tbody td.num {{
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }}
+  table.ef-dre-table tbody tr.lvl-0 td {{
+    font-weight: 700;
+    background: rgba(200, 230, 201, 0.35);
+    color: {FOREST};
+    border-top: 1px solid var(--ef-border);
+  }}
+  html[data-ef-theme="dark"] table.ef-dre-table tbody tr.lvl-0 td {{
+    background: rgba(93, 220, 163, 0.12);
+    color: {MINT};
+  }}
+  table.ef-dre-table tbody tr.lvl-1 td {{
+    font-weight: 600;
+    background: var(--ef-bg);
+  }}
+  table.ef-dre-table tbody tr.lvl-2 td:first-child {{
+    padding-left: 22px;
+    font-weight: 600;
+  }}
+  table.ef-dre-table tbody tr.lvl-3 td:first-child {{
+    padding-left: 38px;
+    color: var(--ef-text);
+  }}
+  table.ef-dre-table tbody tr.lvl-3:hover td {{
+    background: rgba(200, 230, 201, 0.18);
+  }}
+  html[data-ef-theme="dark"] table.ef-dre-table tbody tr.lvl-3:hover td {{
+    background: rgba(93, 220, 163, 0.08);
+  }}
+  .ef-dre-cod {{
+    color: var(--ef-muted);
+    font-size: 11px;
+    margin-right: 6px;
+    font-variant-numeric: tabular-nums;
+  }}
+  .ef-dre-neg {{
+    color: {DANGER};
+  }}
+  .ef-dre-pos {{
+    color: {ACCENT};
+  }}
+  html[data-ef-theme="dark"] .ef-dre-neg {{
+    color: {DELTA_NEG_DARK};
+  }}
+  html[data-ef-theme="dark"] .ef-dre-pos {{
+    color: {MINT_BRIGHT};
+  }}
+  .ef-dre-reg-pill {{
+    display: inline-block;
+    padding: 1px 7px;
+    border-radius: var(--ef-radius-pill);
+    font-size: 11px;
+    font-weight: 600;
+    border: 1px solid var(--ef-border);
+    background: var(--ef-bg);
+    color: var(--ef-muted);
+    white-space: nowrap;
+  }}
+  .ef-dre-reg-pill.comp {{
+    background: var(--ef-mint-soft);
+    color: {FOREST};
+  }}
+  html[data-ef-theme="dark"] .ef-dre-reg-pill.comp {{
+    background: rgba(93, 220, 163, 0.14);
+    color: {MINT};
+  }}
+  .ef-dre-reg-pill.caixa {{
+    background: rgba(240, 180, 41, 0.14);
+    border-color: {DELTA_NEG_DARK};
+    color: var(--ef-text);
+  }}
+  html[data-ef-theme="dark"] .ef-dre-reg-pill.caixa {{
+    background: rgba(240, 180, 41, 0.18);
+    color: {DELTA_NEG_DARK};
+  }}
+  .ef-dre-section-kicker {{
+    font-size: var(--ef-text-xs);
+    font-weight: 700;
+    color: var(--ef-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    margin: 12px 0 4px 0;
+  }}
+  .ef-dre-card-title {{
+    font-size: var(--ef-text-md);
+    font-weight: 700;
+    color: var(--ef-label);
+    margin: 0 0 4px 0;
+  }}
+
   /* Plotly: labels da série seguem o tema visível (não o JSON cacheado) */
   html:not([data-ef-theme="dark"]) .js-plotly-plot .scatterlayer .textpoint text,
   html:not([data-ef-theme="dark"]) .js-plotly-plot .scatterlayer text {{

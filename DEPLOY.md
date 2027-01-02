@@ -179,3 +179,29 @@ Template: `.env.example` no repositório.
 - [ ] Domínio + HTTPS (443) + proxy
 - [ ] Auth (login/senha)
 - [ ] SSH liberado para o Matheus
+
+## Atualização mensal da Contabilidade (DRE)
+
+Quando um novo `.xlsx` mensal/anual for salvo em `C:\Dev\Financeiro\DRE` (ou retificado), atualize o BI em 2 etapas:
+
+1. **Validação e carga local (PowerShell):**
+   ```powershell
+   .\.venv\Scripts\python.exe -B -m src.dre_contabil_sync --dry-run
+   .\.venv\Scripts\python.exe -B -m src.dre_contabil_sync
+   ```
+   O Data Quality Gate bloqueia automaticamente qualquer planilha com erro acima de `R$ 0,05` (sem gravação parcial).
+
+2. **Sincronização segura para produção via snapshot JSON (sob lock `tmp/fcerta_etl.lock`):**
+   ```powershell
+   # Local (exportar fora do versionamento)
+   .\.venv\Scripts\python.exe -B -m src.dre_contabil_sync --export-snapshot "$env:TEMP\dre_snapshot.json"
+   ```
+   Envie `dre_snapshot.json` para `tmp/dre_snapshot.json` no servidor (WinSCP/SCP) e execute no servidor:
+   ```bash
+   cd /home/bifarmaciaeficac/app/automacao_fechamento
+   /home/bifarmaciaeficac/app/venv/bin/python -B -m src.dre_contabil_sync --import-snapshot tmp/dre_snapshot.json
+   rm -f tmp/dre_snapshot.json
+   /home/bifarmaciaeficac/app/venv/bin/python -B main.py --check-db
+   touch tmp/restart.txt dashboard.py
+   ```
+   Remova também o arquivo temporário local após confirmar `ok` no servidor. A importação respeita a precedência `XLSX > PDF_PRELIMINAR`: assim que `2026-09` chegar em `.xlsx`, o registro preliminar do PDF é substituído automaticamente.

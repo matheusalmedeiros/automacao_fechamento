@@ -820,3 +820,73 @@ def test_blindagem_esc_md_arquivos_hub(rel_path: str) -> None:
             continue
         if isinstance(arg0, ast.Constant) and isinstance(arg0.value, str):
             assert "$" not in arg0.value, f"Literal com '$' sem esc_md em {rel_path} st.{node.func.attr}: {arg0.value!r}"
+
+
+def test_kpis_opcionais_dre_no_catalogo_sem_alterar_default() -> None:
+    """Garante os 3 KPIs opcionais DRE (GERENCIAL) no catálogo preservando DEFAULT_KPIS=8."""
+    assert len(hub_prefs.DEFAULT_KPIS) == 8
+    ids_opcional = ("dre_ebitda_ytd", "dre_resultado_liquido_ytd", "dre_ebitda_ultimo_mes")
+    for kid in ids_opcional:
+        assert kid in hub_catalog.CATALOG_BY_ID
+        assert kid not in hub_prefs.DEFAULT_KPIS
+
+    # Fallback vazio sem levantar erro
+    ctx_vazio = hub_catalog.HubCtx(
+        df_atual=_df_atual_sample(),
+        df_ant=_df_ant_sample(),
+        df_historico=_df_historico_sample(),
+        df_caixa=_df_caixa_sample(),
+        periodo_selecionado="26/12/2026",
+        periodo_anterior="26/11/2026",
+        loja_selecionada="Toda a Rede",
+        fmt_br=dashboard.fmt_br,
+        calcular_variacao=dashboard.calcular_variacao,
+        dre_resumo=None,
+    )
+    for kid in ids_opcional:
+        res = hub_catalog.CATALOG_BY_ID[kid].compute(ctx_vazio)
+        assert res["value"] == "—"
+
+    # Com dados DRE mockados
+    ctx_dre = hub_catalog.HubCtx(
+        df_atual=_df_atual_sample(),
+        df_ant=_df_ant_sample(),
+        df_historico=_df_historico_sample(),
+        df_caixa=_df_caixa_sample(),
+        periodo_selecionado="26/12/2026",
+        periodo_anterior="26/11/2026",
+        loja_selecionada="Toda a Rede",
+        fmt_br=dashboard.fmt_br,
+        calcular_variacao=dashboard.calcular_variacao,
+        dre_resumo={
+            "meses": [
+                {
+                    "ano_mes": "2026-09",
+                    "mes_ano": "09/2026",
+                    "fonte_tipo": "PDF_PRELIMINAR",
+                    "ebitda": 19800.0,
+                    "margem_ebitda_pct": 1.3,
+                    "ebitda_mom_pct": -85.6,
+                }
+            ],
+            "ytd_por_ano": {
+                "2026": {
+                    "ano": 2026,
+                    "tem_preliminar": True,
+                    "ebitda": 586940.17,
+                    "margem_ebitda_pct": 4.45,
+                    "ebitda_yoy_pct": 29.62,
+                    "resultado_liquido": 196444.63,
+                    "margem_liquida_pct": 1.49,
+                }
+            },
+        },
+    )
+    r_eb_ytd = hub_catalog.CATALOG_BY_ID["dre_ebitda_ytd"].compute(ctx_dre)
+    r_rl_ytd = hub_catalog.CATALOG_BY_ID["dre_resultado_liquido_ytd"].compute(ctx_dre)
+    r_eb_ult = hub_catalog.CATALOG_BY_ID["dre_ebitda_ultimo_mes"].compute(ctx_dre)
+    assert "586.940,17" in r_eb_ytd["value"]
+    assert "PDF*" in r_eb_ytd["subtitle"]
+    assert "196.444,63" in r_rl_ytd["value"]
+    assert "19.800,00" in r_eb_ult["value"]
+    assert "PDF" in r_eb_ult["subtitle"]

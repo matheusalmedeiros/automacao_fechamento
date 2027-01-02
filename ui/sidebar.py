@@ -13,6 +13,7 @@ PAGINAS = [
     ("operacional", "Visão Operacional", "▤"),
     ("tesouraria", "Tesouraria & Gestores", "◈"),
     ("caixa", "Fluxo de Caixa", "⇄"),
+    ("dre", "Contabilidade (DRE)", "≡"),
     ("fpna", "Conciliação FP&A", "☑"),
     ("forecast", "Simulador / Forecast", "↗"),
 ]

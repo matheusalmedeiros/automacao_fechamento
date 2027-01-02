@@ -110,6 +110,12 @@ from src.tesouraria_metrics import (
     carregar_ultimo_sync_tesouraria,
 )
 from src.tesouraria_sheets_sync import executar_sync_sob_demanda
+from src.dre_metrics import (
+    carregar_conciliacao_oficial_gerencial,
+    carregar_cruzamento_dre_bi,
+    carregar_dre_arvore,
+    carregar_dre_resumo_mensal,
+)
 from src.plano_contas import LIMITE_ALTO_RISCO
 from src.report_executivo import (
     gerar_excel_fechamento_bytes,
@@ -132,6 +138,7 @@ from ui.pages.caixa import render_caixa
 from ui.pages.fpna import render_fpna
 from ui.pages.forecast import render_forecast
 from ui.pages.tesouraria import render_tesouraria
+from ui.pages.dre import render_dre
 from ui.components import _esc_md, tooltip_label
 
 # Carrega as senhas do arquivo .env
@@ -286,6 +293,70 @@ def executar_sync_tesouraria_manual(
         ultimo_sync_log=ultimo_sync_log,
         ultimo_clique_ts=ultimo_clique_ts,
     )
+
+
+@st.cache_data(show_spinner=False, max_entries=4)
+def _carregar_dre_resumo_cached(
+    cache_key: tuple[int, int, int, int],
+    visao: str,
+) -> dict:
+    return carregar_dre_resumo_mensal(DB_PATH, visao=visao)
+
+
+def carregar_dre_resumo(visao: str = "GERENCIAL") -> dict:
+    return dict(_carregar_dre_resumo_cached(_sqlite_cache_key(DB_PATH), visao))
+
+
+@st.cache_data(show_spinner=False, max_entries=4)
+def _carregar_dre_arvore_cached(
+    cache_key: tuple[int, int, int, int],
+    ano_mes: str,
+    visao: str,
+    filtro_regime: str | None,
+) -> dict:
+    return carregar_dre_arvore(
+        DB_PATH, ano_mes=ano_mes, visao=visao, filtro_regime=filtro_regime
+    )
+
+
+def carregar_dre_arvore_ui(
+    ano_mes: str,
+    visao: str = "GERENCIAL",
+    filtro_regime: str | None = None,
+) -> dict:
+    return dict(
+        _carregar_dre_arvore_cached(
+            _sqlite_cache_key(DB_PATH), ano_mes, visao, filtro_regime
+        )
+    )
+
+
+@st.cache_data(show_spinner=False, max_entries=4)
+def _carregar_dre_conciliacao_cached(
+    cache_key: tuple[int, int, int, int],
+    periodo: str,
+) -> dict:
+    return carregar_conciliacao_oficial_gerencial(DB_PATH, periodo=periodo)
+
+
+def carregar_dre_conciliacao_ui(periodo: str = "YTD") -> dict:
+    return dict(_carregar_dre_conciliacao_cached(_sqlite_cache_key(DB_PATH), periodo))
+
+
+@st.cache_data(show_spinner=False, max_entries=4)
+def _carregar_dre_cruzamento_cached(
+    cache_key: tuple[int, int, int, int],
+    visao: str,
+    ano: int | None,
+) -> dict:
+    return carregar_cruzamento_dre_bi(DB_PATH, visao=visao, ano=ano)
+
+
+def carregar_dre_cruzamento_ui(
+    visao: str = "GERENCIAL",
+    ano: int | None = None,
+) -> dict:
+    return dict(_carregar_dre_cruzamento_cached(_sqlite_cache_key(DB_PATH), visao, ano))
 
 
 def _status_icon(status: str) -> str:
@@ -1659,6 +1730,24 @@ if df_geral.empty:
             )
         except Exception as err_tes:
             render_tesouraria(None, None, None, carregar_tesouraria_bloco_mensal, erro_carga=str(err_tes))
+    elif pagina == "dre":
+        try:
+            render_dre(
+                carregar_dre_resumo("GERENCIAL"),
+                carregar_dre_resumo("OFICIAL"),
+                carregar_dre_arvore_ui,
+                carregar_dre_conciliacao_ui,
+                carregar_dre_cruzamento_ui,
+            )
+        except Exception as err_dre:
+            render_dre(
+                None,
+                None,
+                carregar_dre_arvore_ui,
+                carregar_dre_conciliacao_ui,
+                carregar_dre_cruzamento_ui,
+                erro_carga=str(err_dre),
+            )
     elif pagina in ("fpna", "caixa"):
         if pagina == "caixa":
             render_caixa(df_caixa_global, fmt_br)
@@ -1674,7 +1763,7 @@ else:
         filtros = render_topbar_filters(
             df_geral,
             pagina_label=pagina_label,
-            exibir_topbar=(pagina not in ("caixa", "fpna", "tesouraria")),
+            exibir_topbar=(pagina not in ("caixa", "fpna", "tesouraria", "dre")),
         )
 
     with st.sidebar:
@@ -1707,6 +1796,10 @@ else:
             tes_pat_hub = carregar_tesouraria_patrimonio()
         except Exception:
             tes_pat_hub = None
+        try:
+            dre_resumo_hub = carregar_dre_resumo("GERENCIAL")
+        except Exception:
+            dre_resumo_hub = None
         render_hub(
             df_atual,
             df_ant,
@@ -1720,6 +1813,7 @@ else:
             tesouraria_posicao=tes_pos_hub,
             tesouraria_bloco_mensal=tes_bloco_hub,
             tesouraria_patrimonio=tes_pat_hub,
+            dre_resumo=dre_resumo_hub,
             header_ja_renderizado=True,
         )
     elif pagina == "tesouraria":
@@ -1735,6 +1829,24 @@ else:
             )
         except Exception as err_tes:
             render_tesouraria(None, None, None, carregar_tesouraria_bloco_mensal, erro_carga=str(err_tes))
+    elif pagina == "dre":
+        try:
+            render_dre(
+                carregar_dre_resumo("GERENCIAL"),
+                carregar_dre_resumo("OFICIAL"),
+                carregar_dre_arvore_ui,
+                carregar_dre_conciliacao_ui,
+                carregar_dre_cruzamento_ui,
+            )
+        except Exception as err_dre:
+            render_dre(
+                None,
+                None,
+                carregar_dre_arvore_ui,
+                carregar_dre_conciliacao_ui,
+                carregar_dre_cruzamento_ui,
+                erro_carga=str(err_dre),
+            )
     elif pagina == "operacional":
         figs = construir_graficos_tela(
             df_historico, df_atual, df_ant, periodo_selecionado, periodo_anterior, loja_selecionada

@@ -40,6 +40,9 @@ HUB_KPI_CATEGORIAS: Tuple[Tuple[str, Tuple[Tuple[str, str], ...]], ...] = (
             ("caixa_saldo", "Saldo Líquido Caixa"),
             ("tesouraria_caixa_livre", "Caixa Livre"),
             ("tesouraria_caixa_total", "Caixa Total"),
+            ("dre_ebitda_ytd", "EBITDA DRE (YTD)"),
+            ("dre_resultado_liquido_ytd", "Res. Líquido DRE (YTD)"),
+            ("dre_ebitda_ultimo_mes", "EBITDA DRE (Últ. Mês)"),
         ),
     ),
     (
@@ -370,6 +373,7 @@ def render_hub(
     tesouraria_posicao: Optional[Dict[str, Any]] = None,
     tesouraria_bloco_mensal: Optional[Dict[str, Any]] = None,
     tesouraria_patrimonio: Optional[Dict[str, Any]] = None,
+    dre_resumo: Optional[Dict[str, Any]] = None,
     header_ja_renderizado: bool = False,
 ) -> None:
     _ensure_layout_state()
@@ -404,6 +408,7 @@ def render_hub(
         tesouraria_posicao=tesouraria_posicao,
         tesouraria_bloco_mensal=tesouraria_bloco_mensal,
         tesouraria_patrimonio=tesouraria_patrimonio,
+        dre_resumo=dre_resumo,
     )
 
     pinned_kpis = [i for i in st.session_state["hub_pinned_kpis"] if i in CATALOG_BY_ID]

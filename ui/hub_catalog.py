@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import math
 from typing import Any, Callable, Dict, List, Optional
 
 import pandas as pd
@@ -596,6 +597,74 @@ def _kpi_tesouraria_ciclo_financeiro(ctx: HubCtx) -> Dict[str, Any]:
 
 # ----- Widgets polidos -----
 
+def _calcular_ticks_eixo_y(y_min: float, y_max: float, col: str) -> tuple[List[float], List[str]]:
+    """Calcula ticks limpos e únicos no padrão BR para evitar rótulos repetidos (ex.: 2M, 2M, 1M)."""
+    span = max(float(y_max) - float(y_min), 1e-9)
+    raw_step = span / 4.5
+    exp = math.floor(math.log10(raw_step))
+    base = 10.0 ** exp
+    step = base * 10.0
+    for mult in (1.0, 2.0, 2.5, 5.0, 10.0):
+        cand = mult * base
+        if cand >= raw_step:
+            step = cand
+            break
+
+    def _gerar_vals(s: float) -> List[float]:
+        first = math.ceil(float(y_min) / s - 1e-9) * s
+        vals: List[float] = []
+        v = first
+        while v <= float(y_max) + s * 1e-6 and len(vals) < 12:
+            vals.append(round(v, 10))
+            v += s
+        return vals
+
+    tickvals = _gerar_vals(step)
+    if len(tickvals) < 2:
+        step = step / 2.0
+        tickvals = _gerar_vals(step)
+    if len(tickvals) < 2:
+        tickvals = [round(float(y_min), 10), round(float(y_max), 10)]
+
+    col_l = str(col or "").lower()
+    eh_pct = "%" in col_l or "pct" in col_l
+    eh_markup = "markup" in col_l
+    max_abs = max(abs(float(y_min)), abs(float(y_max)), 1.0)
+
+    def _fmt_val(v: float, casas: int) -> str:
+        if eh_pct:
+            return f"{v:.{casas}f}%".replace(".", ",")
+        if eh_markup:
+            return f"{v:.{casas}f}".replace(".", ",")
+        sinal = "-" if v < -1e-9 else ""
+        av = abs(v)
+        if max_abs >= 1_000_000:
+            txt = f"{av / 1_000_000:.{casas}f}".replace(".", ",")
+            return f"{sinal}R$ {txt}M"
+        if max_abs >= 1_000:
+            txt = f"{av / 1_000:.{casas}f}".replace(".", ",")
+            return f"{sinal}R$ {txt}k"
+        txt = f"{av:,.{casas}f}".replace(",", "X").replace(".", ",").replace("X", ".")
+        return f"{sinal}R$ {txt}"
+
+    if eh_pct:
+        casas = 1 if step >= 0.1 else 2
+    elif eh_markup:
+        casas = 2
+    elif max_abs >= 1_000_000:
+        casas = 1 if step >= 100_000 else 2
+    elif max_abs >= 1_000:
+        casas = 0 if step >= 1_000 else 1
+    else:
+        casas = 0 if step >= 1.0 else 2
+
+    ticktext = [_fmt_val(v, casas) for v in tickvals]
+    while len(set(ticktext)) < len(ticktext) and casas < 3:
+        casas += 1
+        ticktext = [_fmt_val(v, casas) for v in tickvals]
+    return tickvals, ticktext
+
+
 def construir_grafico_tendencia_hub(
     df_agg: pd.DataFrame,
     col: str,
@@ -615,8 +684,15 @@ def construir_grafico_tendencia_hub(
         fig.update_traces(textposition="outside", cliponaxis=False)
         aplicar_tema_plotly(fig)
         max_v = float(df_plot[col].max() or 0.0)
-        fig.update_yaxes(range=[0.0, max_v * 1.22 if max_v > 0 else 1.0])
-        fig.update_layout(xaxis_title="", yaxis_title="", margin=dict(l=48, r=28, t=28, b=46))
+        y_min_b, y_max_b = 0.0, (max_v * 1.22 if max_v > 0 else 1.0)
+        tv_b, tt_b = _calcular_ticks_eixo_y(y_min_b, y_max_b, col)
+        fig.update_yaxes(
+            range=[y_min_b, y_max_b],
+            tickvals=tv_b,
+            ticktext=tt_b,
+            automargin=True,
+        )
+        fig.update_layout(xaxis_title="", yaxis_title="", margin=dict(l=64, r=28, t=28, b=46))
         return fig
 
     fig = px.line(
@@ -680,9 +756,16 @@ def construir_grafico_tendencia_hub(
             hovertemplate="%{x}: %{customdata}<extra></extra>",
             selector=dict(type="scatter"),
         )
+    tv_l, tt_l = _calcular_ticks_eixo_y(y_min, y_max, col)
     fig.update_xaxes(range=[-0.45, max(n - 0.55, 0.55)], title="")
-    fig.update_yaxes(range=[y_min, y_max], title="", tickformat=",.0s")
-    fig.update_layout(showlegend=False, margin=dict(l=54, r=32, t=28, b=46))
+    fig.update_yaxes(
+        range=[y_min, y_max],
+        title="",
+        tickvals=tv_l,
+        ticktext=tt_l,
+        automargin=True,
+    )
+    fig.update_layout(showlegend=False, margin=dict(l=68, r=32, t=28, b=46))
     return fig
 
 

@@ -141,3 +141,140 @@ def test_arquivos_fase1_sem_use_container_width_e_ast_valida() -> None:
         src = caminho.read_text(encoding="utf-8")
         assert "use_container_width" not in src, f"use_container_width encontrado em {rel}"
         ast.parse(src, filename=str(caminho))
+
+
+def test_theme_type_prioriza_session_state_e_rejeita_invalidos() -> None:
+    from types import SimpleNamespace
+    from unittest.mock import patch
+
+    def _ctx(bg: str | None = None, ttype: str | None = None):
+        return SimpleNamespace(theme=SimpleNamespace(backgroundColor=bg, type=ttype))
+
+    # Prioridade 1: ef_synced_theme
+    fake_st = SimpleNamespace(
+        session_state={theme.THEME_STATE_KEY: "dark"},
+        context=_ctx(bg="#FFFFFF", ttype="light"),
+    )
+    with patch.object(theme, "st", fake_st):
+        assert theme._theme_type() == "dark"
+
+    # Prioridade 2: ef_theme_bridge (dict ou objeto com .theme)
+    fake_st.session_state = {theme.THEME_BRIDGE_KEY: {"theme": "dark"}}
+    with patch.object(theme, "st", fake_st):
+        assert theme._theme_type() == "dark"
+
+    fake_st.session_state = {theme.THEME_BRIDGE_KEY: SimpleNamespace(theme="light")}
+    with patch.object(theme, "st", fake_st):
+        assert theme._theme_type() == "light"
+
+    # Rejeição de valores inválidos -> fallback para st.context.theme
+    for invalido in ("auto", "system", "", 123, None, {"theme": "blue"}):
+        fake_st.session_state = {
+            theme.THEME_STATE_KEY: invalido,
+            theme.THEME_BRIDGE_KEY: invalido,
+        }
+        fake_st.context = _ctx(bg="#0B1210", ttype="dark")
+        with patch.object(theme, "st", fake_st):
+            assert theme._theme_type() == "dark"
+
+        fake_st.context = _ctx(bg=None, ttype="light")
+        with patch.object(theme, "st", fake_st):
+            assert theme._theme_type() == "light"
+
+        fake_st.context = _ctx(bg=None, ttype=None)
+        with patch.object(theme, "st", fake_st):
+            assert theme._theme_type() == "light"
+
+
+def test_bridge_tema_sem_reload_com_trava_antiloop_e_sem_v1() -> None:
+    theme_src = (RAIZ / "ui" / "theme.py").read_text(encoding="utf-8")
+    assert "window.location.reload" not in theme_src
+    assert "location.reload" not in theme_src
+    assert "components.v1" not in theme_src
+    assert 'v2, "component"' in theme_src
+    assert 'setStateValue("theme", current)' in theme_src
+    assert "detected === rendered" in theme_src
+    assert "current === rendered" in theme_src
+    assert "lastSent" in theme_src
+    assert "MutationObserver" in theme_src
+    assert "matchMedia" in theme_src
+    assert 'attributeFilter: ["class", "style", "data-theme"]' in theme_src
+    assert "data-ef-theme" not in theme_src.split("attributeFilter:", 1)[1].split("]", 1)[0]
+
+
+def test_apptest_hot_swap_tema_preserva_aba_e_atualiza_plotly() -> None:
+    import warnings
+    from streamlit.testing.v1 import AppTest
+
+    script = f"""
+import sys
+sys.path.insert(0, {str(RAIZ)!r})
+import json
+import plotly.graph_objects as go
+import streamlit as st
+from ui.theme import _theme_type, aplicar_tema_plotly, inject_styles
+from ui.pages.forecast import construir_fig_sankey_forecast
+
+inject_styles()
+st.session_state.setdefault("ef_nav_page", "dre")
+st.session_state.setdefault("dre_subtab_ativa", "Balanço Patrimonial")
+
+fig = go.Figure(go.Scatter(x=["A", "B"], y=[10, 20], name="Série"))
+aplicar_tema_plotly(fig)
+sk = construir_fig_sankey_forecast({{
+    "rob_fc": 1_000_000.0,
+    "gasto_variavel_com_deducoes_fc": -400_000.0,
+    "mc_fc": 600_000.0,
+    "gasto_fixo_total_fc": -450_000.0,
+    "ebitda_fc": 150_000.0,
+    "pos_ebitda_fc": -50_000.0,
+    "lucro_liquido_fc": 100_000.0,
+}})
+st.write(json.dumps({{
+    "theme": _theme_type(),
+    "page": st.session_state["ef_nav_page"],
+    "subtab": st.session_state["dre_subtab_ativa"],
+    "hover_bg": fig.layout.hoverlabel.bgcolor,
+    "grid": fig.layout.yaxis.gridcolor,
+    "sankey_gv_node": sk.data[0].node.color[2],
+}}))
+"""
+    import json
+
+    with warnings.catch_warnings(record=True) as wlist:
+        warnings.simplefilter("always")
+        at = AppTest.from_string(script, default_timeout=25)
+        at.session_state["ef_synced_theme"] = "light"
+        at.run()
+        assert not at.exception
+        d_light = json.loads(at.markdown[-1].value)
+        assert d_light["theme"] == "light"
+        assert d_light["page"] == "dre"
+        assert d_light["subtab"] == "Balanço Patrimonial"
+        assert d_light["hover_bg"] == theme.CARD
+        assert d_light["grid"] == theme.BORDER
+
+        # Hot-swap para Dark preservando aba e sub-aba
+        at.session_state["ef_synced_theme"] = "dark"
+        at.run()
+        assert not at.exception
+        d_dark = json.loads(at.markdown[-1].value)
+        assert d_dark["theme"] == "dark"
+        assert d_dark["page"] == "dre"
+        assert d_dark["subtab"] == "Balanço Patrimonial"
+        assert d_dark["hover_bg"] == theme.CARD_DARK
+        assert d_dark["grid"] == "rgba(78, 107, 92, 0.30)"
+        assert d_dark["sankey_gv_node"] == "rgba(185,28,28,0.78)"
+
+        # Volta para Light preservando aba e sub-aba
+        at.session_state["ef_synced_theme"] = "light"
+        at.run()
+        assert not at.exception
+        d_light2 = json.loads(at.markdown[-1].value)
+        assert d_light2["theme"] == "light"
+        assert d_light2["page"] == "dre"
+        assert d_light2["subtab"] == "Balanço Patrimonial"
+        assert d_light2["hover_bg"] == theme.CARD
+        assert d_light2["grid"] == theme.BORDER
+        assert not wlist, f"Warnings inesperados: {[str(w.message) for w in wlist]}"
+

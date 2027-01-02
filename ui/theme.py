@@ -173,8 +173,318 @@ def _luminance_hex(color: str) -> float | None:
     return 0.299 * r + 0.587 * g + 0.114 * b
 
 
+THEME_BRIDGE_KEY = "ef_theme_bridge"
+THEME_STATE_KEY = "ef_synced_theme"
+_THEME_BRIDGE_COMPONENT = None
+
+_THEME_BRIDGE_CSS = """
+:host {
+  display: block !important;
+  height: 0 !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+  pointer-events: none !important;
+}
+"""
+
+_THEME_BRIDGE_JS = """
+export default function(component) {
+  const { data, setStateValue } = component;
+  const rendered = (data && (data.rendered === "dark" || data.rendered === "light"))
+    ? data.rendered
+    : "light";
+  const win = window;
+  const doc = document;
+
+  function lockNoTranslate() {
+    try {
+      const html = doc.documentElement;
+      if (html) {
+        if (html.getAttribute("lang") !== "pt-BR") html.setAttribute("lang", "pt-BR");
+        if (html.getAttribute("translate") !== "no") html.setAttribute("translate", "no");
+        if (html.classList && !html.classList.contains("notranslate")) html.classList.add("notranslate");
+      }
+      const body = doc.body;
+      if (body) {
+        if (body.getAttribute("translate") !== "no") body.setAttribute("translate", "no");
+        if (body.classList && !body.classList.contains("notranslate")) body.classList.add("notranslate");
+      }
+      const head = doc.head;
+      if (head) {
+        if (!head.querySelector('meta[name="google"][content="notranslate"]')) {
+          const metaGoogle = doc.createElement("meta");
+          metaGoogle.setAttribute("name", "google");
+          metaGoogle.setAttribute("content", "notranslate");
+          head.appendChild(metaGoogle);
+        }
+        if (!head.querySelector('meta[http-equiv="Content-Language"]')) {
+          const metaLang = doc.createElement("meta");
+          metaLang.setAttribute("http-equiv", "Content-Language");
+          metaLang.setAttribute("content", "pt-BR");
+          head.appendChild(metaLang);
+        }
+      }
+    } catch (_eT) {}
+  }
+
+  function lumFromColor(c) {
+    if (!c) return null;
+    const s = String(c).trim().toLowerCase();
+    if (!s || s === "transparent" || s === "rgba(0, 0, 0, 0)") return null;
+    let r, g, b;
+    if (s.charAt(0) === "#") {
+      let h = s.slice(1);
+      if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+      if (h.length !== 6) return null;
+      r = parseInt(h.slice(0, 2), 16);
+      g = parseInt(h.slice(2, 4), 16);
+      b = parseInt(h.slice(4, 6), 16);
+    } else {
+      const m = s.match(/(\\d+)[\\s,]+(\\d+)[\\s,]+(\\d+)(?:[\\s,/]+([\\d.]+))?/);
+      if (!m) return null;
+      if (m[4] !== undefined && parseFloat(m[4]) === 0) return null;
+      r = +m[1];
+      g = +m[2];
+      b = +m[3];
+    }
+    if (isNaN(r) || isNaN(g) || isNaN(b)) return null;
+    return 0.299 * r + 0.587 * g + 0.114 * b;
+  }
+
+  function fromVal(v) {
+    if (v == null) return null;
+    if (typeof v === "object") {
+      return fromVal(v.name || v.base || v.theme || v.displayName || "");
+    }
+    const s = String(v).toLowerCase();
+    if (s.indexOf("system") !== -1 || s.indexOf("auto") !== -1) return "system";
+    if (s.indexOf("dark") !== -1) return "dark";
+    if (s.indexOf("light") !== -1) return "light";
+    return null;
+  }
+
+  function fromStorage() {
+    try {
+      const store = win.localStorage;
+      const keys = Object.keys(store);
+      const host = String(win.location && win.location.host ? win.location.host : "");
+      let generic = null;
+      let matched = null;
+      for (let i = 0; i < keys.length; i++) {
+        if (keys[i].indexOf("stActiveTheme") === -1) continue;
+        const raw = store.getItem(keys[i]);
+        if (!raw) continue;
+        let parsed;
+        try { parsed = JSON.parse(raw); } catch (_e2) { parsed = raw; }
+        const m = fromVal(parsed);
+        if (!m) continue;
+        generic = m;
+        if (host && keys[i].indexOf(host) !== -1) matched = m;
+      }
+      return matched || generic;
+    } catch (_e3) {
+      return null;
+    }
+  }
+
+  function fromDomLuminance() {
+    try {
+      const selectors = ['[data-testid="stAppViewContainer"]', ".stApp", "body"];
+      for (let i = 0; i < selectors.length; i++) {
+        const el = selectors[i] === "body" ? doc.body : doc.querySelector(selectors[i]);
+        if (!el) continue;
+        const cs = win.getComputedStyle(el);
+        const token = (cs.getPropertyValue("--background-color") || "").trim();
+        const lumToken = lumFromColor(token);
+        if (lumToken != null) return lumToken < 140 ? "dark" : "light";
+        const lumBg = lumFromColor(cs.backgroundColor || "");
+        if (lumBg != null) return lumBg < 140 ? "dark" : "light";
+      }
+    } catch (_e4) {}
+    return null;
+  }
+
+  function detectTheme() {
+    const stored = fromStorage();
+    if (stored === "system") {
+      try {
+        return win.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+      } catch (_eS) {
+        return "light";
+      }
+    }
+    if (stored === "light" || stored === "dark") return stored;
+    return fromDomLuminance() || rendered;
+  }
+
+  function applyDom(mode) {
+    if (mode !== "dark" && mode !== "light") mode = "light";
+    try {
+      if (doc.documentElement.getAttribute("data-ef-theme") !== mode) {
+        doc.documentElement.setAttribute("data-ef-theme", mode);
+      }
+      const cookieVal = "ef_theme=" + mode;
+      if ((doc.cookie || "").indexOf(cookieVal) === -1) {
+        const isHttps = Boolean(win.location && win.location.protocol === "https:");
+        doc.cookie = cookieVal + "; path=/; SameSite=Lax; max-age=31536000" + (isHttps ? "; Secure" : "");
+      }
+    } catch (_e5) {}
+  }
+
+  const state = win.__efThemeBridgeState || (win.__efThemeBridgeState = {
+    lastSent: null,
+    lastSentAt: 0,
+  });
+  let debounceTimer = null;
+
+  function sync() {
+    const detected = detectTheme();
+    applyDom(detected);
+    if (detected === rendered) {
+      if (state.lastSent === detected) {
+        state.lastSent = null;
+      }
+      return;
+    }
+    if (state.lastSent === detected && (Date.now() - state.lastSentAt) < 1500) {
+      return;
+    }
+    if (debounceTimer) clearTimeout(debounceTimer);
+    debounceTimer = setTimeout(() => {
+      debounceTimer = null;
+      const current = detectTheme();
+      applyDom(current);
+      if (current === rendered) {
+        if (state.lastSent === current) state.lastSent = null;
+        return;
+      }
+      if (state.lastSent === current && (Date.now() - state.lastSentAt) < 1500) {
+        return;
+      }
+      state.lastSent = current;
+      state.lastSentAt = Date.now();
+      if (typeof setStateValue === "function") {
+        setStateValue("theme", current);
+      }
+    }, 80);
+  }
+
+  lockNoTranslate();
+  sync();
+
+  const headObserver = new MutationObserver(sync);
+  if (doc.head) {
+    headObserver.observe(doc.head, { childList: true, subtree: true, characterData: true });
+  }
+
+  const attrObserver = new MutationObserver(sync);
+  const attrTargets = [
+    doc.documentElement,
+    doc.body,
+    doc.querySelector('[data-testid="stAppViewContainer"]'),
+    doc.querySelector(".stApp"),
+  ].filter(Boolean);
+  for (let i = 0; i < attrTargets.length; i++) {
+    attrObserver.observe(attrTargets[i], {
+      attributes: true,
+      attributeFilter: ["class", "style", "data-theme"],
+    });
+  }
+
+  let mq = null;
+  const onMqChange = () => sync();
+  try {
+    mq = win.matchMedia("(prefers-color-scheme: dark)");
+    if (mq && mq.addEventListener) mq.addEventListener("change", onMqChange);
+    else if (mq && mq.addListener) mq.addListener(onMqChange);
+  } catch (_eMq) {}
+
+  const onStorage = (ev) => {
+    if (!ev || !ev.key || ev.key.indexOf("stActiveTheme") !== -1) {
+      sync();
+    }
+  };
+  try { win.addEventListener("storage", onStorage); } catch (_eSt) {}
+
+  const intervalId = win.setInterval(sync, 500);
+
+  return () => {
+    if (debounceTimer) clearTimeout(debounceTimer);
+    try { win.clearInterval(intervalId); } catch (_eC1) {}
+    try { headObserver.disconnect(); } catch (_eC2) {}
+    try { attrObserver.disconnect(); } catch (_eC3) {}
+    try { win.removeEventListener("storage", onStorage); } catch (_eC4) {}
+    try {
+      if (mq && mq.removeEventListener) mq.removeEventListener("change", onMqChange);
+      else if (mq && mq.removeListener) mq.removeListener(onMqChange);
+    } catch (_eC5) {}
+  };
+}
+"""
+
+
+def _normalizar_tema(valor) -> str | None:
+    """Aceita apenas 'light' ou 'dark' (str, dict ou BidiComponentResult)."""
+    if valor is None:
+        return None
+    if isinstance(valor, str):
+        v = valor.strip().lower()
+        return v if v in {"light", "dark"} else None
+    if isinstance(valor, dict):
+        if "theme" in valor:
+            return _normalizar_tema(valor.get("theme"))
+        return None
+    if hasattr(valor, "theme"):
+        return _normalizar_tema(getattr(valor, "theme", None))
+    return None
+
+
+def _sync_theme_from_bridge() -> None:
+    """Propaga valor válido do bridge st.components.v2 para st.session_state[THEME_STATE_KEY]."""
+    try:
+        raw = st.session_state.get(THEME_BRIDGE_KEY)
+        tema = _normalizar_tema(raw)
+        if tema is not None:
+            st.session_state[THEME_STATE_KEY] = tema
+    except Exception:
+        pass
+
+
+def _get_theme_bridge():
+    """Retorna singleton do componente st.components.v2 (lazy) ou None se indisponível."""
+    global _THEME_BRIDGE_COMPONENT
+    if _THEME_BRIDGE_COMPONENT is not None:
+        return _THEME_BRIDGE_COMPONENT
+    try:
+        comp_mod = getattr(st, "components", None)
+        v2 = getattr(comp_mod, "v2", None) if comp_mod is not None else None
+        factory = getattr(v2, "component", None) if v2 is not None else None
+        if callable(factory):
+            _THEME_BRIDGE_COMPONENT = factory(
+                "ef_theme_bridge",
+                html="",
+                css=_THEME_BRIDGE_CSS,
+                js=_THEME_BRIDGE_JS,
+            )
+            return _THEME_BRIDGE_COMPONENT
+    except Exception:
+        return None
+    return None
+
+
 def _theme_type() -> str:
-    """'light' | 'dark' pelo fundo do Streamlit (não pelo cookie nem pelo SO)."""
+    """'light' | 'dark': prioriza tema sincronizado pelo bridge; fallback para st.context.theme."""
+    try:
+        ss = getattr(st, "session_state", None)
+        if ss is not None:
+            for k in (THEME_STATE_KEY, THEME_BRIDGE_KEY):
+                tema = _normalizar_tema(ss.get(k))
+                if tema is not None:
+                    return tema
+    except Exception:
+        pass
     try:
         theme = getattr(st.context, "theme", None)
         bg = getattr(theme, "backgroundColor", None) if theme is not None else None
@@ -194,7 +504,8 @@ def _theme_type() -> str:
 
 
 def inject_styles() -> None:
-    # Light em :root; dark via html[data-ef-theme="dark"] (JS lê localStorage do Streamlit).
+    _sync_theme_from_bridge()
+    # Light em :root; dark via html[data-ef-theme="dark"] (bridge st.components.v2 sincroniza sem F5).
     _css = f"""
 <style>
   :root {{
@@ -2456,6 +2767,16 @@ def inject_styles() -> None:
     padding-top: var(--ef-space-2) !important;
   }}
 
+  .st-key-ef_theme_bridge {{
+    height: 0 !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+    position: absolute !important;
+    pointer-events: none !important;
+  }}
+
   @media (max-width: 768px) {{
     .ef-kpi .ef-kpi-value {{ font-size: var(--ef-text-md); }}
     .ef-card {{ padding: var(--ef-space-2); }}
@@ -2466,157 +2787,22 @@ def inject_styles() -> None:
 """
     # Injeção única de CSS global (evita duplicidade no DOM).
     st.markdown(_css, unsafe_allow_html=True)
-    # Sync tema do menu Streamlit (localStorage) -> data-ef-theme + cookie.
-    import streamlit.components.v1 as _components
-
-    _server_mode = _theme_type() if _theme_type() in {"light", "dark"} else "light"
-    _components.html(
-        """
-<script>
-(function () {
-  var serverMode = "SERVERMODE";
-  var doc, win;
-  try { win = window.parent; doc = win.document; } catch (e0) { win = window; doc = document; }
-
-  function lockNoTranslate() {
-    try {
-      var html = doc.documentElement;
-      if (html) {
-        if (html.getAttribute("lang") !== "pt-BR") html.setAttribute("lang", "pt-BR");
-        if (html.getAttribute("translate") !== "no") html.setAttribute("translate", "no");
-        if (html.classList && !html.classList.contains("notranslate")) html.classList.add("notranslate");
-      }
-      var body = doc.body;
-      if (body) {
-        if (body.getAttribute("translate") !== "no") body.setAttribute("translate", "no");
-        if (body.classList && !body.classList.contains("notranslate")) body.classList.add("notranslate");
-      }
-      var head = doc.head;
-      if (head) {
-        if (!head.querySelector('meta[name="google"][content="notranslate"]')) {
-          var metaGoogle = doc.createElement("meta");
-          metaGoogle.setAttribute("name", "google");
-          metaGoogle.setAttribute("content", "notranslate");
-          head.appendChild(metaGoogle);
-        }
-        if (!head.querySelector('meta[http-equiv="Content-Language"]')) {
-          var metaLang = doc.createElement("meta");
-          metaLang.setAttribute("http-equiv", "Content-Language");
-          metaLang.setAttribute("content", "pt-BR");
-          head.appendChild(metaLang);
-        }
-      }
-    } catch (eT) {}
-  }
-
-  function lumFromColor(c) {
-    if (!c) return null;
-    c = String(c).trim().toLowerCase();
-    var r, g, b, h, m;
-    if (c.charAt(0) === "#") {
-      h = c.slice(1);
-      if (h.length === 3) h = h.charAt(0)+h.charAt(0)+h.charAt(1)+h.charAt(1)+h.charAt(2)+h.charAt(2);
-      if (h.length !== 6) return null;
-      r = parseInt(h.slice(0,2), 16); g = parseInt(h.slice(2,4), 16); b = parseInt(h.slice(4,6), 16);
-    } else {
-      m = c.match(/(\\d+)[\\s,]+(\\d+)[\\s,]+(\\d+)/);
-      if (!m) return null;
-      r = +m[1]; g = +m[2]; b = +m[3];
-    }
-    if (isNaN(r) || isNaN(g) || isNaN(b)) return null;
-    return 0.299 * r + 0.587 * g + 0.114 * b;
-  }
-  function fromVal(v) {
-    if (v == null) return null;
-    if (typeof v === "object") {
-      return fromVal(v.name || v.base || v.theme || v.displayName || "");
-    }
-    var s = String(v).toLowerCase();
-    if (s.indexOf("system") !== -1 || s.indexOf("auto") !== -1) return "system";
-    if (s.indexOf("dark") !== -1) return "dark";
-    if (s.indexOf("light") !== -1) return "light";
-    return null;
-  }
-  function fromStreamlitToken() {
-    try {
-      var el = doc.querySelector(".stApp") || doc.documentElement;
-      var cs = win.getComputedStyle(el);
-      var token = (cs.getPropertyValue("--background-color") || "").trim();
-      var lum = lumFromColor(token);
-      if (lum == null) return null;
-      return lum < 140 ? "dark" : "light";
-    } catch (e1) {
-      return null;
-    }
-  }
-  function fromStorage() {
-    try {
-      var store = win.localStorage;
-      var keys = Object.keys(store);
-      var host = "";
-      try { host = String(win.location.host || ""); } catch (eH) {}
-      var generic = null;
-      var matched = null;
-      for (var i = 0; i < keys.length; i++) {
-        if (keys[i].indexOf("stActiveTheme") === -1) continue;
-        var raw = store.getItem(keys[i]);
-        if (!raw) continue;
-        var parsed;
-        try { parsed = JSON.parse(raw); } catch (e2) { parsed = raw; }
-        var m = fromVal(parsed);
-        if (!m) continue;
-        generic = m;
-        if (host && keys[i].indexOf(host) !== -1) matched = m;
-      }
-      return matched || generic;
-    } catch (e3) {
-      return null;
-    }
-  }
-  function apply(mode) {
-    if (mode === "system") {
-      try {
-        mode = win.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-      } catch (e4) {
-        mode = "light";
-      }
-    }
-    if (mode !== "dark" && mode !== "light") mode = "light";
-    try {
-      doc.documentElement.setAttribute("data-ef-theme", mode);
-      var isHttps = false;
-      try { isHttps = (win.location && win.location.protocol === "https:"); } catch (eP) {}
-      doc.cookie = "ef_theme=" + mode + "; path=/; SameSite=Lax; max-age=31536000" + (isHttps ? "; Secure" : "");
-    } catch (e5) {}
-  }
-  function resolve() {
-    var stored = fromStorage();
-    // Menu explícito Light/Dark manda no overlay. O token CSS do Streamlit
-    // pode continuar dark (bug 1.60 / cache) mesmo com Light selecionado.
-    if (stored === "system") apply("system");
-    else if (stored === "light" || stored === "dark") apply(stored);
-    else apply(fromStreamlitToken() || serverMode || "light");
-  }
-  lockNoTranslate();
-  resolve();
-  if (win.__efThemeInterval) {
-    try { win.clearInterval(win.__efThemeInterval); } catch (eI) {}
-  }
-  win.__efThemeInterval = win.setInterval(resolve, 500);
-  try {
-    if (!win.__efThemeMqBound) {
-      win.__efThemeMqBound = true;
-      var mq = win.matchMedia("(prefers-color-scheme: dark)");
-      if (mq.addEventListener) mq.addEventListener("change", resolve);
-      else if (mq.addListener) mq.addListener(resolve);
-    }
-  } catch (e6) {}
-})();
-</script>
-        """.replace("SERVERMODE", _server_mode),
-        height=0,
-        width=0,
-    )
+    # Bridge cliente -> servidor via st.components.v2 (soft rerun sem reload nem aviso de depreciação).
+    _rendered = _theme_type()
+    bridge = _get_theme_bridge()
+    if callable(bridge):
+        try:
+            res = bridge(
+                key=THEME_BRIDGE_KEY,
+                data={"rendered": _rendered},
+                height=0,
+                on_theme_change=_sync_theme_from_bridge,
+            )
+            synced = _normalizar_tema(res)
+            if synced is not None:
+                st.session_state[THEME_STATE_KEY] = synced
+        except Exception:
+            pass
 
 
 def _fig_is_horizontal(fig) -> bool:

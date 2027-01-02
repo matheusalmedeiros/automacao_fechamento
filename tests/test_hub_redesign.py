@@ -494,6 +494,36 @@ def test_polimento_tendencia_ranking_e_integridade() -> None:
     assert "2/2 unidades OK" in info_ok["resumo"]
 
 
+def test_tendencia_eixo_y_sem_rotulos_repetidos_e_preserva_percentual_markup() -> None:
+    # Série monetária estreita (1,33M a 1,59M) — não pode repetir 1M/2M
+    df_venda = pd.DataFrame(
+        [
+            {"Data Fim DT": pd.Timestamp("2026-08-31"), "Mês": "08/2026", "Venda Total": 1_330_000.0},
+            {"Data Fim DT": pd.Timestamp("2026-09-30"), "Mês": "09/2026", "Venda Total": 1_410_000.0},
+            {"Data Fim DT": pd.Timestamp("2026-10-31"), "Mês": "10/2026", "Venda Total": 1_480_000.0},
+            {"Data Fim DT": pd.Timestamp("2026-11-30"), "Mês": "11/2026", "Venda Total": 1_590_000.0},
+        ]
+    )
+    fig_v = hub_catalog.construir_grafico_tendencia_hub(df_venda, "Venda Total", kind="line", fmt_br=dashboard.fmt_br)
+    tt_v = list(fig_v.layout.yaxis.ticktext)
+    assert len(tt_v) >= 3
+    assert len(set(tt_v)) == len(tt_v), f"Rótulos Y repetidos: {tt_v}"
+    assert all(lbl.startswith("R$ ") and "," in lbl and lbl.endswith("M") for lbl in tt_v)
+    assert not any(lbl in ("1M", "2M", "R$ 1M", "R$ 2M") for lbl in tt_v)
+
+    # Percentual: termina com %, sem R$, sem duplicatas
+    tv_p, tt_p = hub_catalog._calcular_ticks_eixo_y(31.2, 34.8, "Margem (%)")
+    assert len(tv_p) == len(tt_p) >= 3
+    assert len(set(tt_p)) == len(tt_p)
+    assert all(lbl.endswith("%") and "R$" not in lbl for lbl in tt_p)
+
+    # Markup: sem R$, sem %, sem duplicatas
+    tv_m, tt_m = hub_catalog._calcular_ticks_eixo_y(2.15, 2.55, "Markup Total")
+    assert len(tv_m) == len(tt_m) >= 3
+    assert len(set(tt_m)) == len(tt_m)
+    assert all("R$" not in lbl and "%" not in lbl for lbl in tt_m)
+
+
 # --- 5. Cabeçalho compacto no Hub + modal categorizado Personalizar Hub ---
 
 def test_render_hub_header_bar_popover_e_fallback_expander() -> None:

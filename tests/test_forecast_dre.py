@@ -565,7 +565,12 @@ def test_render_forecast_modos_dre_caixa_fallback_ast_e_sem_azul_plotly(
     assert "PE EBITDA = 0" in html_dre_joined
     assert "ef-fc-prog-fill" in html_dre_joined
     assert html_dre_joined.count('class="ef-fc-hero"') == 4
+    assert html_dre_joined.count('class="ef-fc-hero is-compact"') == 4
     assert html_dre_joined.count('class="ef-fc-cal3m-card"') == 3
+    assert "Superado (" in html_dre_joined or "Faltam +" in html_dre_joined
+    assert "Objetivo configurado no Simulador" in html_dre_joined
+    assert "Lucro Real" in html_dre_joined
+    assert len(st_dre.dataframes) == 0
     assert "Recebimento Total (Últ. Trimestre)" in html_dre_joined
     assert "CSP Manipulação (Últ. Trimestre)" in html_dre_joined
     assert "CMV Industrializado (Últ. Trimestre)" in html_dre_joined
@@ -844,6 +849,88 @@ def test_render_forecast_modos_dre_caixa_fallback_ast_e_sem_azul_plotly(
     assert (slope_acima / slope_abaixo) == pytest.approx(0.66, abs=0.01)
     assert any("+R$ 100k" in str(a.text) for a in fig_sens.layout.annotations)
     assert any("Zona de Prejuízo" in str(a.text) for a in fig_sens.layout.annotations)
+
+    # Sub-aba Ponto de Equilíbrio & Metas: Escada horizontal (Light + Dark), Forecast como linha vertical, inside/outside e meta inatingível
+    for tema in ("light", "dark"):
+        with patch.object(fc_page, "_theme_type", return_value=tema):
+            f_esc = fc_page.construir_fig_escada_pe(
+                pe_lucro,
+                receita_projetada=proj_lucro["rob_fc"],
+                dias_uteis_mes=21.8,
+                meta_pct=7.4,
+            )
+        assert "Forecast Atual" not in list(f_esc.data[0].y)
+        assert any(s.type == "line" and abs(float(s.x0) - proj_lucro["rob_fc"]) <= 0.05 for s in f_esc.layout.shapes)
+        assert any("Forecast Atual" in str(a.text) for a in f_esc.layout.annotations)
+        assert f_esc.layout.hovermode == "closest"
+        assert f_esc.layout.xaxis.showspikes is False
+        assert f_esc.layout.yaxis.showspikes is False
+        pos_list = list(f_esc.data[0].textposition)
+        xs_esc = list(f_esc.data[0].x)
+        assert any(p == "inside" for p in pos_list)
+        assert any(p == "outside" for p in pos_list)
+        for x_val, p in zip(xs_esc, pos_list):
+            if x_val > proj_lucro["rob_fc"] * 1.05:
+                assert p == "outside"
+        js_esc = f_esc.to_json().lower()
+        for azul in _PLOTLY_AZUIS:
+            assert azul not in js_esc, f"Azul padrão escada PE ({tema}): {azul}"
+
+    # Tabela HTML com dados reais (Superado + Faltam + destaque Meta Alvo + rodapé)
+    tab_real = fc_page.construir_tabela_pe_html(
+        pe_lucro,
+        receita_projetada=proj_lucro["rob_fc"],
+        dias_uteis_mes=21.8,
+        meta_pct=7.4,
+        mc_pct_rob=proj_lucro["mc_pct_rob"],
+        aliquota_ir_pct=34.0,
+        modo_ir="LUCRO_REAL",
+    )
+    assert "Superado (" in tab_real
+    assert "Faltam +" in tab_real
+    assert 'class="is-highlight"' in tab_real
+    assert "Objetivo configurado no Simulador" in tab_real
+    assert "Lucro Real 34%" in tab_real
+
+    # Cenário Forecast abaixo do PE EBITDA + meta inatingível
+    pe_inviavel = calcular_ponto_equilibrio(
+        mc_pct_rob=10.0,
+        gasto_fixo=-780_000.0,
+        depreciacao=-12_000.0,
+        resultado_financeiro_liquido=-30_000.0,
+        aliquota_ir_csll_pct=34.0,
+        dias_uteis_mes=21.8,
+        receita_projetada=500_000.0,
+        meta_custom_pct=15.0,
+    )
+    cards_ab = fc_page.construir_cards_pe_html(pe_inviavel, rob_fc=500_000.0, du_mes=21.8, meta_pct=15.0)
+    joined_ab = "\n".join(cards_ab)
+    assert "Déficit" in joined_ab
+    assert "Abaixo do PE EBITDA" in joined_ab
+    assert "Inatingível" in joined_ab
+    tab_inviavel = fc_page.construir_tabela_pe_html(
+        pe_inviavel,
+        receita_projetada=500_000.0,
+        dias_uteis_mes=21.8,
+        meta_pct=15.0,
+        mc_pct_rob=10.0,
+        aliquota_ir_pct=34.0,
+    )
+    assert "Inatingível" in tab_inviavel
+    f_esc_inv = fc_page.construir_fig_escada_pe(pe_inviavel, receita_projetada=500_000.0, dias_uteis_mes=21.8, meta_pct=15.0)
+    assert all("15,0%" not in str(y) for y in f_esc_inv.data[0].y)
+
+    # Rodapé no modo Caixa
+    tab_cx = fc_page.construir_tabela_pe_html(
+        pe_lucro,
+        receita_projetada=proj_lucro["rob_fc"],
+        dias_uteis_mes=21.8,
+        meta_pct=7.4,
+        mc_pct_rob=proj_lucro["mc_pct_rob"],
+        aliquota_ir_pct=4.0,
+        modo_ir="CAIXA",
+    )
+    assert "Fluxo de Caixa" in tab_cx
 
     # 4. Varredura AST conservadora (zero nomes indefinidos)
     builtin_names = set(dir(builtins)) | {"__file__", "__name__", "__doc__", "__package__"}

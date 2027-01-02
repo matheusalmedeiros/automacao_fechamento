@@ -1885,6 +1885,18 @@ def inject_styles() -> None:
     color: var(--ef-muted);
     font-weight: 600;
   }}
+  .ef-fc-warn {{
+    color: {DELTA_NEG_DARK};
+    font-weight: 700;
+  }}
+  .ef-fc-hero.is-compact {{
+    min-height: 118px;
+    padding: 12px 14px;
+    gap: 4px;
+  }}
+  .ef-fc-hero.is-compact .ef-fc-hero-val {{
+    font-size: 20px;
+  }}
   .ef-fc-prog-head {{
     display: flex;
     justify-content: space-between;

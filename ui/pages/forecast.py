@@ -45,6 +45,7 @@ from ui.export_excel import download_excel_button
 from ui.pages.tesouraria import fmt_moeda_compacta, fmt_moeda_tesouraria
 from ui.theme import (
     ACCENT,
+    BG_DARK,
     BORDER,
     BORDER_DARK,
     CARD,
@@ -382,81 +383,176 @@ def construir_tabela_forecast_html(linhas: List[Dict[str, Any]]) -> str:
     )
 
 
-def construir_fig_ponto_equilibrio(
+def construir_fig_escada_pe(
     pe_info: Dict[str, Any],
     *,
     receita_projetada: float,
+    dias_uteis_mes: float = 21.8,
+    meta_pct: float = DEFAULT_META_MARGEM_LIQUIDA,
 ) -> go.Figure:
-    """Gráfico horizontal (Paleta 6) comparando Forecast Atual com PE e Metas de Lucro."""
+    """Escada horizontal de degraus vs. linha de corte vertical do Forecast Atual (Paleta 6)."""
     dark = _theme_type() == "dark"
     cor_label = CHART_LABEL_DARK if dark else CHART_LABEL_LIGHT
-    cor_forecast = MINT if dark else FOREST
-    cor_pe_ok = ACCENT
-    cor_pe_alerta = DELTA_NEG_DARK if dark else DANGER
-    cor_meta_sup = MINT_BRIGHT if dark else MINT
-    cor_meta_pendente = MUTED_DARK if dark else MUTED
+    cor_muted = MUTED_DARK if dark else MUTED
+    cor_linha_fc = MINT_BRIGHT if dark else FOREST
+    cor_sup = MINT if dark else ACCENT
+    cor_alvo_ok = MINT_BRIGHT if dark else FOREST
+    cor_alvo_pend = DELTA_NEG_DARK
+    cor_pend = _hex_to_rgba(MUTED_DARK if dark else MUTED, 0.55)
+    cor_inside_txt = BG_DARK if dark else CARD
+    cor_card = CARD_DARK if dark else CARD
+    cor_borda = BORDER_DARK if dark else BORDER
 
-    degraus_validos = [d for d in (pe_info.get("degraus") or []) if d.get("viavel") and d.get("receita_necessaria") is not None]
+    rob_fc = float(receita_projetada)
+    du_seg = max(float(dias_uteis_mes), 0.1)
+    degraus_validos = [
+        d for d in (pe_info.get("degraus") or [])
+        if d.get("viavel") and d.get("receita_necessaria") is not None
+    ]
+
+    if not degraus_validos:
+        fig_v = go.Figure()
+        fig_v.add_annotation(
+            text="Sem degraus viáveis na margem de contribuição atual.",
+            xref="paper",
+            yref="paper",
+            x=0.5,
+            y=0.5,
+            showarrow=False,
+            font=dict(color=cor_label, size=12),
+        )
+        fig_v.update_layout(height=320, xaxis=dict(visible=False), yaxis=dict(visible=False))
+        aplicar_tema_plotly(fig_v)
+        fig_v.update_layout(margin=dict(t=32, b=24, l=16, r=16))
+        _desativar_spikes_e_hover_unico(fig_v)
+        return fig_v
+
+    max_x = max([float(d["receita_necessaria"]) for d in degraus_validos] + [rob_fc, 1.0])
     labels: List[str] = []
     valores: List[float] = []
     cores: List[str] = []
     textos: List[str] = []
+    posicoes: List[str] = []
     hovers: List[str] = []
 
     for d in degraus_validos:
         rec = float(d["receita_necessaria"])
-        du_v = float(d.get("receita_du") or 0.0)
-        labels.append(str(d["cenario"]))
-        valores.append(rec)
-        if d["codigo"] in ("PE_EBITDA", "PE_LUCRO"):
-            cores.append(cor_pe_ok if receita_projetada >= rec else cor_pe_alerta)
-        else:
-            cores.append(cor_meta_sup if receita_projetada >= rec else cor_meta_pendente)
-        textos.append(f"{fmt_moeda_compacta(rec, com_prefixo=True)} · {fmt_moeda_compacta(du_v, com_prefixo=True)}/DU")
-        hovers.append(
-            f"{fmt_moeda_tesouraria(rec)} ({fmt_moeda_tesouraria(du_v)}/DU)"
-        )
+        du_v = float(d.get("receita_du") or (rec / du_seg))
+        ll_alvo = float(d.get("lucro_liquido_alvo") or 0.0)
+        m_p = float(d.get("meta_pct") or 0.0)
+        eh_alvo = m_p > 0 and abs(m_p - float(meta_pct)) < 1e-4
+        superado = rob_fc >= rec
+        gap = rec - rob_fc
 
-    # Adiciona barra de referência "Forecast Atual" no topo
-    labels.append("Forecast Atual")
-    valores.append(float(receita_projetada))
-    cores.append(cor_forecast)
-    textos.append(f"{fmt_moeda_compacta(receita_projetada, com_prefixo=True)}")
-    hovers.append(f"{fmt_moeda_tesouraria(receita_projetada)}")
+        lbl_raw = str(d["cenario"]).replace(" (alvo)", " (alvo)")
+        labels.append(lbl_raw)
+        valores.append(rec)
+
+        if superado:
+            cores.append(cor_alvo_ok if eh_alvo else cor_sup)
+            sit_txt = f"Superado (+{fmt_moeda_tesouraria(abs(gap))})"
+        elif eh_alvo:
+            cores.append(cor_alvo_pend)
+            sit_txt = f"Faltam +{fmt_moeda_tesouraria(gap)}"
+        else:
+            cores.append(cor_pend)
+            sit_txt = f"Faltam +{fmt_moeda_tesouraria(gap)}"
+
+        textos.append(f"{fmt_moeda_compacta(rec, com_prefixo=True)} · {fmt_moeda_compacta(du_v, com_prefixo=True)}/DU")
+        # Posicionamento inteligente: evita colidir com a linha vertical do Forecast
+        perto_ou_esq = rec <= rob_fc or (rec - rob_fc) < max_x * 0.04
+        posicoes.append("inside" if (perto_ou_esq and rec >= max_x * 0.25) else "outside")
+
+        hovers.append(
+            f"<b>{lbl_raw}</b><br>"
+            f"ROB Necessária: {fmt_moeda_tesouraria(rec)}<br>"
+            f"Ritmo: {fmt_moeda_tesouraria(du_v)}/DU<br>"
+            f"Situação: {sit_txt}<br>"
+            f"Lucro Líq. Alvo: {fmt_moeda_tesouraria(ll_alvo)}"
+        )
 
     fig = go.Figure(
         go.Bar(
-            name="ROB",
+            name="Degraus",
             x=valores,
             y=labels,
             orientation="h",
             marker=dict(color=cores, line=dict(width=0)),
             text=textos,
-            textposition="outside",
+            textposition=posicoes,
+            insidetextanchor="end",
             cliponaxis=False,
-            textfont=dict(color=cor_label, size=11),
+            insidetextfont=dict(color=cor_inside_txt, size=11),
+            outsidetextfont=dict(color=cor_label, size=11),
             hovertext=hovers,
-            hovertemplate="<b>%{y}</b>: %{hovertext}<extra></extra>",
+            hovertemplate="%{hovertext}<extra></extra>",
         )
     )
     fig.update_layout(
-        title=dict(
-            text="Forecast Atual vs Ponto de Equilíbrio & Metas de Lucro (ROB mensal)",
-            font=dict(color=MINT if dark else FOREST, size=14),
-        ),
-        height=max(260, 44 * len(labels) + 70),
+        height=max(320, 48 * len(labels) + 92),
         showlegend=False,
     )
     aplicar_tema_plotly(fig)
     for tr in fig.data:
-        tr.update(hovertemplate="<b>%{y}</b>: %{hovertext}<extra></extra>")
-    max_x = max(valores) if valores else 1.0
-    fig.update_layout(
-        margin=dict(t=48, b=36, l=156, r=145),
-        xaxis=dict(range=[0.0, max_x * 1.38 if max_x > 0 else 1.0], showgrid=True),
-        yaxis=dict(showgrid=False),
+        tr.update(hovertemplate="%{hovertext}<extra></extra>")
+
+    # Linha vertical tracejada do Forecast Atual + tag no topo
+    fig.add_shape(
+        type="line",
+        xref="x",
+        yref="paper",
+        x0=rob_fc,
+        x1=rob_fc,
+        y0=0.0,
+        y1=0.98,
+        line=dict(color=cor_linha_fc, width=2.2, dash="dash"),
     )
+    fig.add_annotation(
+        x=rob_fc,
+        y=1.02,
+        xref="x",
+        yref="paper",
+        yanchor="bottom",
+        xanchor="center",
+        showarrow=False,
+        text=f"<b>Forecast Atual · {fmt_moeda_compacta(rob_fc, com_prefixo=True)}</b> ({fmt_moeda_compacta(rob_fc / du_seg, com_prefixo=True)}/DU)",
+        font=dict(color=cor_linha_fc, size=10),
+        bgcolor=_hex_to_rgba(cor_card, 0.94),
+        bordercolor=cor_borda,
+        borderwidth=1,
+        borderpad=3,
+    )
+
+    x_hi = max_x * 1.34
+    passo = 500_000.0 if x_hi > 1_800_000.0 else 250_000.0
+    t_vals: List[float] = []
+    tv = 0.0
+    while tv <= x_hi:
+        t_vals.append(tv)
+        tv += passo
+
+    fig.update_layout(
+        margin=dict(t=56, b=36, l=132, r=24),
+        xaxis=dict(
+            range=[0.0, x_hi],
+            tickvals=t_vals,
+            ticktext=[_fmt_eixo_compacto(v) for v in t_vals],
+            showgrid=True,
+            zeroline=False,
+        ),
+        yaxis=dict(showgrid=False, tickfont=dict(color=cor_label, size=11)),
+    )
+    _desativar_spikes_e_hover_unico(fig)
     return fig
+
+
+def construir_fig_ponto_equilibrio(
+    pe_info: Dict[str, Any],
+    *,
+    receita_projetada: float,
+) -> go.Figure:
+    """Wrapper compatível delegando para construir_fig_escada_pe."""
+    return construir_fig_escada_pe(pe_info, receita_projetada=receita_projetada)
 
 
 def _estilo_dre(df: pd.DataFrame):
@@ -537,56 +633,254 @@ def _montar_linhas_dre(
     return linhas
 
 
-def _render_bloco_ponto_equilibrio(pe: Dict[str, Any], rob_fc: float, du_mes: float) -> None:
+def construir_cards_pe_html(
+    pe: Dict[str, Any],
+    *,
+    rob_fc: float,
+    du_mes: float,
+    meta_pct: float = DEFAULT_META_MARGEM_LIQUIDA,
+) -> List[str]:
+    """Faixa 1×4 de mini-cards do Ponto de Equilíbrio & Metas no padrão .ef-fc-hero."""
+    du_seg = max(float(du_mes), 0.1)
+
+    def _pill_folga_ou_deficit(alvo_rec: Optional[float]) -> Tuple[str, str]:
+        if alvo_rec is None or alvo_rec <= 0:
+            return "—", ""
+        dif = float(rob_fc) - float(alvo_rec)
+        pct = (dif / float(rob_fc) * 100.0) if abs(rob_fc) > 1e-9 else 0.0
+        if dif >= -0.005:
+            return f"Folga {_pct_fmt(pct, com_sinal=True)} (+{fmt_moeda_compacta(abs(dif), com_prefixo=True)})", "is-pos"
+        return f"Déficit {_pct_fmt(pct, com_sinal=True)} ({fmt_moeda_compacta(dif, com_prefixo=True)})", "is-neg"
+
+    pe_eb = pe.get("pe_ebitda_mes")
+    pe_eb_du = pe.get("pe_ebitda_du")
+    eb_txt, eb_cls = _pill_folga_ou_deficit(pe_eb)
+
+    pe_ll = pe.get("pe_lucro_mes")
+    pe_ll_du = pe.get("pe_lucro_du")
+    ll_txt, ll_cls = _pill_folga_ou_deficit(pe_ll)
+
+    status = str(pe.get("status_ritmo") or "")
+    if status == "ACIMA_PE_LUCRO":
+        st_txt, st_cls = "Acima do PE Lucro", "is-pos"
+    elif status == "ENTRE_PE_EBITDA_E_LUCRO":
+        st_txt, st_cls = "Entre PE EBITDA e PE Lucro", "is-warn"
+    else:
+        st_txt, st_cls = "Abaixo do PE EBITDA", "is-neg"
+
+    degrau_alvo = None
+    for d in (pe.get("degraus") or []):
+        if abs(float(d.get("meta_pct") or 0.0) - float(meta_pct)) < 1e-4:
+            degrau_alvo = d
+            break
+
+    if degrau_alvo is not None and degrau_alvo.get("viavel") and degrau_alvo.get("receita_necessaria") is not None:
+        m_rec = float(degrau_alvo["receita_necessaria"])
+        m_du = float(degrau_alvo.get("receita_du") or (m_rec / du_seg))
+        m_val_txt = fmt_moeda_tesouraria(m_rec)
+        m_sub_txt = f"Ritmo alvo: {fmt_moeda_tesouraria(m_du)}/DU"
+        gap_m = m_rec - float(rob_fc)
+        if gap_m > 0.005:
+            m_pill_txt = f"Faltam +{fmt_moeda_compacta(gap_m, com_prefixo=True)} (+{fmt_moeda_compacta(gap_m / du_seg, com_prefixo=True)}/DU)"
+            m_pill_cls = "is-warn"
+        else:
+            m_pill_txt = f"Meta superada (+{fmt_moeda_compacta(abs(gap_m), com_prefixo=True)})"
+            m_pill_cls = "is-pos"
+    else:
+        m_val_txt = "Inatingível"
+        m_sub_txt = "Margem insuf. p/ meta atual"
+        m_pill_txt = "Ajustar margem ou meta"
+        m_pill_cls = "is-neg"
+
+    def _mini_card(lbl: str, val: str, sub: str, pill_txt: str, pill_cls: str) -> str:
+        return (
+            '<div class="ef-fc-hero is-compact">'
+            f'<div class="ef-fc-hero-label">{html.escape(lbl)}</div>'
+            f'<div class="ef-fc-hero-val">{html.escape(val)}</div>'
+            f'<div class="ef-fc-hero-sub">{html.escape(sub)}</div>'
+            f'<div><span class="ef-fc-pill {pill_cls}">{html.escape(pill_txt)}</span></div>'
+            "</div>"
+        )
+
+    return [
+        _mini_card(
+            "PE EBITDA = 0",
+            fmt_moeda_tesouraria(pe_eb) if pe_eb is not None else "—",
+            f"Ritmo mínimo: {fmt_moeda_tesouraria(pe_eb_du)}/DU" if pe_eb_du is not None else "—",
+            eb_txt,
+            eb_cls,
+        ),
+        _mini_card(
+            "PE Lucro Líq. = 0",
+            fmt_moeda_tesouraria(pe_ll) if pe_ll is not None else "—",
+            f"Ritmo mínimo: {fmt_moeda_tesouraria(pe_ll_du)}/DU" if pe_ll_du is not None else "—",
+            ll_txt,
+            ll_cls,
+        ),
+        _mini_card(
+            "Ritmo Atual (Forecast)",
+            fmt_moeda_tesouraria(rob_fc),
+            f"Ritmo atual: {fmt_moeda_tesouraria(rob_fc / du_seg)}/DU",
+            st_txt,
+            st_cls,
+        ),
+        _mini_card(
+            f"Meta Alvo ({_pct_fmt(meta_pct)} Margem Líq.)",
+            m_val_txt,
+            m_sub_txt,
+            m_pill_txt,
+            m_pill_cls,
+        ),
+    ]
+
+
+def construir_tabela_pe_html(
+    pe_info: Dict[str, Any],
+    *,
+    receita_projetada: float,
+    dias_uteis_mes: float,
+    meta_pct: float = DEFAULT_META_MARGEM_LIQUIDA,
+    mc_pct_rob: float = 0.0,
+    aliquota_ir_pct: float = DEFAULT_ALIQUOTA_IR_CSLL_LUCRO_REAL,
+    modo_ir: str = "LUCRO_REAL",
+) -> str:
+    """Tabela HTML dos degraus de equilíbrio no padrão .ef-fc-scorecard (sem st.dataframe)."""
+    rob_fc = float(receita_projetada)
+    du_seg = max(float(dias_uteis_mes), 0.1)
+    rows_html: List[str] = []
+
+    for d in (pe_info.get("degraus") or []):
+        m_p = float(d.get("meta_pct") or 0.0)
+        eh_alvo = m_p > 0 and abs(m_p - float(meta_pct)) < 1e-4
+        tr_cls = ' class="is-highlight"' if eh_alvo else ""
+        nome = str(d.get("cenario") or "")
+        sub_nome = '<div class="ef-fc-sc-sub">Objetivo configurado no Simulador</div>' if eh_alvo else ""
+
+        if not d.get("viavel") or d.get("receita_necessaria") is None:
+            rows_html.append(
+                f"<tr{tr_cls}>"
+                f'<td class="col-left">{html.escape(nome)}{sub_nome}</td>'
+                '<td><div class="ef-fc-sc-main ef-fc-neg">Inatingível</div><div class="ef-fc-sc-sub">MC% insuf.</div></td>'
+                '<td><div class="ef-fc-sc-main ef-fc-flat">—</div><div class="ef-fc-sc-sub">Ajustar meta</div></td>'
+                '<td><div class="ef-fc-sc-main ef-fc-flat">—</div></td>'
+                "</tr>"
+            )
+            continue
+
+        rec = float(d["receita_necessaria"])
+        du_v = float(d.get("receita_du") or (rec / du_seg))
+        ll_alvo = float(d.get("lucro_liquido_alvo") or 0.0)
+        gap = rec - rob_fc
+        gap_pct = (abs(gap) / max(rob_fc, 1e-9) * 100.0) if rob_fc > 1e-9 else 0.0
+        gap_du = abs(gap) / du_seg
+
+        if gap <= 0.005:
+            sit_main = f"Superado (+{fmt_moeda_compacta(abs(gap), com_prefixo=True)})"
+            sit_sub = f"Folga +{_pct_fmt(gap_pct)} · +{fmt_moeda_compacta(gap_du, com_prefixo=True)}/DU"
+            sit_cls = "ef-fc-pos"
+        else:
+            sit_main = f"Faltam +{fmt_moeda_compacta(gap, com_prefixo=True)}"
+            sit_sub = f"+{_pct_fmt(gap_pct)} · +{fmt_moeda_compacta(gap_du, com_prefixo=True)}/DU"
+            sit_cls = "ef-fc-warn" if eh_alvo else "ef-fc-neg"
+
+        ll_cls = "ef-fc-neg" if ll_alvo < -0.005 else ("ef-fc-pos" if ll_alvo > 0.005 else "ef-fc-flat")
+        rows_html.append(
+            f"<tr{tr_cls}>"
+            f'<td class="col-left">{html.escape(nome)}{sub_nome}</td>'
+            f'<td><div class="ef-fc-sc-main">{html.escape(fmt_moeda_tesouraria(rec))}</div>'
+            f'<div class="ef-fc-sc-sub">{html.escape(fmt_moeda_tesouraria(du_v))}/DU</div></td>'
+            f'<td><div class="ef-fc-sc-main {sit_cls}">{html.escape(sit_main)}</div>'
+            f'<div class="ef-fc-sc-sub">{html.escape(sit_sub)}</div></td>'
+            f'<td><div class="ef-fc-sc-main {ll_cls}">{html.escape(fmt_moeda_tesouraria(ll_alvo))}</div></td>'
+            "</tr>"
+        )
+
+    ir_frac = min(max(float(aliquota_ir_pct) / 100.0, 0.0), 0.99)
+    mc_frac = float(mc_pct_rob) / 100.0
+    if modo_ir == "LUCRO_REAL":
+        ganho_100k = 100_000.0 * mc_frac * (1.0 - ir_frac)
+        regra_txt = (
+            f"Lucro Real {_pct_fmt(aliquota_ir_pct, casas=0)}: Meta LAIR % = Meta LL % ÷ (1 − "
+            f"{f'{ir_frac:.2f}'.replace('.', ',')}) · Alavancagem acima do PE: "
+            f"+{_fmt_k_1casa(ganho_100k)} de LL a cada +R$ 100k de ROB"
+        )
+    else:
+        ganho_100k = 100_000.0 * (mc_frac - ir_frac)
+        regra_txt = (
+            f"Fluxo de Caixa (IR/CSLL {_pct_fmt(aliquota_ir_pct)} sobre ROB) · "
+            f"Alavancagem acima do PE: +{_fmt_k_1casa(ganho_100k)} de LL a cada +R$ 100k de ROB"
+        )
+
+    return (
+        '<div class="ef-fc-scorecard-wrap">'
+        '<table class="ef-fc-scorecard">'
+        "<thead><tr>"
+        '<th class="col-left">Cenário</th>'
+        "<th>ROB Necessária · /DU</th>"
+        "<th>Situação / Gap vs. Forecast</th>"
+        "<th>Lucro Líq. Alvo</th>"
+        "</tr></thead>"
+        f'<tbody>{"".join(rows_html)}</tbody>'
+        "</table>"
+        f'<div class="ef-fc-scorecard-foot"><span>{html.escape(regra_txt)}</span></div>'
+        "</div>"
+    )
+
+
+def _render_bloco_ponto_equilibrio(
+    pe: Dict[str, Any],
+    rob_fc: float,
+    du_mes: float,
+    *,
+    meta_pct: float = DEFAULT_META_MARGEM_LIQUIDA,
+    mc_pct_rob: float = 0.0,
+    aliquota_ir_pct: float = DEFAULT_ALIQUOTA_IR_CSLL_LUCRO_REAL,
+    modo_ir: str = "LUCRO_REAL",
+) -> None:
     if not pe.get("viavel"):
         st.warning(_esc_md("Margem de Contribuição <= 0%: não é possível calcular o Ponto de Equilíbrio."))
         return
 
-    status = str(pe.get("status_ritmo") or "")
-    if status == "ACIMA_PE_LUCRO":
-        b_cls, badge_cls, badge_txt = "", "ef-dre-badge-ok", "Acima do PE Lucro"
-    elif status == "ENTRE_PE_EBITDA_E_LUCRO":
-        b_cls, badge_cls, badge_txt = "is-prelim", "ef-dre-badge-prelim", "Acima do PE EBITDA · Abaixo do PE Lucro"
-    else:
-        b_cls, badge_cls, badge_txt = "is-err", "ef-dre-badge-err", "Abaixo do PE EBITDA"
+    # Linha 1 — Faixa 1×4 de mini-cards no padrão do Cockpit
+    cards = construir_cards_pe_html(pe, rob_fc=rob_fc, du_mes=du_mes, meta_pct=meta_pct)
+    cols_c = st.columns(4, gap="small")
+    for col, c_html in zip(cols_c, cards):
+        with col:
+            st.markdown(c_html, unsafe_allow_html=True)
 
-    ms_ll = pe.get("margem_seguranca_lucro_pct")
-    ms_eb = pe.get("margem_seguranca_ebitda_pct")
-
-    st.markdown(
-        f"<div class='ef-dre-audit-banner {b_cls}'>"
-        f"<div class='ef-dre-audit-title'>"
-        f"Ponto de Equilíbrio &amp; Metas de Lucro"
-        f"<span class='{badge_cls}'>{html.escape(badge_txt)}</span>"
-        f"</div>"
-        f"<div class='ef-dre-audit-sub'>"
-        f"<strong>PE EBITDA = 0:</strong> {html.escape(fmt_moeda_tesouraria(pe['pe_ebitda_mes']))}/mês "
-        f"({html.escape(fmt_moeda_tesouraria(pe['pe_ebitda_du']))}/DU) · "
-        f"<strong>PE Lucro Líq. = 0:</strong> {html.escape(fmt_moeda_tesouraria(pe['pe_lucro_mes']))}/mês "
-        f"({html.escape(fmt_moeda_tesouraria(pe['pe_lucro_du']))}/DU) · "
-        f"<strong>Margem de Segurança (LL):</strong> {html.escape(_pct_fmt(ms_ll, com_sinal=True))} "
-        f"(EBITDA: {html.escape(_pct_fmt(ms_eb, com_sinal=True))} · {_fmt_du(du_mes)} DU)"
-        f"</div></div>",
-        unsafe_allow_html=True,
-    )
-
-    fig_pe = construir_fig_ponto_equilibrio(pe, receita_projetada=rob_fc)
-    st.plotly_chart(fig_pe, use_container_width=True, config={"displayModeBar": False})
-
-    df_deg = pd.DataFrame(
-        [
-            {
-                "Cenário": d["cenario"],
-                "ROB Necessária (R$/mês)": fmt_moeda_tesouraria(d["receita_necessaria"]) if d["viavel"] else "Inviável",
-                "Ritmo (R$/DU)": fmt_moeda_tesouraria(d["receita_du"]) if d["viavel"] else "—",
-                "Δ vs Forecast (R$)": fmt_moeda_tesouraria(d["delta_vs_forecast_r"]) if d["viavel"] else "—",
-                "Δ vs Forecast (%)": _pct_fmt(d["delta_vs_forecast_pct"], com_sinal=True) if d["viavel"] else "—",
-                "Lucro Líquido Alvo": fmt_moeda_tesouraria(d["lucro_liquido_alvo"]) if d["viavel"] else "—",
-            }
-            for d in (pe.get("degraus") or [])
-        ]
-    )
-    st.dataframe(df_deg, use_container_width=True, hide_index=True)
+    # Linha 2 — Painel lado a lado (1.08 : 1): Escada vs Forecast + Tabela HTML
+    g_col, t_col = st.columns([1.08, 1.0], gap="medium")
+    with g_col:
+        st.markdown(
+            '<div class="ef-dre-section-kicker" style="margin-top:10px;">Escada de Cenários vs. Forecast Atual</div>'
+            '<div class="ef-fc-hero-sub" style="margin-bottom:2px;">Degraus de faturamento mensal comparados à linha de corte do Forecast.</div>',
+            unsafe_allow_html=True,
+        )
+        fig_pe = construir_fig_escada_pe(
+            pe,
+            receita_projetada=rob_fc,
+            dias_uteis_mes=du_mes,
+            meta_pct=meta_pct,
+        )
+        st.plotly_chart(fig_pe, use_container_width=True, config={"displayModeBar": False})
+    with t_col:
+        st.markdown(
+            '<div class="ef-dre-section-kicker" style="margin-top:10px;">Detalhamento dos Degraus &amp; Gap Acionável</div>'
+            '<div class="ef-fc-hero-sub" style="margin-bottom:6px;">Quanto falta ou sobra frente a cada patamar de equilíbrio e meta.</div>',
+            unsafe_allow_html=True,
+        )
+        st.markdown(
+            construir_tabela_pe_html(
+                pe,
+                receita_projetada=rob_fc,
+                dias_uteis_mes=du_mes,
+                meta_pct=meta_pct,
+                mc_pct_rob=mc_pct_rob,
+                aliquota_ir_pct=aliquota_ir_pct,
+                modo_ir=modo_ir,
+            ),
+            unsafe_allow_html=True,
+        )
 
 
 def construir_hero_cockpit_html(proj: Dict[str, Any], dias_uteis_mes: float) -> List[str]:
@@ -2008,7 +2302,15 @@ def _render_cockpit_dre_gerencial(
     )
     with tab_pe:
         with ef_card():
-            _render_bloco_ponto_equilibrio(pe, proj["rob_fc"], dias_uteis_mes)
+            _render_bloco_ponto_equilibrio(
+                pe,
+                proj["rob_fc"],
+                dias_uteis_mes,
+                meta_pct=cfg["meta_pct"],
+                mc_pct_rob=proj["mc_pct_rob"],
+                aliquota_ir_pct=cfg["aliquota_ir"],
+                modo_ir="LUCRO_REAL",
+            )
 
     with tab_dre:
         with ef_card():
@@ -2363,6 +2665,17 @@ def _render_simulador_fluxo_caixa(
         modo_ir="CAIXA",
         key_prefix=f"fc_caixa_{pk}",
     )
+
+    with st.expander("Ponto de Equilíbrio & Metas (Fluxo de Caixa)", expanded=False):
+        _render_bloco_ponto_equilibrio(
+            pe_cx,
+            rob_fc,
+            dias_uteis_mes,
+            meta_pct=meta_pct * 100.0,
+            mc_pct_rob=mc_pct_cx,
+            aliquota_ir_pct=p_ir_csll * 100.0,
+            modo_ir="CAIXA",
+        )
 
     st.dataframe(_estilo_dre(df_show[["Conta", "Trimestre (R$)", "Forecast (R$)", "Diferença (R$)", "% ROB (Forecast)"]]), use_container_width=True, hide_index=True)
 

@@ -200,34 +200,62 @@ def _contas_sinteticas() -> pd.DataFrame:
 def test_graficos_balanco_light_dark_lacunas_e_sem_azul() -> None:
     df_s = _serie_sintetica_com_lacunas()
     row_atu = df_s.loc[df_s["competencia"] == "2026-01"].iloc[0].to_dict()
+    row_folga = {**row_atu, "ativo_circulante": 2_800_000.0, "passivo_circulante": 2_200_000.0}
     row_pl_neg = {**row_atu, "pl_ajustado": -120_000.0}
+    df_pl_neg = df_s.copy()
+    df_pl_neg["pl_ajustado"] = -50_000.0
+    df_pl_neg["passivo_total"] = df_pl_neg["ativo_total"] + 50_000.0
 
     for tema in ("light", "dark"):
         with patch.object(bal_page, "_theme_type", return_value=tema):
             f_ev = bal_page.construir_fig_evolucao_patrimonial(df_s, competencia_sel="2026-01")
+            f_ev_neg = bal_page.construir_fig_evolucao_patrimonial(df_pl_neg, competencia_sel="2026-01")
             f_lq = bal_page.construir_fig_liquidez_giro(df_s, competencia_sel="2026-01")
             f_cp = bal_page.construir_fig_composicao_balanco(row_atu, competencia_label="01/2026")
+            f_cp_fg = bal_page.construir_fig_composicao_balanco(row_folga, competencia_label="01/2026")
             f_cp_neg = bal_page.construir_fig_composicao_balanco(row_pl_neg, competencia_label="01/2026")
-            for fig in (f_ev, f_lq, f_cp, f_cp_neg):
+            for fig in (f_ev, f_ev_neg, f_lq, f_cp, f_cp_fg, f_cp_neg):
                 assert fig.layout.hovermode == "closest"
-                assert fig.layout.xaxis.showspikes is False
-                assert fig.layout.yaxis.showspikes is False
+                assert fig.layout.showlegend is False
+                for ax_name in ("xaxis", "xaxis2", "yaxis", "yaxis2"):
+                    ax = getattr(fig.layout, ax_name, None)
+                    if ax is not None:
+                        assert ax.showspikes is False, f"{ax_name}.showspikes != False ({tema})"
                 js = fig.to_json().lower()
                 for azul in _PLOTLY_AZUIS:
                     assert azul not in js, f"Azul padrão Plotly ({tema}): {azul}"
 
-            # Retoque 1: prefixo monetário "R$ " no eixo Y da Evolução Patrimonial
+            # 1. Evolução Patrimonial ("Efeito Tesoura")
             assert f_ev.layout.yaxis.tickprefix == "R$ "
+            assert f_ev.layout.xaxis.tickangle == 0
+            fills_ev = [t for t in f_ev.data if (getattr(t, "fill", None) or "") in ("tozeroy", "tonexty")]
+            assert len(fills_ev) >= 4  # segmentos separados por lacunas
+            assert sum(1 for t in fills_ev if t.fill == "tozeroy") == sum(1 for t in fills_ev if t.fill == "tonexty")
+            for ft in fills_ev:
+                assert ft.hoverinfo == "skip"
+                fg = getattr(ft, "fillgradient", None)
+                assert fg is None or getattr(fg, "type", None) in (None, "none")
+                assert ft.line.width == 0
+            ann_ev = [str(a.text) for a in f_ev.layout.annotations]
+            assert any("Sem PDF" in t for t in ann_ev)
+            assert any("Colchão de PL" in t for t in ann_ev)
+            assert any("Pico do PL" in t for t in ann_ev)
+            # Curvas principais limpas (mode=lines, connectgaps=False, sem fill/fillgradient)
+            linhas_ev = [t for t in f_ev.data if t.name in ("Ativo Total", "Passivo Exigível")]
+            assert len(linhas_ev) == 2
+            for ln in linhas_ev:
+                assert ln.mode == "lines" and ln.connectgaps is False
+                assert (getattr(ln, "fill", None) or "none") == "none"
+                fg = getattr(ln, "fillgradient", None)
+                assert fg is None or getattr(fg, "type", None) in (None, "none")
+            # Com PL < 0 em todos os meses, não exibe callout de Pico do PL
+            assert not any("Pico do PL" in str(a.text) for a in f_ev_neg.layout.annotations)
 
-            # Lacunas 2024-11 e 2025-11 aparecem como None e connectgaps=False
-            xs_ev = list(f_ev.data[0].x)
-            ys_ev = list(f_ev.data[0].y)
-            assert "Nov/24" in xs_ev and "Nov/25" in xs_ev
-            assert ys_ev[xs_ev.index("Nov/24")] is None
-            assert ys_ev[xs_ev.index("Nov/25")] is None
-            assert f_ev.data[0].connectgaps is False
-            assert f_lq.data[0].connectgaps is False
-            # Retoque 2: Linha 1,00× + anotação Equilíbrio CP à esquerda + faixa hrect abaixo de 1,00×
+            # 2. Liquidez & Giro (painel sincronizado 2 andares: curvas + barras CCL)
+            assert getattr(f_lq.layout, "xaxis2", None) is not None
+            assert getattr(f_lq.layout, "yaxis2", None) is not None
+            assert f_lq.layout.yaxis2.tickprefix == "R$ "
+            assert f_lq.layout.xaxis2.tickangle == 0
             assert any(
                 s.type == "line" and abs(float(s.y0) - 1.0) < 1e-6 and abs(float(s.y1) - 1.0) < 1e-6
                 for s in f_lq.layout.shapes
@@ -238,16 +266,43 @@ def test_graficos_balanco_light_dark_lacunas_e_sem_azul() -> None:
             )
             ann_eq = [a for a in f_lq.layout.annotations if "Equilíbrio CP" in str(a.text)]
             assert ann_eq and ann_eq[0].xanchor == "left" and float(ann_eq[0].x) <= 0.05
-            assert "CCL (AC − PC)" in str(f_lq.data[0].hovertext[-1])
+            ccl_bars = [t for t in f_lq.data if getattr(t, "type", "") == "bar"]
+            assert len(ccl_bars) == 1
+            linhas_lq = [t for t in f_lq.data if t.name in ("Liquidez Corrente", "Liquidez Seca")]
+            assert len(linhas_lq) == 2
+            for ln in linhas_lq:
+                assert ln.mode == "lines" and ln.connectgaps is False
+                assert (getattr(ln, "fill", None) or "none") == "none"
+                fg = getattr(ln, "fillgradient", None)
+                assert fg is None or getattr(fg, "type", None) in (None, "none")
+            fills_lq = [t for t in f_lq.data if (getattr(t, "fill", None) or "") in ("tozeroy", "tonexty")]
+            assert len(fills_lq) >= 2 and all(ft.fill == "tonexty" for ft in fills_lq)
+            for ft in fills_lq:
+                assert ft.hoverinfo == "skip"
+                assert ft.line.width == 0
+                fg = getattr(ft, "fillgradient", None)
+                assert fg is None or getattr(fg, "type", None) in (None, "none")
+            cores_ccl = {str(c) for c in ccl_bars[0].marker.color if "0,0,0,0" not in str(c)}
+            assert len(cores_ccl) == 2, f"CCL deveria ter cor positiva e negativa ({tema}): {cores_ccl}"
+            assert "CCL (AC − PC)" in str(ccl_bars[0].hovertext[-1])
 
-            # Retoque 3: Composição do Balanço — rótulo nome + % nas fatias >= 10%, cores distintas e legenda normal
-            assert f_cp.layout.legend.traceorder == "normal"
+            # 3. Composição do Balanço (Balanço em "T" vertical espelhado)
             traces_por_nome = {t.name: t for t in f_cp.data}
             assert traces_por_nome["PL Ajustado"].marker.color != traces_por_nome["Estoques"].marker.color
-            assert any("Estoques<br>" in str(t) for t in traces_por_nome["Estoques"].text)
-            assert any("Fornecedores<br>" in str(t) for t in traces_por_nome["Fornecedores"].text)
-            assert any("PL Ajustado<br>" in str(t) for t in traces_por_nome["PL Ajustado"].text)
-
+            for tr in f_cp.data:
+                if getattr(tr, "type", "") == "bar":
+                    assert getattr(tr.marker, "cornerradius", 0) == 0
+            ann_cp = [str(a.text) for a in f_cp.layout.annotations]
+            assert any("APLICAÇÃO (ATIVO)" in t for t in ann_cp)
+            assert any("ORIGEM (PASSIVO + PL)" in t for t in ann_cp)
+            assert any("Descasamento" in t for t in ann_cp)
+            assert any("Folga de Giro" in str(a.text) for a in f_cp_fg.layout.annotations)
+            # Verifica afastamento vertical dos rótulos laterais (zero colisão)
+            ys_esq = sorted(float(a.ay) for a in f_cp.layout.annotations if a.xanchor == "right" and a.showarrow)
+            ys_dir = sorted(float(a.ay) for a in f_cp.layout.annotations if a.xanchor == "left" and a.showarrow)
+            min_sep_esp = float(f_cp.layout.yaxis.range[1]) * 0.05
+            assert all((ys_esq[i + 1] - ys_esq[i]) >= min_sep_esp for i in range(len(ys_esq) - 1))
+            assert all((ys_dir[i + 1] - ys_dir[i]) >= min_sep_esp for i in range(len(ys_dir) - 1))
             # PL negativo exibe aviso sem quebrar barra empilhada
             assert any("negativo" in str(a.text).lower() for a in f_cp_neg.layout.annotations)
 

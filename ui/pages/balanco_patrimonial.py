@@ -8,6 +8,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import pandas as pd
 import plotly.graph_objects as go
+from plotly.subplots import make_subplots
 import streamlit as st
 
 from src.balancete_patrimonial import (
@@ -106,10 +107,91 @@ def _render_tip(texto: str, *, align: str = "center", down: bool = False) -> str
 
 
 def _desativar_spikes_e_hover_unico(fig: go.Figure) -> None:
-    """Regra global pós-aplicar_tema_plotly: hover individual limpo sem spikelines."""
+    """Regra global pós-aplicar_tema_plotly: hover individual limpo sem spikelines em todos os eixos."""
     fig.update_layout(hovermode="closest")
     fig.update_xaxes(showspikes=False)
     fig.update_yaxes(showspikes=False)
+    for ax_name in ("xaxis", "xaxis2", "yaxis", "yaxis2"):
+        ax = getattr(fig.layout, ax_name, None)
+        if ax is not None:
+            ax.showspikes = False
+
+
+def _segmentar_blocos_contiguos(df_exp: pd.DataFrame, col_ref: str = "ativo_total") -> Tuple[List[List[int]], List[int]]:
+    """Separa índices com dado em blocos contíguos e retorna também os índices das lacunas."""
+    if df_exp is None or df_exp.empty:
+        return [], []
+    vals = _col_com_none(df_exp, col_ref)
+    segmentos: List[List[int]] = []
+    lacunas: List[int] = []
+    atual: List[int] = []
+    for idx, v in enumerate(vals):
+        if v is None:
+            lacunas.append(idx)
+            if atual:
+                segmentos.append(atual)
+                atual = []
+        else:
+            atual.append(idx)
+    if atual:
+        segmentos.append(atual)
+    return segmentos, lacunas
+
+
+def _ticks_eixo_x_espacados(xs: List[str], *, passo: int = 4) -> Tuple[List[int], List[str]]:
+    """Seleciona ticks horizontais limpos ao longo da série preservando o último mês."""
+    n = len(xs)
+    if n == 0:
+        return [], []
+    if n <= 8:
+        return list(range(n)), list(xs)
+    step = max(2, int(passo))
+    idxs = list(range(0, n, step))
+    if (n - 1) - idxs[-1] <= 1:
+        idxs[-1] = n - 1
+    else:
+        idxs.append(n - 1)
+    return idxs, [xs[i] for i in idxs]
+
+
+def _afastar_posicoes_verticais(
+    ys: List[float],
+    *,
+    min_sep: float,
+    y_min: float,
+    y_max: float,
+) -> List[float]:
+    """Ajusta posições Y de rótulos para evitar sobreposição vertical mantendo limites."""
+    n = len(ys)
+    if n == 0:
+        return []
+    if n == 1:
+        return [min(max(float(ys[0]), y_min), y_max)]
+    sep = max(float(min_sep), 1e-6)
+    ordem = sorted(range(n), key=lambda i: float(ys[i]))
+    pos = [min(max(float(ys[i]), y_min), y_max) for i in ordem]
+
+    # Passo para cima garantindo espaçamento mínimo
+    for k in range(1, n):
+        if pos[k] - pos[k - 1] < sep:
+            pos[k] = pos[k - 1] + sep
+    # Se ultrapassou o teto, empurra para baixo mantendo espaçamento
+    if pos[-1] > y_max:
+        pos[-1] = y_max
+        for k in range(n - 2, -1, -1):
+            if pos[k + 1] - pos[k] < sep:
+                pos[k] = pos[k + 1] - sep
+    # Se ficou abaixo do piso, re-clampa para cima
+    if pos[0] < y_min:
+        pos[0] = y_min
+        for k in range(1, n):
+            if pos[k] - pos[k - 1] < sep:
+                pos[k] = min(y_max, pos[k - 1] + sep)
+
+    out = [0.0] * n
+    for orig_idx, novo_y in zip(ordem, pos):
+        out[orig_idx] = novo_y
+    return out
 
 
 def _norm_busca(texto: Any) -> str:
@@ -218,85 +300,375 @@ def construir_fig_evolucao_patrimonial(
     *,
     competencia_sel: Optional[str] = None,
 ) -> go.Figure:
-    """Série histórica mensal: Ativo Total, Passivo Exigível e PL Ajustado (lacunas = None)."""
+    """Efeito Tesoura: Passivo Exigível (base) + Colchão de PL (faixa verde) = Ativo Total."""
     dark = _theme_type() == "dark"
     cor_ativo = MINT_BRIGHT if dark else FOREST
     cor_passivo = DELTA_NEG_DARK if dark else DANGER
-    cor_pl = MINT if dark else ACCENT
-    cor_vmark = MUTED_DARK if dark else MUTED
+    cor_pl_txt = MINT if dark else FOREST
+    cor_muted = MUTED_DARK if dark else MUTED
     cor_label = CHART_LABEL_DARK if dark else CHART_LABEL_LIGHT
+    cor_card = CARD_DARK if dark else CARD
+    cor_borda = BORDER_DARK if dark else BORDER
+    fill_passivo = _hex_to_rgba(DANGER, 0.18 if dark else 0.13)
+    fill_pl = _hex_to_rgba(MINT, 0.24 if dark else 0.34)
+    fill_gap = _hex_to_rgba(cor_muted, 0.08)
 
     df_exp = _expandir_serie_com_lacunas(df_serie)
-    xs = [_fmt_comp_curto(str(c)) for c in df_exp["competencia"].tolist()] if not df_exp.empty else []
+    if df_exp.empty:
+        fig_v = go.Figure()
+        aplicar_tema_plotly(fig_v)
+        fig_v.update_layout(showlegend=False, height=360)
+        _desativar_spikes_e_hover_unico(fig_v)
+        return fig_v
+
+    comps = [str(c) for c in df_exp["competencia"].tolist()]
+    xs_lbl = [_fmt_comp_curto(c) for c in comps]
+    xs_num = list(range(len(comps)))
     ativos = _col_com_none(df_exp, "ativo_total")
     passivos = _col_com_none(df_exp, "passivo_total")
     pls = _col_com_none(df_exp, "pl_ajustado")
-
-    def _hv(nome: str, vals: List[Optional[float]]) -> List[str]:
-        out: List[str] = []
-        for comp, v in zip(df_exp["competencia"].tolist(), vals):
-            if v is None:
-                out.append(f"<b>{_fmt_comp_br(str(comp))}</b><br>{nome}: sem balancete")
-            else:
-                out.append(f"<b>{_fmt_comp_br(str(comp))}</b><br>{nome}: {fmt_moeda_tesouraria(v)}")
-        return out
+    segmentos, lacunas = _segmentar_blocos_contiguos(df_exp, "ativo_total")
 
     fig = go.Figure()
-    for nome, vals, cor in (
-        ("Ativo Total", ativos, cor_ativo),
-        ("Passivo Exigível (PC + PNC)", passivos, cor_passivo),
-        ("PL Ajustado", pls, cor_pl),
-    ):
+    area_specs: List[Tuple[int, str, str]] = []
+
+    # 1. Preenchimentos por segmento contíguo (não cruzam lacunas "Sem PDF")
+    for seg in segmentos:
+        sx = [xs_num[i] for i in seg]
+        s_pa = [float(passivos[i] or 0.0) for i in seg]
+        s_at = [float(ativos[i] or 0.0) for i in seg]
+        # Quando PL < 0 (Ativo < Passivo), não pinta colchão verde positivo
+        s_top_pl = [max(a, p) for a, p in zip(s_at, s_pa)]
+
+        area_specs.append((len(fig.data), "tozeroy", fill_passivo))
         fig.add_trace(
             go.Scatter(
-                name=nome,
-                x=xs,
-                y=vals,
-                mode="lines+markers",
-                connectgaps=False,
-                line=dict(color=cor, width=2.4),
-                marker=dict(color=cor, size=6),
-                hovertext=_hv(nome, vals),
-                hovertemplate="%{hovertext}<extra></extra>",
+                x=sx,
+                y=s_pa,
+                mode="lines",
+                line=dict(width=0, color="rgba(0,0,0,0)"),
+                marker=dict(color="rgba(0,0,0,0)"),
+                fill="tozeroy",
+                fillcolor=fill_passivo,
+                hoverinfo="skip",
+                showlegend=False,
+            )
+        )
+        area_specs.append((len(fig.data), "tonexty", fill_pl))
+        fig.add_trace(
+            go.Scatter(
+                x=sx,
+                y=s_top_pl,
+                mode="lines",
+                line=dict(width=0, color="rgba(0,0,0,0)"),
+                marker=dict(color="rgba(0,0,0,0)"),
+                fill="tonexty",
+                fillcolor=fill_pl,
+                hoverinfo="skip",
+                showlegend=False,
             )
         )
 
-    fig.update_layout(height=360)
+    # 2. Curvas principais limpas (sem 93 pontos ruidosos)
+    hv_at: List[str] = []
+    hv_pa: List[str] = []
+    for comp, a, p, pl in zip(comps, ativos, passivos, pls):
+        lc = _fmt_comp_br(comp)
+        if a is None or p is None:
+            hv_at.append(f"<b>{lc}</b><br>Sem balancete (PDF pendente)")
+            hv_pa.append(f"<b>{lc}</b><br>Sem balancete (PDF pendente)")
+        else:
+            pl_v = float(pl) if pl is not None else (a - p)
+            solv_p = (pl_v / a * 100.0) if a > 1e-9 else 0.0
+            extra = (
+                f"<br>PL Ajustado: {fmt_moeda_tesouraria(pl_v)}"
+                f"<br>Solvência (PL/Ativo): {_fmt_pct(solv_p)}"
+            )
+            hv_at.append(f"<b>{lc}</b><br>Ativo Total: {fmt_moeda_tesouraria(a)}<br>Passivo Exigível: {fmt_moeda_tesouraria(p)}{extra}")
+            hv_pa.append(f"<b>{lc}</b><br>Passivo Exigível: {fmt_moeda_tesouraria(p)}<br>Ativo Total: {fmt_moeda_tesouraria(a)}{extra}")
+
+    idx_line_at = len(fig.data)
+    fig.add_trace(
+        go.Scatter(
+            name="Ativo Total",
+            x=xs_num,
+            y=ativos,
+            mode="lines",
+            connectgaps=False,
+            line=dict(color=cor_ativo, width=2.6),
+            marker=dict(color=cor_ativo),
+            fill="none",
+            hovertext=hv_at,
+            hovertemplate="%{hovertext}<extra></extra>",
+            showlegend=False,
+        )
+    )
+    idx_line_pa = len(fig.data)
+    fig.add_trace(
+        go.Scatter(
+            name="Passivo Exigível",
+            x=xs_num,
+            y=passivos,
+            mode="lines",
+            connectgaps=False,
+            line=dict(color=cor_passivo, width=2.1),
+            marker=dict(color=cor_passivo),
+            fill="none",
+            hovertext=hv_pa,
+            hovertemplate="%{hovertext}<extra></extra>",
+            showlegend=False,
+        )
+    )
+
+    # 3. Marcadores discretos apenas nos marcos-chave (pico do PL + competência selecionada)
+    validos = [i for i, a in enumerate(ativos) if a is not None]
+    idx_pico_pl = max(validos, key=lambda i: float(pls[i] or 0.0)) if validos else None
+    if idx_pico_pl is not None and float(pls[idx_pico_pl] or 0.0) <= 0.0:
+        idx_pico_pl = None
+    idx_sel = comps.index(competencia_sel) if (competencia_sel and competencia_sel in comps and ativos[comps.index(competencia_sel)] is not None) else (validos[-1] if validos else None)
+
+    marcos_idx: List[int] = []
+    for cand in (idx_pico_pl, idx_sel):
+        if cand is not None and cand not in marcos_idx:
+            marcos_idx.append(cand)
+    marker_specs: List[Tuple[int, str]] = []
+    if marcos_idx:
+        marker_specs.append((len(fig.data), cor_ativo))
+        fig.add_trace(
+            go.Scatter(
+                x=marcos_idx,
+                y=[ativos[i] for i in marcos_idx],
+                mode="markers",
+                line=dict(color=cor_ativo, width=0),
+                marker=dict(color=cor_ativo, size=7, line=dict(color=cor_card, width=1.4)),
+                fill="none",
+                hoverinfo="skip",
+                showlegend=False,
+            )
+        )
+        marker_specs.append((len(fig.data), cor_passivo))
+        fig.add_trace(
+            go.Scatter(
+                x=marcos_idx,
+                y=[passivos[i] for i in marcos_idx],
+                mode="markers",
+                line=dict(color=cor_passivo, width=0),
+                marker=dict(color=cor_passivo, size=7, line=dict(color=cor_card, width=1.4)),
+                fill="none",
+                hoverinfo="skip",
+                showlegend=False,
+            )
+        )
+
+    fig.update_layout(height=368, showlegend=False)
     aplicar_tema_plotly(fig)
-    for tr in fig.data:
-        tr.update(hovertemplate="%{hovertext}<extra></extra>")
 
-    if competencia_sel and not df_exp.empty:
-        lbl_sel = _fmt_comp_curto(competencia_sel)
-        if lbl_sel in xs:
-            idx = xs.index(lbl_sel)
-            fig.add_shape(
-                type="line",
-                xref="x",
-                yref="paper",
-                x0=idx,
-                x1=idx,
-                y0=0.0,
-                y1=1.0,
-                line=dict(color=cor_vmark, width=1.4, dash="dash"),
-            )
+    # Restaura áreas, curvas puras e marcadores APÓS aplicar_tema_plotly
+    # (tema injeta fill='tozeroy' + fillgradient se line.color ou marker.color for None)
+    for t_idx, fill_mode, fill_c in area_specs:
+        tr = fig.data[t_idx]
+        tr.update(
+            line=dict(width=0, color="rgba(0,0,0,0)"),
+            fill=fill_mode,
+            fillcolor=fill_c,
+            fillgradient=None,
+            hoverinfo="skip",
+            hovertemplate=None,
+            showlegend=False,
+        )
+    fig.data[idx_line_at].update(
+        line=dict(color=cor_ativo, width=2.6),
+        fill="none",
+        fillcolor="rgba(0,0,0,0)",
+        fillgradient=None,
+        hovertemplate="%{hovertext}<extra></extra>",
+    )
+    fig.data[idx_line_pa].update(
+        line=dict(color=cor_passivo, width=2.1),
+        fill="none",
+        fillcolor="rgba(0,0,0,0)",
+        fillgradient=None,
+        hovertemplate="%{hovertext}<extra></extra>",
+    )
+    for m_idx, m_cor in marker_specs:
+        fig.data[m_idx].update(
+            mode="markers",
+            line=dict(color=m_cor, width=0),
+            marker=dict(color=m_cor, size=7, line=dict(color=cor_card, width=1.4)),
+            fill="none",
+            fillcolor="rgba(0,0,0,0)",
+            fillgradient=None,
+            hoverinfo="skip",
+            hovertemplate=None,
+            showlegend=False,
+        )
+
+    # 4. Faixas verticais "Sem PDF" nas lacunas detectadas dinamicamente
+    for g_idx in lacunas:
+        fig.add_vrect(
+            x0=g_idx - 0.42,
+            x1=g_idx + 0.42,
+            fillcolor=fill_gap,
+            line_width=0,
+            layer="below",
+        )
+        fig.add_annotation(
+            x=g_idx,
+            y=1.01,
+            xref="x",
+            yref="paper",
+            yanchor="bottom",
+            xanchor="center",
+            text="Sem PDF",
+            showarrow=False,
+            font=dict(color=cor_muted, size=9),
+        )
+
+    vals_at = [float(v) for v in ativos if v is not None]
+    vals_pa = [float(v) for v in passivos if v is not None]
+    y_max = max(vals_at + vals_pa + [1.0]) * 1.12
+
+    # 5. Callout dinâmico do Pico do PL + watermarks discretos no maior segmento contíguo
+    if idx_pico_pl is not None:
+        a_pk = float(ativos[idx_pico_pl] or 0.0)
+        p_pk = float(passivos[idx_pico_pl] or 0.0)
+        pl_pk = float(pls[idx_pico_pl] or (a_pk - p_pk))
+        pl_pk_pct = (pl_pk / a_pk * 100.0) if a_pk > 1e-9 else 0.0
+        fig.add_annotation(
+            x=idx_pico_pl,
+            y=a_pk,
+            xref="x",
+            yref="y",
+            ax=idx_pico_pl,
+            ay=p_pk,
+            axref="x",
+            ayref="y",
+            text="",
+            showarrow=True,
+            arrowhead=2,
+            arrowside="start+end",
+            arrowcolor=cor_ativo,
+            arrowwidth=1.4,
+        )
+        anc_side = "right" if idx_pico_pl > len(comps) * 0.72 else "left"
+        x_off = -0.35 if anc_side == "right" else 0.35
+        fig.add_annotation(
+            x=idx_pico_pl + x_off,
+            y=(a_pk + p_pk) / 2.0,
+            xref="x",
+            yref="y",
+            xanchor=anc_side,
+            yanchor="middle",
+            align="left" if anc_side == "left" else "right",
+            text=f"<b>Pico do PL ({xs_lbl[idx_pico_pl]})</b><br>{fmt_moeda_compacta(pl_pk, com_prefixo=True)} ({_fmt_pct(pl_pk_pct, casas=0)} do Ativo)",
+            showarrow=False,
+            font=dict(color=cor_pl_txt, size=9.5),
+            bgcolor=_hex_to_rgba(cor_card, 0.90),
+            bordercolor=cor_borda,
+            borderwidth=1,
+            borderpad=3,
+        )
+
+    if segmentos:
+        maior_seg = max(segmentos, key=len)
+        if len(maior_seg) >= 5:
+            mid = maior_seg[len(maior_seg) // 2]
+            a_m = float(ativos[mid] or 0.0)
+            p_m = float(passivos[mid] or 0.0)
+            if (a_m - p_m) > y_max * 0.10:
+                fig.add_annotation(
+                    x=mid,
+                    y=(a_m + p_m) / 2.0,
+                    xref="x",
+                    yref="y",
+                    text="PATRIMÔNIO LÍQUIDO (COLCHÃO)",
+                    showarrow=False,
+                    font=dict(color=_hex_to_rgba(cor_pl_txt, 0.60), size=9.5),
+                )
             fig.add_annotation(
-                x=idx,
-                y=1.02,
+                x=mid,
+                y=p_m * 0.50,
                 xref="x",
-                yref="paper",
-                yanchor="bottom",
-                xanchor="center",
-                text=f"<b>{lbl_sel}</b>",
+                yref="y",
+                text="PASSIVO EXIGÍVEL (PC + PNC)",
                 showarrow=False,
-                font=dict(color=cor_label, size=10),
+                font=dict(color=_hex_to_rgba(cor_passivo, 0.65), size=9.5),
             )
 
+    # 6. Rótulos diretos na margem direita (sem legenda inferior)
+    if validos:
+        i_ref = idx_sel if idx_sel is not None else validos[-1]
+        a_f = float(ativos[i_ref] or 0.0)
+        p_f = float(passivos[i_ref] or 0.0)
+        pl_f = float(pls[i_ref] if pls[i_ref] is not None else (a_f - p_f))
+        pl_f_pct = (pl_f / a_f * 100.0) if a_f > 1e-9 else 0.0
+        pa_f_pct = (p_f / a_f * 100.0) if a_f > 1e-9 else 0.0
+        var_pk_txt = ""
+        if idx_pico_pl is not None and float(pls[idx_pico_pl] or 0.0) > 1e-9 and idx_pico_pl != i_ref:
+            pl_pk_v = float(pls[idx_pico_pl] or 0.0)
+            var_pk = ((pl_f - pl_pk_v) / pl_pk_v) * 100.0
+            var_pk_txt = f"<br>{_fmt_pct(var_pk, casas=0, com_sinal=True)} vs pico ({xs_lbl[idx_pico_pl]})"
+
+        y_raw = [a_f, (a_f + p_f) / 2.0, p_f]
+        y_adj = _afastar_posicoes_verticais(y_raw, min_sep=y_max * 0.145, y_min=y_max * 0.08, y_max=y_max * 0.94)
+        fig.add_annotation(
+            x=1.015,
+            y=y_adj[0],
+            xref="paper",
+            yref="y",
+            xanchor="left",
+            yanchor="middle",
+            text=f"<b>Ativo Total</b><br>{fmt_moeda_compacta(a_f, com_prefixo=True)}",
+            showarrow=False,
+            font=dict(color=cor_ativo, size=10),
+            align="left",
+        )
+        fig.add_annotation(
+            x=1.015,
+            y=y_adj[1],
+            xref="paper",
+            yref="y",
+            xanchor="left",
+            yanchor="middle",
+            text=f"<b>Colchão de PL</b>: {fmt_moeda_compacta(pl_f, com_prefixo=True)} ({_fmt_pct(pl_f_pct, casas=0)}){var_pk_txt}",
+            showarrow=False,
+            font=dict(color=cor_pl_txt if pl_f >= 0 else cor_passivo, size=9.5),
+            bgcolor=_hex_to_rgba(MINT if pl_f >= 0 else DANGER, 0.18 if dark else 0.22),
+            bordercolor=cor_pl_txt if pl_f >= 0 else cor_passivo,
+            borderwidth=1,
+            borderpad=3,
+            align="left",
+        )
+        fig.add_annotation(
+            x=1.015,
+            y=y_adj[2],
+            xref="paper",
+            yref="y",
+            xanchor="left",
+            yanchor="middle",
+            text=f"<b>Passivo Exigível</b><br>{fmt_moeda_compacta(p_f, com_prefixo=True)} ({_fmt_pct(pa_f_pct, casas=0)})",
+            showarrow=False,
+            font=dict(color=cor_passivo, size=10),
+            align="left",
+        )
+
+    tv, tt = _ticks_eixo_x_espacados(xs_lbl, passo=4)
     fig.update_layout(
-        margin=dict(t=36, b=72, l=72, r=18),
-        legend=dict(orientation="h", yanchor="top", y=-0.18, x=0, xanchor="left"),
-        yaxis=dict(title="", tickprefix="R$ ", showgrid=True),
-        xaxis=dict(showgrid=False, tickangle=-35 if len(xs) > 14 else 0),
+        margin=dict(t=30, b=34, l=72, r=204),
+        showlegend=False,
+        xaxis=dict(
+            range=[-0.5, max(len(comps) - 0.5, 0.5)],
+            tickvals=tv,
+            ticktext=tt,
+            tickangle=0,
+            showgrid=False,
+        ),
+        yaxis=dict(
+            title="",
+            range=[0.0, y_max],
+            tickprefix="R$ ",
+            showgrid=True,
+        ),
     )
     _desativar_spikes_e_hover_unico(fig)
     return fig
@@ -307,27 +679,93 @@ def construir_fig_liquidez_giro(
     *,
     competencia_sel: Optional[str] = None,
 ) -> go.Figure:
-    """Evolução de Liquidez Corrente e Seca com linha de equilíbrio 1,00× e CCL no hover."""
+    """Painel sincronizado 2 andares: Liquidez Corrente/Seca acima + Barras de CCL abaixo."""
     dark = _theme_type() == "dark"
-    cor_lc = MINT if dark else FOREST
-    cor_ls = DELTA_NEG_DARK if dark else ACCENT
+    cor_lc = MINT_BRIGHT if dark else FOREST
+    cor_ls = MINT if dark else ACCENT
+    cor_pos = MINT if dark else ACCENT
+    cor_neg = DELTA_NEG_DARK if dark else DANGER
     cor_ref = MUTED_DARK if dark else MUTED
-    cor_label = CHART_LABEL_DARK if dark else CHART_LABEL_LIGHT
+    cor_card = CARD_DARK if dark else CARD
+    cor_borda = BORDER_DARK if dark else BORDER
+    fill_alert = _hex_to_rgba(DANGER, 0.10 if dark else 0.06)
+    fill_folga = _hex_to_rgba(MINT, 0.20 if dark else 0.28)
+    fill_gap = _hex_to_rgba(cor_ref, 0.08)
 
     df_exp = _expandir_serie_com_lacunas(df_serie)
-    xs = [_fmt_comp_curto(str(c)) for c in df_exp["competencia"].tolist()] if not df_exp.empty else []
+    if df_exp.empty:
+        fig_v = make_subplots(rows=2, cols=1, shared_xaxes=True, vertical_spacing=0.08, row_heights=[0.60, 0.40])
+        aplicar_tema_plotly(fig_v)
+        fig_v.update_layout(showlegend=False, height=460)
+        _desativar_spikes_e_hover_unico(fig_v)
+        return fig_v
+
+    comps = [str(c) for c in df_exp["competencia"].tolist()]
+    xs_lbl = [_fmt_comp_curto(c) for c in comps]
+    xs_num = list(range(len(comps)))
     lcs = _col_com_none(df_exp, "liquidez_corrente")
     lss = _col_com_none(df_exp, "liquidez_seca")
     lis = _col_com_none(df_exp, "liquidez_imediata")
     ccls = _col_com_none(df_exp, "ccl")
+    acs = _col_com_none(df_exp, "ativo_circulante")
+    pcs = _col_com_none(df_exp, "passivo_circulante")
+    segmentos, lacunas = _segmentar_blocos_contiguos(df_exp, "liquidez_corrente")
+
+    fig = make_subplots(
+        rows=2,
+        cols=1,
+        shared_xaxes=True,
+        vertical_spacing=0.08,
+        row_heights=[0.60, 0.40],
+    )
+
+    area_specs: List[Tuple[int, str, str]] = []
+    # Sombreamento verde suave acima de 1,00× nos segmentos contíguos (row=1)
+    for seg in segmentos:
+        sx = [xs_num[i] for i in seg]
+        s_base = [1.0] * len(seg)
+        s_top = [max(float(lcs[i] or 0.0), 1.0) for i in seg]
+        area_specs.append((len(fig.data), "none", "rgba(0,0,0,0)"))
+        fig.add_trace(
+            go.Scatter(
+                x=sx,
+                y=s_base,
+                mode="lines",
+                line=dict(width=0, color="rgba(0,0,0,0)"),
+                marker=dict(color="rgba(0,0,0,0)"),
+                fill="none",
+                hoverinfo="skip",
+                showlegend=False,
+            ),
+            row=1,
+            col=1,
+        )
+        area_specs.append((len(fig.data), "tonexty", fill_folga))
+        fig.add_trace(
+            go.Scatter(
+                x=sx,
+                y=s_top,
+                mode="lines",
+                line=dict(width=0, color="rgba(0,0,0,0)"),
+                marker=dict(color="rgba(0,0,0,0)"),
+                fill="tonexty",
+                fillcolor=fill_folga,
+                hoverinfo="skip",
+                showlegend=False,
+            ),
+            row=1,
+            col=1,
+        )
 
     hv_lc: List[str] = []
     hv_ls: List[str] = []
-    for comp, lc, ls, li, ccl in zip(df_exp["competencia"].tolist(), lcs, lss, lis, ccls):
-        lbl_c = _fmt_comp_br(str(comp))
+    hv_ccl: List[str] = []
+    for comp, lc, ls, li, ccl, ac, pc in zip(comps, lcs, lss, lis, ccls, acs, pcs):
+        lbl_c = _fmt_comp_br(comp)
         if lc is None:
-            hv_lc.append(f"<b>{lbl_c}</b><br>Liquidez Corrente: sem balancete")
-            hv_ls.append(f"<b>{lbl_c}</b><br>Liquidez Seca: sem balancete")
+            hv_lc.append(f"<b>{lbl_c}</b><br>Sem balancete (PDF pendente)")
+            hv_ls.append(f"<b>{lbl_c}</b><br>Sem balancete (PDF pendente)")
+            hv_ccl.append(f"<b>{lbl_c}</b><br>Sem balancete (PDF pendente)")
         else:
             extra = (
                 f"<br>Liquidez Imediata: {_fmt_ratio(li)}"
@@ -335,49 +773,209 @@ def construir_fig_liquidez_giro(
             )
             hv_lc.append(f"<b>{lbl_c}</b><br>Liquidez Corrente: {_fmt_ratio(lc)}{extra}")
             hv_ls.append(f"<b>{lbl_c}</b><br>Liquidez Seca: {_fmt_ratio(ls)}{extra}")
+            hv_ccl.append(
+                f"<b>{lbl_c}</b><br>CCL (AC − PC): {fmt_moeda_tesouraria(ccl)}"
+                f"<br>AC: {fmt_moeda_tesouraria(ac)} · PC: {fmt_moeda_tesouraria(pc)}"
+                f"<br>LC: {_fmt_ratio(lc)} · LS: {_fmt_ratio(ls)} · LI: {_fmt_ratio(li)}"
+            )
 
-    fig = go.Figure()
+    idx_lc = len(fig.data)
     fig.add_trace(
         go.Scatter(
-            name="Liquidez Corrente (AC/PC)",
-            x=xs,
+            name="Liquidez Corrente",
+            x=xs_num,
             y=lcs,
-            mode="lines+markers",
+            mode="lines",
             connectgaps=False,
-            line=dict(color=cor_lc, width=2.4),
-            marker=dict(color=cor_lc, size=6),
+            line=dict(color=cor_lc, width=2.5),
+            marker=dict(color=cor_lc),
+            fill="none",
             hovertext=hv_lc,
             hovertemplate="%{hovertext}<extra></extra>",
-        )
+            showlegend=False,
+        ),
+        row=1,
+        col=1,
     )
+    idx_ls = len(fig.data)
     fig.add_trace(
         go.Scatter(
-            name="Liquidez Seca ((AC − Est.)/PC)",
-            x=xs,
+            name="Liquidez Seca",
+            x=xs_num,
             y=lss,
-            mode="lines+markers",
+            mode="lines",
             connectgaps=False,
-            line=dict(color=cor_ls, width=2.2),
-            marker=dict(color=cor_ls, size=6),
+            line=dict(color=cor_ls, width=1.8, dash="dash"),
+            marker=dict(color=cor_ls),
+            fill="none",
             hovertext=hv_ls,
             hovertemplate="%{hovertext}<extra></extra>",
+            showlegend=False,
+        ),
+        row=1,
+        col=1,
+    )
+
+    validos = [i for i, v in enumerate(lcs) if v is not None]
+    idx_pico_lc = max(validos, key=lambda i: float(lcs[i] or 0.0)) if validos else None
+    idx_cruz: Optional[int] = None
+    esteve_acima = False
+    for i in validos:
+        v = float(lcs[i] or 0.0)
+        if v >= 1.0:
+            esteve_acima = True
+        elif esteve_acima and v < 1.0:
+            idx_cruz = i
+            break
+    idx_sel = (
+        comps.index(competencia_sel)
+        if (competencia_sel and competencia_sel in comps and lcs[comps.index(competencia_sel)] is not None)
+        else (validos[-1] if validos else None)
+    )
+
+    # Marcadores apenas nos marcos (pico, cruzamento, selecionado)
+    marker_specs_lq: List[Tuple[int, str]] = []
+    if idx_pico_lc is not None:
+        marker_specs_lq.append((len(fig.data), cor_lc))
+        fig.add_trace(
+            go.Scatter(
+                x=[idx_pico_lc],
+                y=[lcs[idx_pico_lc]],
+                mode="markers",
+                line=dict(color=cor_lc, width=0),
+                marker=dict(color=cor_lc, size=8, line=dict(color=cor_card, width=1.4)),
+                fill="none",
+                hoverinfo="skip",
+                showlegend=False,
+            ),
+            row=1,
+            col=1,
         )
+    if idx_cruz is not None:
+        marker_specs_lq.append((len(fig.data), cor_neg))
+        fig.add_trace(
+            go.Scatter(
+                x=[idx_cruz],
+                y=[lcs[idx_cruz]],
+                mode="markers",
+                line=dict(color=cor_neg, width=0),
+                marker=dict(color=cor_neg, size=8, line=dict(color=cor_card, width=1.4)),
+                fill="none",
+                hoverinfo="skip",
+                showlegend=False,
+            ),
+            row=1,
+            col=1,
+        )
+    if idx_sel is not None:
+        cor_sel_mk = cor_neg if float(lcs[idx_sel] or 0.0) < 1.0 else cor_lc
+        marker_specs_lq.append((len(fig.data), cor_sel_mk))
+        fig.add_trace(
+            go.Scatter(
+                x=[idx_sel],
+                y=[lcs[idx_sel]],
+                mode="markers",
+                line=dict(color=cor_sel_mk, width=0),
+                marker=dict(color=cor_sel_mk, size=8, line=dict(color=cor_card, width=1.4)),
+                fill="none",
+                hoverinfo="skip",
+                showlegend=False,
+            ),
+            row=1,
+            col=1,
+        )
+
+    # Row 2 — Barras de CCL coloridas por sinal
+    bar_colors = [
+        (cor_pos if (v is not None and v >= 0.0) else cor_neg) if v is not None else "rgba(0,0,0,0)"
+        for v in ccls
+    ]
+    idx_bar_ccl = len(fig.data)
+    fig.add_trace(
+        go.Bar(
+            name="CCL (AC − PC)",
+            x=xs_num,
+            y=[v if v is not None else 0.0 for v in ccls],
+            marker=dict(color=bar_colors, line=dict(width=0)),
+            hovertext=hv_ccl,
+            hovertemplate="%{hovertext}<extra></extra>",
+            showlegend=False,
+        ),
+        row=2,
+        col=1,
     )
 
-    fig.update_layout(height=360)
+    fig.update_layout(height=462, showlegend=False)
     aplicar_tema_plotly(fig)
-    for tr in fig.data:
-        tr.update(hovertemplate="%{hovertext}<extra></extra>")
 
-    # Faixa suave de alerta abaixo de 1,00× + linha horizontal de equilíbrio de curto prazo
-    fig.add_hrect(
-        y0=0.0,
-        y1=1.0,
-        fillcolor=_hex_to_rgba(DANGER, 0.10 if dark else 0.06),
-        line_width=0,
-        layer="below",
+    # Restaura propriedades após aplicar_tema_plotly
+    # (tema injeta fill='tozeroy' + fillgradient se line.color ou marker.color for None)
+    for t_idx, fill_mode, fill_c in area_specs:
+        tr = fig.data[t_idx]
+        tr.update(
+            line=dict(width=0, color="rgba(0,0,0,0)"),
+            fill=fill_mode,
+            fillcolor=fill_c,
+            fillgradient=None,
+            hoverinfo="skip",
+            hovertemplate=None,
+            showlegend=False,
+        )
+    fig.data[idx_lc].update(
+        line=dict(color=cor_lc, width=2.5),
+        fill="none",
+        fillcolor="rgba(0,0,0,0)",
+        fillgradient=None,
+        hovertemplate="%{hovertext}<extra></extra>",
     )
-    fig.add_hline(y=1.0, line_dash="dash", line_color=cor_ref, line_width=1.4)
+    fig.data[idx_ls].update(
+        line=dict(color=cor_ls, width=1.8, dash="dash"),
+        fill="none",
+        fillcolor="rgba(0,0,0,0)",
+        fillgradient=None,
+        hovertemplate="%{hovertext}<extra></extra>",
+    )
+    for m_idx, m_cor in marker_specs_lq:
+        fig.data[m_idx].update(
+            mode="markers",
+            line=dict(color=m_cor, width=0),
+            marker=dict(color=m_cor, size=8, line=dict(color=cor_card, width=1.4)),
+            fill="none",
+            fillcolor="rgba(0,0,0,0)",
+            fillgradient=None,
+            hoverinfo="skip",
+            hovertemplate=None,
+            showlegend=False,
+        )
+    fig.data[idx_bar_ccl].update(marker=dict(color=bar_colors, line=dict(width=0)), hovertemplate="%{hovertext}<extra></extra>")
+
+    # Faixas verticais sincronizadas nos meses de lacuna (cobrindo os 2 andares)
+    for g_idx in lacunas:
+        fig.add_vrect(
+            x0=g_idx - 0.42,
+            x1=g_idx + 0.42,
+            fillcolor=fill_gap,
+            line_width=0,
+            layer="below",
+            yref="paper",
+            y0=0.0,
+            y1=1.0,
+        )
+        fig.add_annotation(
+            x=g_idx,
+            y=1.01,
+            xref="x",
+            yref="paper",
+            yanchor="bottom",
+            xanchor="center",
+            text="Sem PDF",
+            showarrow=False,
+            font=dict(color=cor_ref, size=9),
+        )
+
+    # Row 1: faixa de alerta abaixo de 1,00× + linha + anotação à esquerda
+    fig.add_hrect(y0=0.0, y1=1.0, fillcolor=fill_alert, line_width=0, layer="below", row=1, col=1)
+    fig.add_hline(y=1.0, line_dash="dash", line_color=cor_ref, line_width=1.4, row=1, col=1)
     fig.add_annotation(
         x=0.01,
         y=1.0,
@@ -389,40 +987,130 @@ def construir_fig_liquidez_giro(
         showarrow=False,
         font=dict(color=cor_ref, size=10),
     )
+    # Row 2: linha zero + rótulo discreto superior esquerdo
+    fig.add_hline(y=0.0, line_dash="solid", line_color=cor_ref, line_width=1.1, row=2, col=1)
+    fig.add_annotation(
+        x=0.01,
+        y=0.96,
+        xref="paper",
+        yref="y2 domain",
+        xanchor="left",
+        yanchor="top",
+        text="CCL = AC − PC",
+        showarrow=False,
+        font=dict(color=cor_ref, size=9.5),
+    )
 
-    if competencia_sel and not df_exp.empty:
-        lbl_sel = _fmt_comp_curto(competencia_sel)
-        if lbl_sel in xs:
-            idx = xs.index(lbl_sel)
-            fig.add_shape(
-                type="line",
-                xref="x",
-                yref="paper",
-                x0=idx,
-                x1=idx,
-                y0=0.0,
-                y1=1.0,
-                line=dict(color=cor_ref, width=1.4, dash="dot"),
-            )
-            fig.add_annotation(
-                x=idx,
-                y=1.02,
-                xref="x",
-                yref="paper",
-                yanchor="bottom",
-                xanchor="center",
-                text=f"<b>{lbl_sel}</b>",
-                showarrow=False,
-                font=dict(color=cor_label, size=10),
-            )
+    vals_liq = [float(v) for v in (lcs + lss + [1.0]) if v is not None]
+    y1_max = max(vals_liq) * 1.24 if vals_liq else 1.6
+    vals_ccl = [float(v) for v in ccls if v is not None]
+    ccl_min = min(vals_ccl + [0.0])
+    ccl_max = max(vals_ccl + [0.0])
+    ccl_span = max(ccl_max - ccl_min, 1000.0)
+    y2_lo = ccl_min - ccl_span * 0.16
+    y2_hi = ccl_max + ccl_span * 0.22
 
-    vals_validos = [v for v in (lcs + lss + [1.0]) if v is not None]
-    y_max = max(vals_validos) if vals_validos else 1.5
+    if idx_pico_lc is not None:
+        fig.add_annotation(
+            x=idx_pico_lc,
+            y=float(lcs[idx_pico_lc] or 0.0),
+            xref="x",
+            yref="y",
+            ax=18,
+            ay=-22,
+            axref="pixel",
+            ayref="pixel",
+            showarrow=True,
+            arrowhead=0,
+            arrowcolor=cor_lc,
+            arrowwidth=1.1,
+            text=f"<b>Pico: {_fmt_ratio(lcs[idx_pico_lc])}</b> ({xs_lbl[idx_pico_lc]})",
+            font=dict(color=cor_lc, size=9.5),
+            bgcolor=_hex_to_rgba(cor_card, 0.90),
+            bordercolor=cor_borda,
+            borderwidth=1,
+            borderpad=2,
+        )
+    if idx_cruz is not None:
+        fig.add_annotation(
+            x=idx_cruz,
+            y=float(lcs[idx_cruz] or 0.0),
+            xref="x",
+            yref="y",
+            ax=-46,
+            ay=-34,
+            axref="pixel",
+            ayref="pixel",
+            showarrow=True,
+            arrowhead=2,
+            arrowcolor=cor_neg,
+            arrowwidth=1.4,
+            text=f"<b>Cruzou &lt; 1,00× em {xs_lbl[idx_cruz]}</b>",
+            font=dict(color=cor_neg, size=9.5),
+            bgcolor=_hex_to_rgba(cor_card, 0.92),
+            bordercolor=cor_neg,
+            borderwidth=1,
+            borderpad=2,
+        )
+
+    # Rótulos diretos na margem direita (sem legenda inferior)
+    if idx_sel is not None:
+        lc_v = float(lcs[idx_sel] or 0.0)
+        ls_v = float(lss[idx_sel] or 0.0)
+        y_l_adj = _afastar_posicoes_verticais([lc_v, ls_v], min_sep=y1_max * 0.16, y_min=y1_max * 0.08, y_max=y1_max * 0.92)
+        tag_lc = " (alerta)" if lc_v < 1.0 else ""
+        fig.add_annotation(
+            x=1.015,
+            y=y_l_adj[0],
+            xref="paper",
+            yref="y",
+            xanchor="left",
+            yanchor="middle",
+            text=f"<b>Liquidez Corrente</b><br>{_fmt_ratio(lc_v)}{tag_lc}",
+            showarrow=False,
+            font=dict(color=cor_neg if lc_v < 1.0 else cor_lc, size=9.5),
+            align="left",
+        )
+        fig.add_annotation(
+            x=1.015,
+            y=y_l_adj[1],
+            xref="paper",
+            yref="y",
+            xanchor="left",
+            yanchor="middle",
+            text=f"<b>Liquidez Seca</b><br>{_fmt_ratio(ls_v)} (sem estoque)",
+            showarrow=False,
+            font=dict(color=cor_ls, size=9.5),
+            align="left",
+        )
+        ccl_v = float(ccls[idx_sel] or 0.0)
+        fig.add_annotation(
+            x=1.015,
+            y=ccl_v,
+            xref="paper",
+            yref="y2",
+            xanchor="left",
+            yanchor="middle",
+            text=f"<b>CCL ({xs_lbl[idx_sel]})</b><br>{fmt_moeda_compacta(ccl_v, com_prefixo=True)}",
+            showarrow=False,
+            font=dict(color=cor_neg if ccl_v < 0 else cor_pos, size=9.5),
+            align="left",
+        )
+
+    tv, tt = _ticks_eixo_x_espacados(xs_lbl, passo=4)
     fig.update_layout(
-        margin=dict(t=36, b=72, l=54, r=18),
-        legend=dict(orientation="h", yanchor="top", y=-0.18, x=0, xanchor="left"),
-        yaxis=dict(range=[0.0, y_max * 1.18], ticksuffix="×", showgrid=True),
-        xaxis=dict(showgrid=False, tickangle=-35 if len(xs) > 14 else 0),
+        margin=dict(t=28, b=34, l=72, r=180),
+        showlegend=False,
+        xaxis=dict(range=[-0.5, max(len(comps) - 0.5, 0.5)], showgrid=False, showticklabels=False),
+        xaxis2=dict(
+            range=[-0.5, max(len(comps) - 0.5, 0.5)],
+            tickvals=tv,
+            ticktext=tt,
+            tickangle=0,
+            showgrid=False,
+        ),
+        yaxis=dict(range=[0.0, y1_max], ticksuffix="×", showgrid=True),
+        yaxis2=dict(range=[y2_lo, y2_hi], tickprefix="R$ ", showgrid=True),
     )
     _desativar_spikes_e_hover_unico(fig)
     return fig
@@ -433,20 +1121,27 @@ def construir_fig_composicao_balanco(
     *,
     competencia_label: str = "",
 ) -> go.Figure:
-    """Barras horizontais empilhadas (100%): Estrutura do Ativo vs Origem dos Recursos."""
+    """Balanço em 'T' vertical espelhado com rótulos laterais sem colisão e ponte de giro AC × PC."""
     dark = _theme_type() == "dark"
-    cor_card_txt = BG_DARK if dark else CARD
+    cor_borda_seg = BG_DARK if dark else CARD
     cor_dark_txt = TEXT_DARK if dark else TEXT
+    cor_card = CARD_DARK if dark else CARD
+    cor_borda = BORDER_DARK if dark else BORDER
+    cor_muted = MUTED_DARK if dark else MUTED
+    cor_neg = DELTA_NEG_DARK if dark else DANGER
+    cor_pos = MINT if dark else ACCENT
 
+    comp_lbl = competencia_label or _fmt_comp_br(str(row.get("competencia") or ""))
     at = _float_seguro(row.get("ativo_total"))
-    ac = _float_seguro(row.get("ativo_circulante"))
-    anc = _float_seguro(row.get("ativo_nao_circulante"))
+    ac = max(0.0, _float_seguro(row.get("ativo_circulante")))
+    anc = max(0.0, _float_seguro(row.get("ativo_nao_circulante")))
+    pc = max(0.0, _float_seguro(row.get("passivo_circulante")))
+
     disp = max(0.0, _float_seguro(row.get("disponibilidades")))
     rec = max(0.0, _float_seguro(row.get("contas_receber")))
     est = max(0.0, _float_seguro(row.get("estoques")))
     cred_trib = max(0.0, _float_seguro(row.get("creditos_tributarios")))
     outros_ac = max(0.0, ac - (disp + rec + est + cred_trib))
-    anc_val = max(0.0, anc)
 
     forn = max(0.0, _float_seguro(row.get("fornecedores")))
     obrig_tt = max(0.0, _float_seguro(row.get("obrigacoes_trabalhistas")) + _float_seguro(row.get("obrigacoes_tributarias")))
@@ -456,90 +1151,269 @@ def construir_fig_composicao_balanco(
     pl_aj = _float_seguro(row.get("pl_ajustado"))
     pl_pos = max(0.0, pl_aj)
 
-    denom_at = max(disp + rec + est + cred_trib + outros_ac + anc_val, at, 1e-9)
-    denom_pp = max(forn + obrig_tt + emp_tot + outros_pass + pl_pos, pass_tot + pl_pos, 1e-9)
-
-    segmentos = [
-        # Lado Ativo (ordem esquerda → direita)
-        ("Disponibilidades", "Disponib.", "Estrutura do Ativo", disp, denom_at, MINT_BRIGHT if dark else MINT, cor_dark_txt),
-        ("Clientes / Cartões", "Clientes/Cartões", "Estrutura do Ativo", rec, denom_at, _hex_to_rgba(MINT, 0.65) if dark else _hex_to_rgba(ACCENT, 0.72), BG_DARK if dark else CARD),
-        ("Estoques", "Estoques", "Estrutura do Ativo", est, denom_at, ACCENT if dark else FOREST, CARD),
-        ("Créditos Tributários", "Créd. Trib.", "Estrutura do Ativo", cred_trib, denom_at, _hex_to_rgba(MINT, 0.40), cor_dark_txt),
-        ("Outros AC", "Outros AC", "Estrutura do Ativo", outros_ac, denom_at, _hex_to_rgba(MUTED_DARK if dark else MUTED, 0.45), cor_dark_txt),
-        ("Imobilizado / ANC", "Imobilizado/ANC", "Estrutura do Ativo", anc_val, denom_at, BORDER_DARK if dark else _hex_to_rgba(FOREST, 0.52), CARD),
-        # Lado Passivo + PL (ordem esquerda → direita; PL Ajustado distinto de Estoques)
-        ("Fornecedores", "Fornecedores", "Origem (Passivo + PL)", forn, denom_pp, DELTA_NEG_DARK if dark else _hex_to_rgba(DANGER, 0.85), BG_DARK if dark else CARD),
-        ("Obrig. Trab. & Trib.", "Obrig. Trab./Trib.", "Origem (Passivo + PL)", obrig_tt, denom_pp, _hex_to_rgba(DELTA_NEG_DARK, 0.65), cor_dark_txt),
-        ("Empréstimos (CP + LP)", "Empréstimos", "Origem (Passivo + PL)", emp_tot, denom_pp, _hex_to_rgba(DANGER if not dark else DELTA_NEG_DARK, 0.48), cor_dark_txt),
-        ("Credores / Outros Pass.", "Credores/Outros", "Origem (Passivo + PL)", outros_pass, denom_pp, _hex_to_rgba(MUTED_DARK if dark else MUTED, 0.52), cor_dark_txt),
-        ("PL Ajustado", "PL Ajustado", "Origem (Passivo + PL)", pl_pos, denom_pp, MINT_BRIGHT if dark else ACCENT, BG_DARK if dark else CARD),
+    # Ordem topo → base (liquidez no Ativo; exigibilidade no Passivo + PL)
+    blocos_ativo = [
+        ("Disponibilidades", "Disponib.", disp, MINT_BRIGHT if dark else MINT, cor_dark_txt),
+        ("Clientes / Cartões", "Clientes/Cartões", rec, _hex_to_rgba(MINT, 0.65) if dark else _hex_to_rgba(ACCENT, 0.72), BG_DARK if dark else CARD),
+        ("Estoques", "Estoques", est, ACCENT if dark else FOREST, CARD),
+        ("Créditos Tributários", "Créd. Trib.", cred_trib, _hex_to_rgba(MINT, 0.40), cor_dark_txt),
+        ("Outros AC", "Outros AC", outros_ac, _hex_to_rgba(cor_muted, 0.45), cor_dark_txt),
+        ("Imobilizado / ANC", "Imobilizado/ANC", anc, BORDER_DARK if dark else _hex_to_rgba(FOREST, 0.52), CARD),
+    ]
+    blocos_pass = [
+        ("Fornecedores", "Fornecedores", forn, DELTA_NEG_DARK if dark else _hex_to_rgba(DANGER, 0.85), BG_DARK if dark else CARD),
+        ("Obrig. Trab. & Trib.", "Obrig. Trab./Trib.", obrig_tt, _hex_to_rgba(DELTA_NEG_DARK, 0.65), cor_dark_txt),
+        ("Empréstimos (CP + LP)", "Empréstimos", emp_tot, _hex_to_rgba(DANGER if not dark else DELTA_NEG_DARK, 0.48), cor_dark_txt),
+        ("Credores / Outros Pass.", "Credores/Outros", outros_pass, _hex_to_rgba(cor_muted, 0.50), cor_dark_txt),
+        ("PL Ajustado", "PL Ajustado", pl_pos, MINT_BRIGHT if dark else ACCENT, BG_DARK if dark else CARD),
     ]
 
+    soma_at = sum(v for _, _, v, _, _ in blocos_ativo)
+    soma_pp = sum(v for _, _, v, _, _ in blocos_pass)
+    total_scale = max(soma_at, soma_pp, at, 1.0)
+
+    x_at, x_pp, bar_w = 3.6, 6.4, 1.48
     fig = go.Figure()
-    for nome, nome_curto, barra, valor, denom, cor, txt_cor in segmentos:
-        pct = (valor / denom) * 100.0
-        pct_at = (valor / max(at, 1e-9)) * 100.0
-        if pct <= 0.01:
+
+    lbl_specs_at: List[Tuple[float, str, str, float]] = []
+    lbl_specs_pp: List[Tuple[float, str, str, float]] = []
+
+    y_cur = total_scale
+    for nome, curto, val, cor, txt_cor in blocos_ativo:
+        if val <= 0.01:
             continue
-        if pct >= 10.0:
-            lbl_seg = f"{nome_curto}<br>{_fmt_pct(pct, casas=0)}"
-        elif pct >= 6.0:
-            lbl_seg = f"{_fmt_pct(pct, casas=0)}"
-        else:
-            lbl_seg = ""
+        base_y = y_cur - val
+        pct = (val / max(total_scale, 1e-9)) * 100.0
+        txt_in = f"<b>{_fmt_pct(pct, casas=0)}</b>" if pct >= 10.0 else ""
         hv = (
-            f"<b>{nome}</b> ({barra})<br>"
-            f"Competência: {competencia_label or _fmt_comp_br(str(row.get('competencia') or ''))}<br>"
-            f"Valor: {fmt_moeda_tesouraria(valor)} ({_fmt_pct(pct_at)} do Ativo)"
+            f"<b>{nome}</b> (Aplicação / Ativo)<br>"
+            f"Competência: {comp_lbl}<br>"
+            f"Valor: {fmt_moeda_tesouraria(val)} ({_fmt_pct(pct)} do Ativo)"
         )
-        x_arr = [pct, 0.0] if barra == "Estrutura do Ativo" else [0.0, pct]
-        t_arr = [lbl_seg, ""] if barra == "Estrutura do Ativo" else ["", lbl_seg]
-        hv_arr = [hv, ""] if barra == "Estrutura do Ativo" else ["", hv]
         fig.add_trace(
             go.Bar(
                 name=nome,
-                orientation="h",
-                y=["Estrutura do Ativo", "Origem (Passivo + PL)"],
-                x=x_arr,
-                text=t_arr,
+                x=[x_at],
+                y=[val],
+                base=[base_y],
+                width=[bar_w],
+                text=[txt_in],
                 textposition="inside",
                 insidetextanchor="middle",
-                textfont=dict(color=txt_cor, size=10),
-                marker=dict(color=cor, line=dict(color=CARD_DARK if dark else CARD, width=0.8)),
-                hovertext=hv_arr,
+                textfont=dict(color=txt_cor, size=10.5),
+                marker=dict(color=cor, line=dict(color=cor_borda_seg, width=1.1)),
+                hovertext=[hv],
                 hovertemplate="%{hovertext}<extra></extra>",
+                showlegend=False,
             )
         )
+        y_mid = base_y + val / 2.0
+        lbl_specs_at.append((y_mid, f"{curto} · {fmt_moeda_compacta(val, com_prefixo=True)} ({_fmt_pct(pct, casas=0)})", cor_dark_txt, base_y + val / 2.0))
+        y_cur = base_y
 
-    fig.update_layout(barmode="stack", height=360)
+    y_cur = total_scale
+    for nome, curto, val, cor, txt_cor in blocos_pass:
+        if val <= 0.01:
+            continue
+        base_y = y_cur - val
+        pct = (val / max(total_scale, 1e-9)) * 100.0
+        txt_in = f"<b>{_fmt_pct(pct, casas=0)}</b>" if pct >= 10.0 else ""
+        hv = (
+            f"<b>{nome}</b> (Origem / Passivo + PL)<br>"
+            f"Competência: {comp_lbl}<br>"
+            f"Valor: {fmt_moeda_tesouraria(val)} ({_fmt_pct(pct)} do Total)"
+        )
+        fig.add_trace(
+            go.Bar(
+                name=nome,
+                x=[x_pp],
+                y=[val],
+                base=[base_y],
+                width=[bar_w],
+                text=[txt_in],
+                textposition="inside",
+                insidetextanchor="middle",
+                textfont=dict(color=txt_cor, size=10.5),
+                marker=dict(color=cor, line=dict(color=cor_borda_seg, width=1.1)),
+                hovertext=[hv],
+                hovertemplate="%{hovertext}<extra></extra>",
+                showlegend=False,
+            )
+        )
+        y_mid = base_y + val / 2.0
+        lbl_specs_pp.append((y_mid, f"{curto} · {fmt_moeda_compacta(val, com_prefixo=True)} ({_fmt_pct(pct, casas=0)})", cor_dark_txt, y_mid))
+        y_cur = base_y
+
+    fig.update_layout(barmode="overlay", height=378, showlegend=False)
     aplicar_tema_plotly(fig)
+
+    # Restaura cantos retos (marker_cornerradius=0) e hovertemplate PT-BR após aplicar_tema_plotly
     for tr in fig.data:
+        try:
+            tr.update(marker_cornerradius=0)
+        except Exception:
+            pass
         tr.update(hovertemplate="%{hovertext}<extra></extra>")
+
+    # Cabeçalhos das 2 colunas
+    fig.add_annotation(
+        x=x_at,
+        y=total_scale * 1.035,
+        xref="x",
+        yref="y",
+        yanchor="bottom",
+        text=f"<b>APLICAÇÃO (ATIVO)</b><br>{fmt_moeda_compacta(at, com_prefixo=True)} · 100%",
+        showarrow=False,
+        font=dict(color=MINT_BRIGHT if dark else FOREST, size=10),
+        align="center",
+    )
+    fig.add_annotation(
+        x=x_pp,
+        y=total_scale * 1.035,
+        xref="x",
+        yref="y",
+        yanchor="bottom",
+        text=f"<b>ORIGEM (PASSIVO + PL)</b><br>{fmt_moeda_compacta(soma_pp, com_prefixo=True)} · 100%",
+        showarrow=False,
+        font=dict(color=MINT_BRIGHT if dark else FOREST, size=10),
+        align="center",
+    )
+
+    # Rótulos laterais com afastamento vertical mínimo (ZERO colisão mesmo com fatias 1–2%)
+    min_sep = total_scale * 0.095
+    ys_at_adj = _afastar_posicoes_verticais([s[0] for s in lbl_specs_at], min_sep=min_sep, y_min=total_scale * 0.04, y_max=total_scale * 0.99)
+    for (y_orig, txt_l, cor_l, _), y_lbl in zip(lbl_specs_at, ys_at_adj):
+        fig.add_annotation(
+            x=x_at - bar_w / 2.0,
+            y=y_orig,
+            xref="x",
+            yref="y",
+            ax=x_at - bar_w / 2.0 - 0.34,
+            ay=y_lbl,
+            axref="x",
+            ayref="y",
+            xanchor="right",
+            yanchor="middle",
+            text=txt_l,
+            showarrow=True,
+            arrowhead=0,
+            arrowcolor=cor_muted,
+            arrowwidth=1.0,
+            font=dict(color=cor_l, size=9.5),
+            align="right",
+        )
+
+    ys_pp_adj = _afastar_posicoes_verticais([s[0] for s in lbl_specs_pp], min_sep=min_sep, y_min=total_scale * 0.04, y_max=total_scale * 0.99)
+    for (y_orig, txt_l, cor_l, _), y_lbl in zip(lbl_specs_pp, ys_pp_adj):
+        fig.add_annotation(
+            x=x_pp + bar_w / 2.0,
+            y=y_orig,
+            xref="x",
+            yref="y",
+            ax=x_pp + bar_w / 2.0 + 0.34,
+            ay=y_lbl,
+            axref="x",
+            ayref="y",
+            xanchor="left",
+            yanchor="middle",
+            text=txt_l,
+            showarrow=True,
+            arrowhead=0,
+            arrowcolor=cor_muted,
+            arrowwidth=1.0,
+            font=dict(color=cor_l, size=9.5),
+            align="left",
+        )
+
+    # Ponte central de Curto Prazo: corte AC vs corte PC
+    y_ac_cut = max(0.0, total_scale - ac)
+    y_pc_cut = max(0.0, total_scale - pc)
+    ccl = ac - pc
+    cor_ponte = cor_neg if ccl < 0 else cor_pos
+    x_mid = (x_at + x_pp) / 2.0
+
+    fig.add_shape(type="line", xref="x", yref="y", x0=x_at + bar_w / 2.0, x1=x_pp - bar_w / 2.0, y0=y_ac_cut, y1=y_ac_cut, line=dict(color=cor_pos if ccl >= 0 else cor_muted, width=1.2, dash="dash"))
+    fig.add_shape(type="line", xref="x", yref="y", x0=x_at + bar_w / 2.0, x1=x_pp - bar_w / 2.0, y0=y_pc_cut, y1=y_pc_cut, line=dict(color=cor_ponte, width=1.2, dash="dash"))
+    if abs(y_ac_cut - y_pc_cut) > total_scale * 0.01:
+        fig.add_shape(
+            type="rect",
+            xref="x",
+            yref="y",
+            x0=x_at + bar_w / 2.0 + 0.08,
+            x1=x_pp - bar_w / 2.0 - 0.08,
+            y0=min(y_ac_cut, y_pc_cut),
+            y1=max(y_ac_cut, y_pc_cut),
+            fillcolor=_hex_to_rgba(DANGER if ccl < 0 else MINT, 0.14 if dark else 0.12),
+            line_width=0,
+            layer="below",
+        )
+        fig.add_annotation(
+            x=x_mid,
+            y=max(y_ac_cut, y_pc_cut),
+            xref="x",
+            yref="y",
+            ax=x_mid,
+            ay=min(y_ac_cut, y_pc_cut),
+            axref="x",
+            ayref="y",
+            text="",
+            showarrow=True,
+            arrowhead=2,
+            arrowside="start+end",
+            arrowcolor=cor_ponte,
+            arrowwidth=1.4,
+        )
+
+    pill_txt = (
+        f"<b>Descasamento</b><br>CCL {fmt_moeda_compacta(ccl, com_prefixo=True)}"
+        if ccl < 0
+        else f"<b>Folga de Giro</b><br>CCL +{fmt_moeda_compacta(ccl, com_prefixo=True)}"
+    )
+    fig.add_annotation(
+        x=x_mid,
+        y=(y_ac_cut + y_pc_cut) / 2.0,
+        xref="x",
+        yref="y",
+        text=pill_txt,
+        showarrow=False,
+        font=dict(color=cor_ponte, size=9),
+        bgcolor=_hex_to_rgba(cor_card, 0.94),
+        bordercolor=cor_ponte,
+        borderwidth=1,
+        borderpad=3,
+        align="center",
+    )
+    fig.add_annotation(
+        x=x_mid,
+        y=min(total_scale * 0.90, max(y_ac_cut, y_pc_cut) + total_scale * 0.22),
+        xref="x",
+        yref="y",
+        text=f"AC: {fmt_moeda_compacta(ac, com_prefixo=True)}<br>vs. PC: {fmt_moeda_compacta(pc, com_prefixo=True)}",
+        showarrow=False,
+        font=dict(color=cor_muted, size=8.5),
+        bgcolor=_hex_to_rgba(cor_card, 0.90),
+        bordercolor=cor_borda,
+        borderwidth=1,
+        borderpad=2,
+        align="center",
+    )
 
     if pl_aj < -0.005:
         fig.add_annotation(
             x=0.5,
-            y=1.06,
+            y=-0.04,
             xref="paper",
             yref="paper",
             showarrow=False,
             text=f"Atenção: PL Ajustado negativo ({fmt_moeda_tesouraria(pl_aj)}) — omitido da barra empilhada.",
-            font=dict(color=DELTA_NEG_DARK if dark else DANGER, size=10),
+            font=dict(color=cor_neg, size=9.5),
         )
 
     fig.update_layout(
-        margin=dict(t=32, b=104, l=140, r=20),
-        legend=dict(
-            orientation="h",
-            traceorder="normal",
-            yanchor="top",
-            y=-0.20,
-            x=0,
-            xanchor="left",
-            font=dict(size=10),
-        ),
-        xaxis=dict(range=[0.0, 100.0], ticksuffix="%", showgrid=True),
-        yaxis=dict(showgrid=False),
+        margin=dict(t=42, b=24, l=10, r=10),
+        showlegend=False,
+        xaxis=dict(range=[0.0, 10.0], visible=False, showgrid=False),
+        yaxis=dict(range=[0.0, total_scale * 1.18], visible=False, showgrid=False),
     )
     _desativar_spikes_e_hover_unico(fig)
     return fig

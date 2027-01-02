@@ -385,6 +385,15 @@ def test_render_balanco_lentes_empty_state_tooltips_e_excel() -> None:
         assert "ef-dre-table" in joined
         assert joined.count("ef-tip-btn") >= 25
 
+        # Grupos estruturais do Scorecard usam .is-group (não .is-highlight de Meta Alvo)
+        row_atu_sc = df_s.loc[df_s["competencia"] == "2026-01"].iloc[0].to_dict()
+        row_cmp_sc = df_s.loc[df_s["competencia"] == "2025-12"].iloc[0].to_dict()
+        sc_html = bal_page.construir_scorecard_balanco_html(
+            row_atu_sc, row_cmp_sc, label_atual="01/2026", label_comp="12/2025"
+        )
+        assert sc_html.count('class="is-group"') == 5
+        assert 'class="is-highlight"' not in sc_html
+
         # Valida bytes .xlsx gerados com 2 abas
         assert len(fst.downloads) == 1
         wb = openpyxl.load_workbook(io.BytesIO(fst.downloads[0][1]))

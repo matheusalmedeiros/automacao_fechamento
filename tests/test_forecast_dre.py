@@ -781,6 +781,22 @@ def test_render_forecast_modos_dre_caixa_fallback_ast_e_sem_azul_plotly(
     # Índices: 0=ROB, 1=MC, 2=Gasto Variável, 3=EBITDA, 4=Gasto Fixo
     assert cores_sk[2] != cores_sk[4]
 
+    # Sankey Dark: Gasto Variável usa DANGER translúcido (sem cinza frio #9CA3AF / 156,163,175)
+    with patch.object(fc_page, "_theme_type", return_value="dark"):
+        sk_dark = fc_page.construir_fig_sankey_forecast(proj_lucro)
+    cores_sk_dark = [str(c).lower().replace(" ", "") for c in sk_dark.data[0].node.color]
+    links_sk_dark = [str(c).lower().replace(" ", "") for c in sk_dark.data[0].link.color]
+    assert "rgba(185,28,28,0.78)" == cores_sk_dark[2]
+    assert "rgba(185,28,28,0.35)" in links_sk_dark
+    assert all("#9ca3af" not in c and "156,163,175" not in c for c in cores_sk_dark + links_sk_dark)
+    assert cores_sk_dark[2] != cores_sk_dark[4]
+    assert sk_dark.layout.hovermode == "closest"
+    assert sk_dark.layout.xaxis.showspikes is False
+    assert sk_dark.layout.yaxis.showspikes is False
+    js_sk_dark = sk_dark.to_json().lower()
+    for azul in _PLOTLY_AZUIS:
+        assert azul not in js_sk_dark, f"Azul padrão Sankey Dark: {azul}"
+
     # Sankey edge cases: todos os links > 0 e nós de déficit/prejuízo em annotations + customdata
     sk_ll_neg = fc_page.construir_fig_sankey_forecast(
         {**proj_lucro, "ebitda_fc": 40_000.0, "pos_ebitda_fc": -70_000.0, "lucro_liquido_fc": -30_000.0}

@@ -1592,7 +1592,7 @@ def construir_scorecard_balanco_html(
 
     rows_html: List[str] = []
     for nome, v_atu, v_cmp, eh_grp, inv_bom, tip in itens:
-        tr_cls = ' class="is-highlight"' if eh_grp else ""
+        tr_cls = ' class="is-group"' if eh_grp else ""
         pad_style = ' style="padding-left:20px;font-weight:500;"' if nome.startswith("↳") else ""
         av_atu = (v_atu / at_atu) * 100.0
         av_cmp = (v_cmp / at_cmp) * 100.0

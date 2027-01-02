@@ -45,6 +45,7 @@ from ui.export_excel import download_excel_button
 from ui.pages.tesouraria import fmt_moeda_compacta, fmt_moeda_tesouraria
 from ui.theme import (
     ACCENT,
+    AMBER,
     BG_DARK,
     BORDER,
     BORDER_DARK,
@@ -1209,16 +1210,16 @@ def construir_fig_sankey_forecast(proj: Dict[str, Any]) -> go.Figure:
     dark = _theme_type() == "dark"
     cor_rob = MINT if dark else FOREST
     cor_mc = MINT_BRIGHT if dark else ACCENT
-    cor_gv = MUTED_DARK if dark else MUTED
-    cor_gf = DELTA_NEG_DARK
-    cor_pos_eb = DELTA_NEG_DARK if dark else DANGER
-    cor_alerta = DELTA_NEG_DARK if dark else DANGER
+    cor_gv = _hex_to_rgba(DANGER, 0.78) if dark else MUTED
+    cor_gf = AMBER
+    cor_pos_eb = AMBER if dark else DANGER
+    cor_alerta = AMBER if dark else DANGER
     cor_label = CHART_LABEL_DARK if dark else CHART_LABEL_LIGHT
     cor_borda = BORDER_DARK if dark else BORDER
     cor_ribbon_pos = _hex_to_rgba(MINT, 0.36 if dark else 0.48)
-    cor_ribbon_gv = _hex_to_rgba(cor_gv, 0.28)
-    cor_ribbon_gf = _hex_to_rgba(DELTA_NEG_DARK, 0.32)
-    cor_ribbon_peb = _hex_to_rgba(cor_pos_eb, 0.30)
+    cor_ribbon_gv = _hex_to_rgba(DANGER, 0.35) if dark else _hex_to_rgba(MUTED, 0.28)
+    cor_ribbon_gf = _hex_to_rgba(AMBER, 0.32)
+    cor_ribbon_peb = _hex_to_rgba(AMBER, 0.28) if dark else _hex_to_rgba(DANGER, 0.30)
 
     rob = float(proj.get("rob_fc") or 0.0)
     if rob <= 0.01:
@@ -3235,7 +3236,7 @@ def render_forecast(
                     y=y_futuro_reg,
                     mode="markers+text",
                     name="Projeção",
-                    marker=dict(color=MINT_BRIGHT, size=12),
+                    marker=dict(color=MINT_BRIGHT if dark else ACCENT, size=12),
                     text=[fmt_moeda_compacta(v, com_prefixo=True) for v in y_futuro_reg],
                     textposition=["top center", "bottom center"][: len(y_futuro_reg)],
                     cliponaxis=False,

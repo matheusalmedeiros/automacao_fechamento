@@ -45,7 +45,8 @@ CHART_FILL_DARK = "rgba(125, 255, 179, 0.14)"
 CHART_LINE_DARK = MINT_BRIGHT  # linha/pontos mais vivos no dark
 CHART_LABEL_LIGHT = TEXT  # labels no light — texto escuro
 CHART_LABEL_DARK = "#FFFFFF"
-DELTA_NEG_DARK = "#F0B429"  # âmbar suave para Δ negativo
+AMBER = "#F0B429"  # âmbar oficial (alerta, meta alvo, pendente, gasto fixo)
+DELTA_NEG_DARK = AMBER  # alias retrocompatível para Δ negativo no dark
 DELTA_POS_DARK = MINT_BRIGHT
 _PLOTLY_DEFAULT_BLUE = (
     "#636efa",
@@ -208,6 +209,8 @@ def inject_styles() -> None:
     --ef-text: {TEXT};
     --ef-muted: {MUTED};
     --ef-border: {BORDER};
+    --ef-amber: {AMBER};
+    --ef-danger: {DANGER};
     --ef-label: {FOREST};
     --ef-weekend: {MINT_SOFT};
     --ef-space-0: {SPACE_0}px;
@@ -262,9 +265,10 @@ def inject_styles() -> None:
     color: {MUTED_DARK} !important;
     -webkit-text-fill-color: {MUTED_DARK} !important;
   }}
+  html[data-ef-theme="dark"] .ef-card,
   html[data-ef-theme="dark"] div[data-testid="stVerticalBlockBorderWrapper"]:has(.ef-card-mark) {{
-    background: {CARD_DARK} !important;
-    border: 1px solid {BORDER_DARK} !important;
+    background: {SIDEBAR_BG_DARK} !important;
+    border: 1px solid rgba(78, 107, 92, 0.45) !important;
   }}
   html[data-ef-theme="dark"] [data-testid="stSidebar"] .stButton > button[kind="secondary"],
   html[data-ef-theme="dark"] [data-testid="stSidebar"] .stButton > button[data-testid="baseButton-secondary"] {{
@@ -314,6 +318,8 @@ def inject_styles() -> None:
     --ef-text: {TEXT};
     --ef-muted: {MUTED};
     --ef-border: {BORDER};
+    --ef-amber: {AMBER};
+    --ef-danger: {DANGER};
     --ef-label: {FOREST};
   }}
   /* Títulos e valores no light: verde floresta (não slate azul) */
@@ -799,12 +805,38 @@ def inject_styles() -> None:
     border-bottom: none;
     color: var(--ef-label);
   }}
+  html[data-ef-theme="dark"] .ef-cmv-contab table {{
+    background: {SIDEBAR_BG_DARK};
+    color: {TEXT_DARK};
+  }}
+  html[data-ef-theme="dark"] .ef-cmv-contab thead th {{
+    background: {MINT_SOFT_DARK};
+    color: {TEXT_DARK};
+    border-bottom-color: rgba(78, 107, 92, 0.45);
+  }}
+  html[data-ef-theme="dark"] .ef-cmv-contab tbody td {{
+    border-bottom-color: rgba(78, 107, 92, 0.30);
+  }}
+  html[data-ef-theme="dark"] .ef-cmv-contab tbody tr:nth-child(odd) td {{
+    background: {SIDEBAR_BG_DARK};
+  }}
+  html[data-ef-theme="dark"] .ef-cmv-contab tbody tr:nth-child(even) td {{
+    background: {MINT_SOFT_DARK};
+  }}
+  html[data-ef-theme="dark"] .ef-cmv-contab tbody tr:hover td {{
+    background: rgba(93, 220, 163, 0.08);
+  }}
+  html[data-ef-theme="dark"] .ef-cmv-contab tbody tr.ef-cmv-contab-total td {{
+    background: {CARD_DARK};
+    color: {MINT};
+    border-top: 2px solid rgba(78, 107, 92, 0.45);
+  }}
   div[data-testid="stVerticalBlockBorderWrapper"]:has(.ef-card-mark) {{
     background: var(--ef-card) !important;
     border: 1px solid var(--ef-border) !important;
     border-radius: var(--ef-radius-md) !important;
     box-shadow: 0 8px 24px rgba(26, 51, 46, 0.06);
-    padding: var(--ef-space-2) !important;
+    padding: var(--ef-space-3) !important;
     margin-bottom: var(--ef-space-2) !important;
   }}
   /* 8px entre linhas (e colunas) de KPI */
@@ -858,6 +890,8 @@ def inject_styles() -> None:
   .ef-kpi .ef-kpi-delta.up {{ color: {SUCCESS}; }}
   .ef-kpi .ef-kpi-delta.down {{ color: {DANGER}; }}
   .ef-kpi .ef-kpi-delta.flat {{ color: var(--ef-muted); }}
+  html[data-ef-theme="dark"] .ef-kpi .ef-kpi-delta.up {{ color: {MINT_BRIGHT}; }}
+  html[data-ef-theme="dark"] .ef-kpi .ef-kpi-delta.down {{ color: {AMBER}; }}
 
   .ef-section-title {{
     font-size: var(--ef-text-lg);
@@ -1124,6 +1158,10 @@ def inject_styles() -> None:
     color: var(--ef-accent);
     font-size: var(--ef-text-xs);
     font-weight: 600;
+  }}
+  html[data-ef-theme="dark"] .ef-pill {{
+    background: {MINT_SOFT_DARK};
+    color: {MINT};
   }}
 
   .ef-cal-grid {{
@@ -1679,9 +1717,9 @@ def inject_styles() -> None:
     color: var(--ef-text);
   }}
   html[data-ef-theme="dark"] .ef-dre-badge-prelim {{
-    background: rgba(240, 180, 41, 0.18);
-    border-color: {DELTA_NEG_DARK};
-    color: {DELTA_NEG_DARK};
+    background: rgba(240, 180, 41, 0.15);
+    border-color: rgba(240, 180, 41, 0.42);
+    color: {AMBER};
   }}
   .ef-dre-badge-ok {{
     background: var(--ef-mint-soft);
@@ -1690,7 +1728,7 @@ def inject_styles() -> None:
   }}
   html[data-ef-theme="dark"] .ef-dre-badge-ok {{
     background: rgba(93, 220, 163, 0.14);
-    border-color: {MINT};
+    border-color: rgba(93, 220, 163, 0.35);
     color: {MINT};
   }}
   .ef-dre-badge-err {{
@@ -1699,9 +1737,9 @@ def inject_styles() -> None:
     color: {DANGER};
   }}
   html[data-ef-theme="dark"] .ef-dre-badge-err {{
-    background: rgba(240, 180, 41, 0.18);
-    border-color: {DELTA_NEG_DARK};
-    color: {DELTA_NEG_DARK};
+    background: rgba(185, 28, 28, 0.22);
+    border-color: rgba(185, 28, 28, 0.50);
+    color: {TEXT_DARK};
   }}
   .ef-dre-badge-muted {{
     background: var(--ef-bg);
@@ -1756,12 +1794,19 @@ def inject_styles() -> None:
     background: var(--ef-card);
     box-shadow: 0 6px 18px rgba(26, 51, 46, 0.05);
   }}
+  html[data-ef-theme="dark"] .ef-dre-table-wrap {{
+    background: {SIDEBAR_BG_DARK};
+    border-color: rgba(78, 107, 92, 0.45);
+  }}
   table.ef-dre-table {{
     width: 100%;
     border-collapse: collapse;
     font-size: 13px;
     color: var(--ef-text);
     background: var(--ef-card);
+  }}
+  html[data-ef-theme="dark"] table.ef-dre-table {{
+    background: {SIDEBAR_BG_DARK};
   }}
   table.ef-dre-table thead th {{
     position: sticky;
@@ -1781,13 +1826,23 @@ def inject_styles() -> None:
     text-align: left;
   }}
   html[data-ef-theme="dark"] table.ef-dre-table thead th {{
-    background: var(--ef-mint-soft);
+    background: {MINT_SOFT_DARK};
     color: {MINT};
+    border-bottom-color: rgba(78, 107, 92, 0.45);
   }}
   table.ef-dre-table tbody td {{
     padding: 7px 12px;
     border-bottom: 1px solid var(--ef-border);
     vertical-align: middle;
+  }}
+  html[data-ef-theme="dark"] table.ef-dre-table tbody td {{
+    border-bottom-color: rgba(78, 107, 92, 0.30);
+  }}
+  html[data-ef-theme="dark"] table.ef-dre-table tbody tr:nth-child(odd) td {{
+    background: {SIDEBAR_BG_DARK};
+  }}
+  html[data-ef-theme="dark"] table.ef-dre-table tbody tr:nth-child(even) td {{
+    background: {MINT_SOFT_DARK};
   }}
   table.ef-dre-table tbody td.num {{
     text-align: right;
@@ -1803,10 +1858,15 @@ def inject_styles() -> None:
   html[data-ef-theme="dark"] table.ef-dre-table tbody tr.lvl-0 td {{
     background: rgba(93, 220, 163, 0.12);
     color: {MINT};
+    border-top-color: rgba(78, 107, 92, 0.45);
   }}
   table.ef-dre-table tbody tr.lvl-1 td {{
     font-weight: 600;
     background: var(--ef-bg);
+  }}
+  html[data-ef-theme="dark"] table.ef-dre-table tbody tr.lvl-1 td {{
+    background: {CARD_DARK};
+    color: {TEXT_DARK};
   }}
   table.ef-dre-table tbody tr.lvl-2 td:first-child {{
     padding-left: 22px;
@@ -1819,7 +1879,7 @@ def inject_styles() -> None:
   table.ef-dre-table tbody tr.lvl-3:hover td {{
     background: rgba(200, 230, 201, 0.18);
   }}
-  html[data-ef-theme="dark"] table.ef-dre-table tbody tr.lvl-3:hover td {{
+  html[data-ef-theme="dark"] table.ef-dre-table tbody tr:hover td {{
     background: rgba(93, 220, 163, 0.08);
   }}
   .ef-dre-cod {{
@@ -1865,8 +1925,9 @@ def inject_styles() -> None:
     color: var(--ef-text);
   }}
   html[data-ef-theme="dark"] .ef-dre-reg-pill.caixa {{
-    background: rgba(240, 180, 41, 0.18);
-    color: {DELTA_NEG_DARK};
+    background: rgba(240, 180, 41, 0.15);
+    border-color: rgba(240, 180, 41, 0.42);
+    color: {AMBER};
   }}
   .ef-dre-section-kicker {{
     font-size: var(--ef-text-xs);
@@ -2005,19 +2066,19 @@ def inject_styles() -> None:
     color: {FOREST};
   }}
   html[data-ef-theme="dark"] .ef-fc-pill.is-pos {{
-    background: rgba(125, 255, 179, 0.16);
-    border-color: {MINT_BRIGHT};
-    color: {MINT_BRIGHT};
+    background: rgba(93, 220, 163, 0.14);
+    border-color: rgba(93, 220, 163, 0.35);
+    color: {MINT};
   }}
   .ef-fc-pill.is-warn {{
     background: rgba(240, 180, 41, 0.16);
-    border-color: {DELTA_NEG_DARK};
+    border-color: {AMBER};
     color: var(--ef-text);
   }}
   html[data-ef-theme="dark"] .ef-fc-pill.is-warn {{
-    background: rgba(240, 180, 41, 0.2);
-    border-color: {DELTA_NEG_DARK};
-    color: {DELTA_NEG_DARK};
+    background: rgba(240, 180, 41, 0.15);
+    border-color: rgba(240, 180, 41, 0.42);
+    color: {AMBER};
   }}
   .ef-fc-pill.is-neg {{
     background: rgba(185, 28, 28, 0.10);
@@ -2025,9 +2086,9 @@ def inject_styles() -> None:
     color: {DANGER};
   }}
   html[data-ef-theme="dark"] .ef-fc-pill.is-neg {{
-    background: rgba(240, 180, 41, 0.18);
-    border-color: {DELTA_NEG_DARK};
-    color: {DELTA_NEG_DARK};
+    background: rgba(185, 28, 28, 0.22);
+    border-color: rgba(185, 28, 28, 0.50);
+    color: {TEXT_DARK};
   }}
   .ef-fc-pos {{
     color: {ACCENT};
@@ -2048,14 +2109,17 @@ def inject_styles() -> None:
     font-weight: 600;
   }}
   .ef-fc-warn {{
-    color: {DELTA_NEG_DARK};
+    color: {DANGER};
     font-weight: 700;
+  }}
+  html[data-ef-theme="dark"] .ef-fc-warn {{
+    color: {AMBER};
   }}
   table.ef-fc-scorecard tbody tr.is-highlight .ef-fc-warn {{
     color: {DANGER};
   }}
   html[data-ef-theme="dark"] table.ef-fc-scorecard tbody tr.is-highlight .ef-fc-warn {{
-    color: {DELTA_NEG_DARK};
+    color: {AMBER};
   }}
   .ef-fc-hero.is-compact {{
     min-height: 118px;
@@ -2111,6 +2175,10 @@ def inject_styles() -> None:
     background: var(--ef-card);
     box-shadow: 0 6px 18px rgba(26, 51, 46, 0.05);
   }}
+  html[data-ef-theme="dark"] .ef-fc-scorecard-wrap {{
+    background: {SIDEBAR_BG_DARK};
+    border-color: rgba(78, 107, 92, 0.45);
+  }}
   @media (min-width: 900px) {{
     .ef-fc-scorecard-wrap {{
       overflow: visible;
@@ -2123,6 +2191,9 @@ def inject_styles() -> None:
     font-variant-numeric: tabular-nums;
     background: var(--ef-card);
   }}
+  html[data-ef-theme="dark"] table.ef-fc-scorecard {{
+    background: {SIDEBAR_BG_DARK};
+  }}
   table.ef-fc-scorecard thead th {{
     background: var(--ef-bg);
     color: var(--ef-label);
@@ -2132,6 +2203,11 @@ def inject_styles() -> None:
     border-bottom: 1px solid var(--ef-border);
     text-align: right;
     white-space: nowrap;
+  }}
+  html[data-ef-theme="dark"] table.ef-fc-scorecard thead th {{
+    background: {MINT_SOFT_DARK};
+    color: {MINT};
+    border-bottom-color: rgba(78, 107, 92, 0.45);
   }}
   table.ef-fc-scorecard thead th.col-left {{
     text-align: left;
@@ -2143,24 +2219,63 @@ def inject_styles() -> None:
     vertical-align: middle;
     color: var(--ef-text);
   }}
+  html[data-ef-theme="dark"] table.ef-fc-scorecard tbody td {{
+    border-bottom-color: rgba(78, 107, 92, 0.30);
+  }}
+  html[data-ef-theme="dark"] table.ef-fc-scorecard tbody tr:nth-child(odd) td {{
+    background: {SIDEBAR_BG_DARK};
+  }}
+  html[data-ef-theme="dark"] table.ef-fc-scorecard tbody tr:nth-child(even) td {{
+    background: {MINT_SOFT_DARK};
+  }}
+  html[data-ef-theme="dark"] table.ef-fc-scorecard tbody tr:hover td {{
+    background: rgba(93, 220, 163, 0.08);
+  }}
   table.ef-fc-scorecard tbody td.col-left {{
     text-align: left;
     font-weight: 600;
     white-space: nowrap;
   }}
+  table.ef-fc-scorecard tbody tr.is-group td {{
+    background: {BG};
+    color: {TEXT};
+    font-weight: 700;
+  }}
+  table.ef-fc-scorecard tbody tr.is-group td.col-left {{
+    color: {FOREST};
+    font-weight: 700;
+  }}
+  html[data-ef-theme="dark"] table.ef-fc-scorecard tbody tr.is-group td {{
+    background: {CARD_DARK};
+    color: {TEXT_DARK};
+    font-weight: 700;
+  }}
+  html[data-ef-theme="dark"] table.ef-fc-scorecard tbody tr.is-group td.col-left {{
+    color: {TEXT_DARK};
+  }}
   table.ef-fc-scorecard tbody tr.is-highlight td {{
-    background: var(--ef-mint-soft);
+    background: rgba(240, 180, 41, 0.14);
     color: {TEXT};
   }}
-  html[data-ef-theme="dark"] table.ef-fc-scorecard tbody tr.is-highlight td {{
-    background: {MINT_SOFT_DARK};
-    color: var(--ef-text);
+  table.ef-fc-scorecard tbody tr.is-highlight td:first-child {{
+    border-left: 3px solid {AMBER};
   }}
   table.ef-fc-scorecard tbody tr.is-highlight td.col-left {{
     font-weight: 700;
     color: {FOREST};
   }}
-  html[data-ef-theme="dark"] table.ef-fc-scorecard tbody tr.is-highlight td.col-left {{
+  html[data-ef-theme="dark"] table.ef-fc-scorecard tbody tr.is-highlight td {{
+    background: rgba(240, 180, 41, 0.12);
+    color: {TEXT_DARK};
+  }}
+  html[data-ef-theme="dark"] table.ef-fc-scorecard tbody tr.is-highlight td:first-child {{
+    border-left: 3px solid {AMBER};
+  }}
+  html[data-ef-theme="dark"] table.ef-fc-scorecard tbody tr.is-highlight td.col-left,
+  html[data-ef-theme="dark"] table.ef-fc-scorecard tbody tr.is-highlight .ef-fc-sc-main {{
+    color: {AMBER};
+  }}
+  html[data-ef-theme="dark"] table.ef-fc-scorecard tbody tr.is-highlight .ef-fc-pos {{
     color: {MINT};
   }}
   table.ef-fc-scorecard tbody tr:last-child td {{
@@ -2189,6 +2304,10 @@ def inject_styles() -> None:
     font-size: 12px;
     color: var(--ef-text);
     font-variant-numeric: tabular-nums;
+  }}
+  html[data-ef-theme="dark"] .ef-fc-scorecard-foot {{
+    background: {MINT_SOFT_DARK};
+    border-top-color: rgba(78, 107, 92, 0.45);
   }}
   .ef-fc-cal3m-card {{
     background: var(--ef-card);
@@ -2305,11 +2424,6 @@ def inject_styles() -> None:
     border-radius: var(--ef-radius-sm) !important;
   }}
 
-  [data-testid="stDataFrame"] {{
-    border-radius: var(--ef-radius-md);
-    overflow: hidden;
-  }}
-
   /* Header transparente; NÃO esconder stToolbar — nele fica stExpandSidebarButton */
   header[data-testid="stHeader"] {{
     background: transparent !important;
@@ -2345,6 +2459,7 @@ def inject_styles() -> None:
   @media (max-width: 768px) {{
     .ef-kpi .ef-kpi-value {{ font-size: var(--ef-text-md); }}
     .ef-card {{ padding: var(--ef-space-2); }}
+    div[data-testid="stVerticalBlockBorderWrapper"]:has(.ef-card-mark) {{ padding: var(--ef-space-2) !important; }}
     .ef-brand-name {{ font-size: var(--ef-text-sm); }}
   }}
 </style>
@@ -2526,8 +2641,9 @@ def _trace_has_text(tr) -> bool:
     return bool(text)
 
 
-def _aplicar_hover_plotly(fig) -> None:
+def _aplicar_hover_plotly(fig, theme: str | None = None) -> None:
     """Hover unificado + tooltips limpos (prioriza text/fmt_br; evita SI tipo 1.44M)."""
+    dark = (theme == "dark") if theme in ("light", "dark") else (_theme_type() == "dark")
     horizontal = _fig_is_horizontal(fig)
     hovermode = "y unified" if horizontal else "x unified"
 
@@ -2536,10 +2652,10 @@ def _aplicar_hover_plotly(fig) -> None:
         hoverdistance=100,
         spikedistance=100,
         hoverlabel=dict(
-            bgcolor=CARD,
-            bordercolor=BORDER,
+            bgcolor=CARD_DARK if dark else CARD,
+            bordercolor=BORDER_DARK if dark else BORDER,
             font=dict(
-                color=TEXT,
+                color=TEXT_DARK if dark else TEXT,
                 family="Segoe UI, Helvetica Neue, Arial, sans-serif",
                 size=12,
             ),
@@ -2552,7 +2668,7 @@ def _aplicar_hover_plotly(fig) -> None:
         spikemode="across",
         spikesnap="cursor",
         spikethickness=1,
-        spikecolor="#94A3B8",
+        spikecolor=BORDER_DARK if dark else BORDER,
         spikedash="dot",
     )
     if horizontal:
@@ -2615,7 +2731,7 @@ def aplicar_tema_plotly(fig) -> None:
     # Fundo transparente: acompanha o card (evita gráfico preto no Light quando type atrasa).
     paper = "rgba(0,0,0,0)"
     text = TEXT_DARK if dark else TEXT
-    grid = MUTED_DARK if dark else BORDER
+    grid = "rgba(78, 107, 92, 0.30)" if dark else BORDER
     border = BORDER_DARK if dark else BORDER
     # Light: sempre a escala verde clássica (não herdar paleta azul do Streamlit).
     linha, fill = _cor_linha_tema()
@@ -2701,4 +2817,4 @@ def aplicar_tema_plotly(fig) -> None:
         fig.update_traces(marker_cornerradius=8, selector=dict(type="bar"))
     except Exception:
         pass
-    _aplicar_hover_plotly(fig)
+    _aplicar_hover_plotly(fig, theme="dark" if dark else "light")

@@ -172,7 +172,7 @@ def _render_personalizar_body(*, nonce: int = 0, modo_modal: bool = True) -> Non
                         sel_kpis.append(card.id)
 
     st.markdown(
-        "<div class='ef-dlg-cat-title' style='margin-top:10px;'>Widgets do Hub</div>",
+        "<div class='ef-dlg-cat-title' style='margin-top:8px;'>Widgets do Hub</div>",
         unsafe_allow_html=True,
     )
     sel_widgets: List[str] = []

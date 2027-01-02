@@ -725,7 +725,7 @@ def construir_grafico_tendencia_hub(
 
     dark = _theme_type() == "dark"
     line_color = CHART_LINE_DARK if dark else CHART_LINE
-    marker_sizes = [8] * n
+    marker_sizes = [9 if dark else 8] * n
     marker_line_widths = [0] * n
     marker_line_colors = [line_color] * n
     if n >= 1:
@@ -742,6 +742,7 @@ def construir_grafico_tendencia_hub(
         text=textos_destaque,
         textposition="top center",
         cliponaxis=False,
+        line=dict(color=line_color, width=3.0 if dark else 2.5),
         marker=dict(
             size=marker_sizes,
             color=line_color,

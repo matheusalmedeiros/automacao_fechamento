@@ -358,7 +358,7 @@ def test_sidebar_confirmacao_smtp_limpa_apos_envio_e_css_quebra(monkeypatch: pyt
     monkeypatch.setattr(filters_panel.st, "markdown", lambda *a, **k: None)
     monkeypatch.setattr(filters_panel.st, "caption", lambda *a, **k: None)
     monkeypatch.setattr(filters_panel.st, "button", fake_button)
-    monkeypatch.setattr(filters_panel.st, "columns", lambda n: [nullcontext() for _ in range(n)])
+    monkeypatch.setattr(filters_panel.st, "columns", lambda n, **_k: [nullcontext() for _ in range(n)])
     monkeypatch.setattr(filters_panel.st, "spinner", lambda *a, **k: nullcontext())
     monkeypatch.setattr(filters_panel.st, "warning", lambda m: avisos.append(str(m)))
     monkeypatch.setattr(filters_panel.st, "success", lambda m: sucessos.append(str(m)))

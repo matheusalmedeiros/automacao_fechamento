@@ -345,7 +345,7 @@ def _render_comparativo(
             align="left",
         )
         st.markdown(
-            f'<h3 style="margin:0 0 4px 0;color:var(--ef-label);font-size:18px;font-weight:700;">'
+            f'<h3 style="margin:0 0 4px 0;color:var(--ef-label);font-size:16px;font-weight:700;">'
             f'Comparativo (período base × comparação) {tip_comp}</h3>',
             unsafe_allow_html=True,
         )
@@ -417,7 +417,7 @@ def _render_trimestre_fechado(df_historico: pd.DataFrame, loja: str, fmt_br: Cal
             align="left",
         )
         st.markdown(
-            f'<h3 style="margin:0 0 4px 0;color:var(--ef-label);font-size:18px;font-weight:700;">'
+            f'<h3 style="margin:0 0 4px 0;color:var(--ef-label);font-size:16px;font-weight:700;">'
             f'Último trimestre fechado {tip_tri}</h3>',
             unsafe_allow_html=True,
         )
@@ -630,7 +630,7 @@ def construir_fig_escada_pe(
         )
     )
     fig.update_layout(
-        height=max(320, 48 * len(labels) + 92),
+        height=max(320, 48 * len(labels) + 96),
         showlegend=False,
     )
     aplicar_tema_plotly(fig)
@@ -1011,8 +1011,8 @@ def _render_bloco_ponto_equilibrio(
             down=True,
         )
         st.markdown(
-            f'<div class="ef-dre-section-kicker" style="margin-top:10px;">Escada de Cenários vs. Forecast Atual {tip_escada}</div>'
-            '<div class="ef-fc-hero-sub" style="margin-bottom:2px;">Degraus de faturamento mensal comparados à linha de corte do Forecast.</div>',
+            f'<div class="ef-dre-section-kicker" style="margin-top:8px;">Escada de Cenários vs. Forecast Atual {tip_escada}</div>'
+            '<div class="ef-fc-hero-sub" style="margin-bottom:0;">Degraus de faturamento mensal comparados à linha de corte do Forecast.</div>',
             unsafe_allow_html=True,
         )
         fig_pe = construir_fig_escada_pe(
@@ -1029,8 +1029,8 @@ def _render_bloco_ponto_equilibrio(
             down=True,
         )
         st.markdown(
-            f'<div class="ef-dre-section-kicker" style="margin-top:10px;">Detalhamento dos Degraus &amp; Gap Acionável {tip_tab_pe}</div>'
-            '<div class="ef-fc-hero-sub" style="margin-bottom:6px;">Quanto falta ou sobra frente a cada patamar de equilíbrio e meta.</div>',
+            f'<div class="ef-dre-section-kicker" style="margin-top:8px;">Detalhamento dos Degraus &amp; Gap Acionável {tip_tab_pe}</div>'
+            '<div class="ef-fc-hero-sub" style="margin-bottom:8px;">Quanto falta ou sobra frente a cada patamar de equilíbrio e meta.</div>',
             unsafe_allow_html=True,
         )
         st.markdown(
@@ -1232,7 +1232,7 @@ def construir_fig_sankey_forecast(proj: Dict[str, Any]) -> go.Figure:
             showarrow=False,
             font=dict(color=cor_label, size=13),
         )
-        fig_vazia.update_layout(height=364, xaxis=dict(visible=False), yaxis=dict(visible=False))
+        fig_vazia.update_layout(height=368, xaxis=dict(visible=False), yaxis=dict(visible=False))
         aplicar_tema_plotly(fig_vazia)
         fig_vazia.update_layout(margin=dict(t=24, b=24, l=12, r=12))
         _desativar_spikes_e_hover_unico(fig_vazia)
@@ -1400,7 +1400,7 @@ def construir_fig_sankey_forecast(proj: Dict[str, Any]) -> go.Figure:
             ),
         )
     )
-    fig.update_layout(height=364)
+    fig.update_layout(height=368)
     aplicar_tema_plotly(fig)
     fig.update_layout(
         margin=dict(t=52, b=18, l=112, r=146),
@@ -1594,7 +1594,7 @@ def construir_fig_regua_degraus(
         )
     )
 
-    fig.update_layout(barmode="overlay", height=364, showlegend=False)
+    fig.update_layout(barmode="overlay", height=368, showlegend=False)
     aplicar_tema_plotly(fig)
     # Remove canto arredondado nas barras de zona para encostarem perfeitamente sem vão
     for tr in fig.data:
@@ -1895,7 +1895,7 @@ def construir_fig_sensibilidade_lucro(
         )
 
     ganho_100k = 100_000.0 * (mc_frac * (1.0 - ir_frac) if modo_ir == "LUCRO_REAL" else (mc_frac - ir_frac))
-    fig.update_layout(height=364, showlegend=False)
+    fig.update_layout(height=368, showlegend=False)
     aplicar_tema_plotly(fig)
 
     # CRÍTICO: após aplicar_tema_plotly, remove fillgradient e fixa cores corretas das áreas
@@ -2114,7 +2114,7 @@ def construir_fig_ponte_lucro(proj: Dict[str, Any]) -> go.Figure:
             decreasing=dict(marker=dict(color=cor_dec, line=dict(width=0))),
         )
     )
-    fig.update_layout(height=364, showlegend=False)
+    fig.update_layout(height=368, showlegend=False)
     aplicar_tema_plotly(fig)
     for tr in fig.data:
         tr.update(hovertemplate="%{hovertext}<extra></extra>")
@@ -2183,7 +2183,7 @@ def _render_painel_lentes_forecast(
     titulo, sub = subtitulos[lente]
     tip_lente = _render_tip(_TIPS_LENTES_COCKPIT[lente], align="left", down=True)
     st.markdown(
-        f'<div class="ef-dre-section-kicker" style="margin-top:2px;">{html.escape(titulo)} {tip_lente}</div>'
+        f'<div class="ef-dre-section-kicker" style="margin-top:0;">{html.escape(titulo)} {tip_lente}</div>'
         f'<div class="ef-fc-hero-sub" style="margin-bottom:4px;">{html.escape(sub)}</div>',
         unsafe_allow_html=True,
     )
@@ -2462,7 +2462,7 @@ def _render_cockpit_dre_gerencial(
         f"{cmv_tag} · Lucro Real {_fmt_du(cfg['aliquota_ir'])}% · {_fmt_du(dias_uteis_mes)} DU"
     )
     st.markdown(
-        f'<span class="ef-dre-ctx-pill" style="margin-bottom:10px;">{html.escape(ctx_pill)}</span>',
+        f'<span class="ef-dre-ctx-pill" style="margin-bottom:8px;">{html.escape(ctx_pill)}</span>',
         unsafe_allow_html=True,
     )
 
@@ -2547,7 +2547,7 @@ def _render_cockpit_dre_gerencial(
                 down=True,
             )
             st.markdown(
-                f'<div class="ef-dre-section-kicker" style="margin-bottom:6px;">DRE Completa Projetada (Contas Analíticas) {tip_dre_k}</div>',
+                f'<div class="ef-dre-section-kicker" style="margin-bottom:8px;">DRE Completa Projetada (Contas Analíticas) {tip_dre_k}</div>',
                 unsafe_allow_html=True,
             )
             st.markdown(construir_tabela_forecast_html(proj["linhas_tabela"]), unsafe_allow_html=True)
@@ -2568,7 +2568,7 @@ def _render_cockpit_dre_gerencial(
                 )
             )
             with st.expander("Simular cenários / Ajustar premissas", expanded=False):
-                c1, c2, c3 = st.columns(3)
+                c1, c2, c3 = st.columns(3, gap="small")
                 with c1:
                     st.markdown("**Receita, CMV & Calendário**")
                     st.number_input(
@@ -2754,7 +2754,7 @@ def _render_simulador_fluxo_caixa(
     retiradas_media = media_mensal_trimestre(baseline, CAT_RETIRADAS)
 
     with st.expander("Simular cenários / Ajustar premissas (Caixa)", expanded=False):
-        col1, col2, col3 = st.columns(3)
+        col1, col2, col3 = st.columns(3, gap="small")
         with col1:
             st.markdown("**Variáveis do Trimestre**")
             csp_mani_tri = st.number_input(
@@ -2908,7 +2908,7 @@ def _render_simulador_fluxo_caixa(
         align="left",
     )
     st.markdown(
-        f'<h3 style="margin:6px 0 8px 0;color:var(--ef-label);font-size:18px;font-weight:700;">'
+        f'<h3 style="margin:8px 0 8px 0;color:var(--ef-label);font-size:16px;font-weight:700;">'
         f'Demonstração de Resultado (Projeção · Fluxo de Caixa) {tip_dre_cx}</h3>',
         unsafe_allow_html=True,
     )
@@ -3174,7 +3174,7 @@ def render_forecast(
         )
     opcoes_fonte = [FONTE_DRE, FONTE_CAIXA] if tem_dre else [FONTE_CAIXA]
     with f_top:
-        st.markdown('<div style="height:18px;"></div>', unsafe_allow_html=True)
+        st.markdown('<div style="height:16px;"></div>', unsafe_allow_html=True)
         fonte_sel = st.selectbox(
             "Baseline",
             options=opcoes_fonte,
@@ -3245,7 +3245,7 @@ def render_forecast(
                     align="left",
                 )
                 st.markdown(
-                    f'<h3 style="margin:0 0 4px 0;color:var(--ef-label);font-size:18px;font-weight:700;">'
+                    f'<h3 style="margin:0 0 4px 0;color:var(--ef-label);font-size:16px;font-weight:700;">'
                     f'Simulador DRE Projetada · Fluxo de Caixa {tip_sim_cx}</h3>',
                     unsafe_allow_html=True,
                 )
@@ -3272,7 +3272,7 @@ def render_forecast(
             align="left",
         )
         st.markdown(
-            f'<h3 style="margin:0 0 6px 0;color:var(--ef-label);font-size:18px;font-weight:700;">'
+            f'<h3 style="margin:0 0 8px 0;color:var(--ef-label);font-size:16px;font-weight:700;">'
             f'2. Análise Estatística (Histórico Oficial FCerta) {tip_est}</h3>',
             unsafe_allow_html=True,
         )
@@ -3309,7 +3309,7 @@ def render_forecast(
             align="left",
         )
         st.markdown(
-            f'<div class="ef-dre-section-kicker" style="margin:6px 0 2px 0;">Histórico Mensal: Venda Total × Margem Bruta {tip_g1}</div>',
+            f'<div class="ef-dre-section-kicker" style="margin:8px 0 0 0;">Histórico Mensal: Venda Total × Margem Bruta {tip_g1}</div>',
             unsafe_allow_html=True,
         )
         dark = _theme_type() == "dark"
@@ -3348,7 +3348,7 @@ def render_forecast(
                 align="left",
             )
             st.markdown(
-                f'<div class="ef-dre-section-kicker" style="margin:6px 0 2px 0;">Tendência Linear &amp; Projeção Estatística (+2 meses) {tip_g2}</div>',
+                f'<div class="ef-dre-section-kicker" style="margin:8px 0 0 0;">Tendência Linear &amp; Projeção Estatística (+2 meses) {tip_g2}</div>',
                 unsafe_allow_html=True,
             )
             fig_forecast = construir_fig_tendencia_estatistica_forecast(df_agrupado_mes)

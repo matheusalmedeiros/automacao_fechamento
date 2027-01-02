@@ -581,7 +581,7 @@ def _render_aba_cmv(
             st.info("Sem métricas de CMV para o período.")
         else:
             top = df_cmp.head(3)
-            cols = st.columns(len(top))
+            cols = st.columns(len(top), gap="small")
             for idx, (_, row) in enumerate(top.iterrows()):
                 with cols[idx]:
                     d = str(row["Δ%"])
@@ -672,7 +672,7 @@ def render_operacional(
             for a, b in pairs:
                 if a not in figs or b not in figs:
                     continue
-                c1, c2 = st.columns(2)
+                c1, c2 = st.columns(2, gap="small")
                 with c1:
                     with ef_card():
                         st.plotly_chart(figs[a], width="stretch")
@@ -701,7 +701,7 @@ def render_operacional(
                 else:
                     # Cards rápidos das 3 principais
                     top = df_cmp.head(3)
-                    cols = st.columns(len(top))
+                    cols = st.columns(len(top), gap="small")
                     for idx, (_, row) in enumerate(top.iterrows()):
                         with cols[idx]:
                             d = str(row["Δ%"])
@@ -757,7 +757,7 @@ def render_operacional(
     with tab_aud:
         with ef_card():
             df_ana = df_atual[df_atual["Deducao CMV ANA"] > 0] if "Deducao CMV ANA" in df_atual.columns else pd.DataFrame()
-            col1, col2 = st.columns(2)
+            col1, col2 = st.columns(2, gap="small")
             with col1:
                 n_err1 = len(df_atual[df_atual["CHECK1"] == "ERRO"]) if "CHECK1" in df_atual.columns else 0
                 n_err2 = len(df_atual[df_atual["CHECK2"] == "ERRO"]) if "CHECK2" in df_atual.columns else 0

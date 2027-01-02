@@ -373,7 +373,7 @@ def render_topbar_filters(
     else:
         _hydrate_widget_from_persist(KEY_LOJA, PERSIST_LOJA, default_loja, opcoes_loja)
 
-        c_loja, c_per, c_ant, c_chip = st.columns([1.8, 1.5, 1.5, 2.0])
+        c_loja, c_per, c_ant, c_chip = st.columns([1.8, 1.5, 1.5, 2.0], gap="small")
 
         with c_loja:
             loja_selecionada = st.selectbox(
@@ -464,7 +464,7 @@ def render_sidebar_resumo(
 
     st.markdown('<div class="ef-nav-label">Resumo</div>', unsafe_allow_html=True)
     st.markdown(
-        f'<div style="font-size:0.8rem;color:var(--ef-muted);margin-bottom:0.45rem;">'
+        f'<div style="font-size:12px;color:var(--ef-muted);margin-bottom:8px;">'
         f"{html.escape(str(loja))}<br/>{html.escape(str(periodo))}</div>",
         unsafe_allow_html=True,
     )
@@ -475,7 +475,7 @@ def render_sidebar_resumo(
 
     st.markdown('<div class="ef-nav-label">Comparação</div>', unsafe_allow_html=True)
     st.markdown(
-        f'<div style="font-size:0.8rem;color:var(--ef-muted);margin-bottom:0.45rem;">'
+        f'<div style="font-size:12px;color:var(--ef-muted);margin-bottom:8px;">'
         f"{html.escape(str(periodo_ant or '—'))}</div>",
         unsafe_allow_html=True,
     )
@@ -517,7 +517,7 @@ def render_sidebar_resumo(
             f"- **Unidade:** {loja}\n"
             f"- **Período:** {periodo} vs {periodo_ant}"
         )
-        c_ok, c_cancel = st.columns(2)
+        c_ok, c_cancel = st.columns(2, gap="small")
         with c_ok:
             confirmar_click = st.button(
                 "Confirmar envio",

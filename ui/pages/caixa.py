@@ -45,7 +45,7 @@ def construir_fig_despesas_caixa(df_desp_op: pd.DataFrame, fmt_br: Callable):
     )
     fig_desp.update_traces(textposition="outside", cliponaxis=False)
     aplicar_tema_plotly(fig_desp)
-    fig_desp.update_layout(xaxis_tickangle=-45, yaxis_title="Valor (R$)", xaxis_title="")
+    fig_desp.update_layout(height=368, xaxis_tickangle=-45, yaxis_title="Valor (R$)", xaxis_title="")
     _desativar_spikes_e_hover_unico(fig_desp)
     return fig_desp
 
@@ -79,7 +79,7 @@ def construir_fig_entradas_caixa(df_ent: pd.DataFrame, fmt_br: Callable):
         xaxis_title="Valor (R$)",
         yaxis_title="",
         margin=dict(t=40, l=10, r=125, b=40),
-        height=max(360, 28 * len(df_plot_e) + 80),
+        height=max(368, 32 * len(df_plot_e) + 80),
     )
     _desativar_spikes_e_hover_unico(fig_ent)
     return fig_ent
@@ -99,7 +99,7 @@ def construir_fig_comparativo_caixa(df_cmp: pd.DataFrame, fmt_br: Callable):
     )
     fig_cmp.update_traces(textposition="outside", cliponaxis=False)
     aplicar_tema_plotly(fig_cmp)
-    fig_cmp.update_layout(yaxis_title="Valor (R$)", xaxis_title="", margin=dict(t=90))
+    fig_cmp.update_layout(height=368, yaxis_title="Valor (R$)", xaxis_title="", margin=dict(t=90))
     _desativar_spikes_e_hover_unico(fig_cmp)
     return fig_cmp
 
@@ -176,7 +176,7 @@ def render_caixa(
         key=lambda m: pd.to_datetime(m, format="%m/%Y"),
     )
 
-    col_m1, col_m2 = st.columns(2)
+    col_m1, col_m2 = st.columns(2, gap="small")
     with col_m1:
         mes_caixa = st.selectbox("Mês base:", meses_caixa, key="mes_caixa", index=len(meses_caixa) - 1)
     with col_m2:

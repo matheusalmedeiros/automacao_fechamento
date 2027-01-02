@@ -209,7 +209,7 @@ def construir_fig_evolucao_dre(
 
     bar_colors = [cor_bar_prelim if p else cor_bar for p in eh_prelim]
     marker_symbols = ["diamond" if p else "circle" for p in eh_prelim]
-    marker_sizes = [10 if p else 8 for p in eh_prelim]
+    marker_sizes = [10 if p else (9 if dark else 8) for p in eh_prelim]
     marker_colors_line = [DELTA_NEG_DARK if p else cor_linha for p in eh_prelim]
 
     layout_rot = calcular_layout_rotulos_combo(rl_vals, y_line)
@@ -242,7 +242,7 @@ def construir_fig_evolucao_dre(
             x=x_labels,
             y=y_line,
             mode=line_mode,
-            line=dict(color=cor_linha, width=2.5),
+            line=dict(color=cor_linha, width=3.0 if dark else 2.5),
             marker=dict(
                 color=marker_colors_line,
                 size=marker_sizes,
@@ -273,9 +273,9 @@ def construir_fig_evolucao_dre(
     fig.update_layout(
         title=dict(
             text=f"Evolução Mensal ({visao}) — Receita Líquida vs {titulo_linha}{sub_prelim}",
-            font=dict(color=MINT if dark else FOREST, size=15),
+            font=dict(color=MINT if dark else FOREST, size=16),
         ),
-        height=340,
+        height=336,
         barmode="group",
     )
     aplicar_tema_plotly(fig)
@@ -365,8 +365,8 @@ def construir_fig_cmv_vs_csp(meses_cruz: List[Dict[str, Any]]) -> go.Figure:
             x=x_labels,
             y=csp_m3,
             mode="lines+markers",
-            line=dict(color=cor_m3, width=2, dash="dash"),
-            marker=dict(color=cor_m3, size=7),
+            line=dict(color=cor_m3, width=3.0 if dark else 2.5, dash="dash"),
+            marker=dict(color=cor_m3, size=9 if dark else 8),
             hovertext=m3_hover,
             hovertemplate="CSP Média 3m: %{hovertext}<extra></extra>",
         )
@@ -375,9 +375,9 @@ def construir_fig_cmv_vs_csp(meses_cruz: List[Dict[str, Any]]) -> go.Figure:
     fig.update_layout(
         title=dict(
             text="CMV FCerta (Padrão) vs CSP – Estoque Contábil (Informativo)",
-            font=dict(color=MINT if dark else FOREST, size=14),
+            font=dict(color=MINT if dark else FOREST, size=16),
         ),
-        height=300,
+        height=304,
         barmode="group",
     )
     aplicar_tema_plotly(fig)

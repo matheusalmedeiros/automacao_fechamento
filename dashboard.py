@@ -494,7 +494,7 @@ def render_bloco4_analise_risco(mes_exibir: str):
         st.info("Sem lançamentos históricos. Execute a conciliação para popular o Bloco 4.")
         return None
 
-    col_ord, col_ano = st.columns(2)
+    col_ord, col_ano = st.columns(2, gap="small")
     with col_ord:
         ordem = st.radio(
             "Ordenação da matriz",
@@ -520,7 +520,7 @@ def render_bloco4_analise_risco(mes_exibir: str):
         df_hist, mes_exibir, ordenar_matriz=ordenar, ano_filtro=ano_filtro,
     )
 
-    c1, c2, c3 = st.columns(3)
+    c1, c2, c3 = st.columns(3, gap="small")
     c1.metric("Omissões recorrentes", len(resultado.omissoes))
     c2.metric("Flutuações (critérios combinados)", len(resultado.flutuacoes))
     c3.metric(f"Alto risco (≥ {fmt_br(LIMITE_ALTO_RISCO, precision=0)})", len(resultado.alto_risco))
@@ -709,7 +709,7 @@ def render_painel_ax_auto(df_lanc: pd.DataFrame, mes_exibir: str):
     grupos = segregar_lancamentos_ax(base, mes_ano=mes_exibir)
     totais = grupos["totais"]
 
-    c1, c2, c3 = st.columns(3)
+    c1, c2, c3 = st.columns(3, gap="small")
     c1.metric("Ax Tech", fmt_br(totais["AX_TECH"], prefix="R$ ", precision=2))
     c2.metric("Ax Mkt", fmt_br(totais["AX_MKT"], prefix="R$ ", precision=2))
     c3.metric("Ax 3os", fmt_br(totais["AX_3OS"], prefix="R$ ", precision=2))
@@ -1201,7 +1201,7 @@ def render_aba_conciliacao_fpna():
         for campo_ac, chave_widget in chaves_ac.items():
             if chave_widget not in st.session_state:
                 st.session_state[chave_widget] = defaults_ac[campo_ac]
-        c1, c2, c3 = st.columns(3)
+        c1, c2, c3 = st.columns(3, gap="small")
         saldo_inicial = c1.number_input(
             "Saldo inicial a receber (R$)",
             min_value=0.0,
@@ -1300,7 +1300,7 @@ def render_aba_conciliacao_fpna():
                     ),
                     unsafe_allow_html=True,
                 )
-                a, b, c = st.columns(3)
+                a, b, c = st.columns(3, gap="small")
                 a.metric("A — Valor a Receber Total", fmt_br(row["valor_a_receber_total"], precision=2))
                 b.metric("B — Saldo Final Teórico", fmt_br(row["saldo_final_teorico"], precision=2))
                 c.metric("C — Despesas Comerciais", fmt_br(row["despesas_comerciais"], precision=2))
@@ -1321,7 +1321,7 @@ def render_aba_conciliacao_fpna():
                 st.caption(f"{len(extratos)} extrato(s) legado(s) em `data/raw/`: {nomes}")
 
             uploads = {}
-            cols_up = st.columns(2)
+            cols_up = st.columns(2, gap="small")
             for i, (rotulo, origem) in enumerate(TIPOS_UPLOAD_UI.items()):
                 with cols_up[i % 2]:
                     uploads[origem] = st.file_uploader(rotulo, type=["xls", "xlsx"], key=f"fpna_{origem}")
@@ -1775,10 +1775,10 @@ def _montar_graficos_bi_email(df_historico, df_mes, df_anterior, periodo_selecio
             titulo = getattr(getattr(fig.layout, "title", None), "text", None) or f"Gráfico {i}"
             titulo_safe = html.escape(str(titulo))
             itens_html.append(
-                f"<div style='page-break-inside:avoid;margin-bottom:14px;'>"
-                f"<p style='margin:10px 0 4px 0;font-weight:600;color:{FOREST};font-size:13px;'>{titulo_safe}</p>"
+                f"<div style='page-break-inside:avoid;margin-bottom:16px;'>"
+                f"<p style='margin:8px 0 4px 0;font-weight:600;color:{FOREST};font-size:14px;'>{titulo_safe}</p>"
                 f"<img src='cid:{cid_ref}' alt='Gráfico {i}' "
-                f"style='width:100%;max-width:760px;height:auto;border:1px solid {BORDER};border-radius:6px;' />"
+                f"style='width:100%;max-width:760px;height:auto;border:1px solid {BORDER};border-radius:8px;' />"
                 f"</div>"
             )
             n_ok += 1
@@ -1800,10 +1800,10 @@ def _montar_graficos_bi_email(df_historico, df_mes, df_anterior, periodo_selecio
             imagens.append((cid_ref, png))
             titulo_safe = html.escape(str(titulo))
             itens_html.append(
-                f"<div style='page-break-inside:avoid;margin-bottom:14px;'>"
-                f"<p style='margin:10px 0 4px 0;font-weight:600;color:{FOREST};font-size:13px;'>{titulo_safe}</p>"
+                f"<div style='page-break-inside:avoid;margin-bottom:16px;'>"
+                f"<p style='margin:8px 0 4px 0;font-weight:600;color:{FOREST};font-size:14px;'>{titulo_safe}</p>"
                 f"<img src='cid:{cid_ref}' alt='{titulo_safe}' "
-                f"style='width:100%;max-width:760px;height:auto;border:1px solid {BORDER};border-radius:6px;' />"
+                f"style='width:100%;max-width:760px;height:auto;border:1px solid {BORDER};border-radius:8px;' />"
                 f"</div>"
             )
             n_ok += 1
@@ -1812,7 +1812,7 @@ def _montar_graficos_bi_email(df_historico, df_mes, df_anterior, periodo_selecio
         return ("", [], 0)
 
     cabecalho = (
-        f'<h3 style="color:{FOREST};font-size:15px;margin:20px 0 8px 0;'
+        f'<h3 style="color:{FOREST};font-size:16px;margin:24px 0 8px 0;'
         f'border-bottom:2px solid {FOREST};padding-bottom:4px;page-break-after:avoid;">Gráficos BI</h3>'
     )
     primeiro_bloco = f"<div style='page-break-inside:avoid;'>\n{cabecalho}\n{itens_html[0]}\n</div>"

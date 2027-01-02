@@ -428,7 +428,7 @@ def construir_grafico_previsao(df_prev: pd.DataFrame, *, dias: int = 14) -> go.F
         bar_font_size = 9.5
         tick_angle = -45
         tick_font = dict(size=10)
-        fig_height = 420
+        fig_height = 424
         bargap = 0.22
         margin = dict(t=66, b=66, l=58, r=28)
     else:
@@ -436,7 +436,7 @@ def construir_grafico_previsao(df_prev: pd.DataFrame, *, dias: int = 14) -> go.F
         bar_font_size = 11
         tick_angle = -25
         tick_font = dict(size=11)
-        fig_height = 370
+        fig_height = 368
         bargap = 0.28
         margin = dict(t=60, b=56, l=56, r=24)
 
@@ -1005,7 +1005,7 @@ def construir_grafico_evolucao_patrimonial(
                 mode="lines+markers",
                 name=col,
                 line=dict(color=cor, width=width, dash=dash),
-                marker=dict(size=(9 if dark else 8) if width >= 3 else (8 if dark else 7), color=cor),
+                marker=dict(size=9 if dark else 8, color=cor),
                 customdata=hover,
                 hovertemplate=f"<b>%{{x}}</b><br>{col}: %{{customdata}}<extra></extra>",
             )
@@ -1014,7 +1014,7 @@ def construir_grafico_evolucao_patrimonial(
     tick_angle = 0 if horizonte == "Últimos 12 meses" else -35
     fig.add_hline(y=0, line_dash="dot", line_color=BORDER_DARK if dark else MUTED, line_width=1.0)
     fig.update_layout(
-        height=390,
+        height=392,
         yaxis=dict(title="R$", automargin=True),
         xaxis=dict(title="", tickangle=tick_angle, automargin=True),
         legend=dict(
@@ -1065,7 +1065,7 @@ def construir_grafico_endividamento(
     max_v = max(vals) if vals else 0.0
     tick_angle = 0 if horizonte == "Últimos 12 meses" else -35
     fig.update_layout(
-        height=300,
+        height=304,
         showlegend=False,
         yaxis=dict(
             title="R$",
@@ -1117,7 +1117,7 @@ def construir_grafico_estoque(
     min_v = min(vals) if vals else 0.0
     tick_angle = 0 if horizonte == "Últimos 12 meses" else -35
     fig.update_layout(
-        height=300,
+        height=304,
         showlegend=False,
         yaxis=dict(
             title="R$",
@@ -1165,14 +1165,14 @@ def _render_cabecalho_status(
             st.error(msg_fb)
 
     selos_html = f"""
-<div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:4px 0 10px 0;">
-  <span class="{b_cls}" style="padding:4px 12px;font-size:12px;letter-spacing:0.04em;">
+<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:4px 0 8px 0;">
+  <span class="{b_cls}" style="padding:4px 8px;font-size:12px;letter-spacing:0.04em;">
     {html.escape(badge['label'])}
   </span>
-  <span style="font-size:13px;font-weight:600;color:var(--ef-text);">
+  <span style="font-size:14px;font-weight:600;color:var(--ef-text);">
     Posição de {html.escape(dia_ref_br)}
   </span>
-  <span class="{f_cls}" style="padding:3px 10px;font-size:12px;font-weight:500;">
+  <span class="{f_cls}" style="padding:4px 8px;font-size:12px;font-weight:600;">
     {html.escape(frescor['texto'])}
   </span>
 </div>
@@ -1590,7 +1590,7 @@ def _render_subaba_patrimonio(
                 )
                 max_d = float(df_div_ord["Valor_num"].max() or 0.0)
                 fig_div.update_layout(
-                    height=max(250, 42 * len(df_div_ord) + 60),
+                    height=max(256, 40 * len(df_div_ord) + 56),
                     xaxis=dict(title="R$", range=[0, max_d * 1.42 if max_d > 0 else 1], automargin=True),
                     yaxis=dict(title="", automargin=True),
                     showlegend=False,
@@ -1625,7 +1625,7 @@ def _render_subaba_patrimonio(
                 )
                 max_r = float(df_rec_ord["Valor_num"].max() or 0.0)
                 fig_rec.update_layout(
-                    height=max(250, 42 * len(df_rec_ord) + 60),
+                    height=max(256, 40 * len(df_rec_ord) + 56),
                     xaxis=dict(title="R$", range=[0, max_r * 1.42 if max_r > 0 else 1], automargin=True),
                     yaxis=dict(title="", automargin=True),
                     showlegend=False,

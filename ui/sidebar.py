@@ -4,7 +4,6 @@ from __future__ import annotations
 import html
 
 import streamlit as st
-import streamlit.components.v1 as components
 
 from src.config import APP_BRAND_INITIALS, APP_BRAND_NAME, APP_BRAND_SUBTITLE
 
@@ -22,38 +21,73 @@ DEFAULT_PAGE = "hub"
 
 PAGINA_TITULOS = {k: label for k, label, _ in PAGINAS}
 
-# Um disparo + 2 reforços curtos (sem interval) — não prende o usuário no topo.
-_SCROLL_TOP_JS = """
-<script>
-(() => {
-  const w = window.parent;
-  const d = w.document;
+# Disparo orientado a mudança de página via st.components.v2 (zero setTimeout/setInterval).
+_SCROLL_TOP_V2_JS = """
+export default function(component) {
+  const { data } = component;
+  const nonce = data && data.nonce;
+  if (nonce == null) return;
+  if (window.__efLastScrollNonce === nonce) return;
+  window.__efLastScrollNonce = nonce;
   const go = () => {
-    try { w.scrollTo(0, 0); } catch (e) {}
-    for (const sel of [
-      '[data-testid="stAppViewContainer"]',
-      '[data-testid="stMain"]',
-      'section.main',
-      '.main',
-    ]) {
-      const el = d.querySelector(sel);
-      if (el) { try { el.scrollTop = 0; } catch (e) {} }
-    }
+    try { window.scrollTo(0, 0); } catch (e) {}
+    try { if (window.parent && window.parent !== window) window.parent.scrollTo(0, 0); } catch (e) {}
+    const docs = [document];
     try {
-      d.documentElement.scrollTop = 0;
-      d.body.scrollTop = 0;
+      if (window.parent && window.parent.document && window.parent.document !== document) {
+        docs.push(window.parent.document);
+      }
     } catch (e) {}
+    for (const d of docs) {
+      for (const sel of [
+        '[data-testid="stAppViewContainer"]',
+        '[data-testid="stMain"]',
+        'section.main',
+        '.main',
+      ]) {
+        const el = d.querySelector(sel);
+        if (el) { try { el.scrollTop = 0; } catch (e) {} }
+      }
+      try {
+        d.documentElement.scrollTop = 0;
+        d.body.scrollTop = 0;
+      } catch (e) {}
+    }
   };
   go();
-  setTimeout(go, 80);
-  setTimeout(go, 200);
-})();
-</script>
+  if (typeof requestAnimationFrame === "function") {
+    requestAnimationFrame(go);
+  }
+}
 """
+
+_SCROLL_TOP_COMPONENT = None
+
+
+def _get_scroll_top_component():
+    """Lazy singleton do micro-componente st.components.v2 para scroll-to-top."""
+    global _SCROLL_TOP_COMPONENT
+    if _SCROLL_TOP_COMPONENT is not None:
+        return _SCROLL_TOP_COMPONENT
+    try:
+        comp_mod = getattr(st, "components", None)
+        v2 = getattr(comp_mod, "v2", None) if comp_mod is not None else None
+        factory = getattr(v2, "component", None) if v2 is not None else None
+        if callable(factory):
+            _SCROLL_TOP_COMPONENT = factory(
+                "ef_scroll_top",
+                html="",
+                css="",
+                js=_SCROLL_TOP_V2_JS,
+            )
+            return _SCROLL_TOP_COMPONENT
+    except Exception:
+        return None
+    return None
 
 
 def maybe_scroll_to_top(pagina: str | None = None) -> None:
-    """Sobe ao topo só na troca de aba — leve, sem polling longo."""
+    """Sobe ao topo só na troca de aba via st.components.v2 (zero warnings)."""
     current = pagina if pagina is not None else st.session_state.get("ef_nav_page")
     prev = st.session_state.get("ef_nav_prev_page")
     flagged = bool(st.session_state.pop("ef_scroll_top", False))
@@ -67,7 +101,12 @@ def maybe_scroll_to_top(pagina: str | None = None) -> None:
 
     nonce = int(st.session_state.get("ef_scroll_nonce", 0)) + 1
     st.session_state["ef_scroll_nonce"] = nonce
-    components.html(f"{_SCROLL_TOP_JS}<!-- s{nonce} -->", height=0, width=0)
+    comp = _get_scroll_top_component()
+    if callable(comp):
+        try:
+            comp(key="ef_scroll_top", data={"nonce": nonce}, height=0)
+        except Exception:
+            pass
 
 
 def _ensure_nav_state() -> str:

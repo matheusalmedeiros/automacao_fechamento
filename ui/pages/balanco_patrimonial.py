@@ -396,7 +396,7 @@ def construir_fig_evolucao_patrimonial(
             y=ativos,
             mode="lines",
             connectgaps=False,
-            line=dict(color=cor_ativo, width=2.6),
+            line=dict(color=cor_ativo, width=3.0 if dark else 2.5),
             marker=dict(color=cor_ativo),
             fill="none",
             hovertext=hv_at,
@@ -412,7 +412,7 @@ def construir_fig_evolucao_patrimonial(
             y=passivos,
             mode="lines",
             connectgaps=False,
-            line=dict(color=cor_passivo, width=2.1),
+            line=dict(color=cor_passivo, width=2.5 if dark else 2.0),
             marker=dict(color=cor_passivo),
             fill="none",
             hovertext=hv_pa,
@@ -441,7 +441,7 @@ def construir_fig_evolucao_patrimonial(
                 y=[ativos[i] for i in marcos_idx],
                 mode="markers",
                 line=dict(color=cor_ativo, width=0),
-                marker=dict(color=cor_ativo, size=7, line=dict(color=cor_card, width=1.4)),
+                marker=dict(color=cor_ativo, size=9 if dark else 8, line=dict(color=cor_card, width=1.4)),
                 fill="none",
                 hoverinfo="skip",
                 showlegend=False,
@@ -454,7 +454,7 @@ def construir_fig_evolucao_patrimonial(
                 y=[passivos[i] for i in marcos_idx],
                 mode="markers",
                 line=dict(color=cor_passivo, width=0),
-                marker=dict(color=cor_passivo, size=7, line=dict(color=cor_card, width=1.4)),
+                marker=dict(color=cor_passivo, size=9 if dark else 8, line=dict(color=cor_card, width=1.4)),
                 fill="none",
                 hoverinfo="skip",
                 showlegend=False,
@@ -478,14 +478,14 @@ def construir_fig_evolucao_patrimonial(
             showlegend=False,
         )
     fig.data[idx_line_at].update(
-        line=dict(color=cor_ativo, width=2.6),
+        line=dict(color=cor_ativo, width=3.0 if dark else 2.5),
         fill="none",
         fillcolor="rgba(0,0,0,0)",
         fillgradient=None,
         hovertemplate="%{hovertext}<extra></extra>",
     )
     fig.data[idx_line_pa].update(
-        line=dict(color=cor_passivo, width=2.1),
+        line=dict(color=cor_passivo, width=2.5 if dark else 2.0),
         fill="none",
         fillcolor="rgba(0,0,0,0)",
         fillgradient=None,
@@ -495,7 +495,7 @@ def construir_fig_evolucao_patrimonial(
         fig.data[m_idx].update(
             mode="markers",
             line=dict(color=m_cor, width=0),
-            marker=dict(color=m_cor, size=7, line=dict(color=cor_card, width=1.4)),
+            marker=dict(color=m_cor, size=9 if dark else 8, line=dict(color=cor_card, width=1.4)),
             fill="none",
             fillcolor="rgba(0,0,0,0)",
             fillgradient=None,
@@ -720,7 +720,7 @@ def construir_fig_liquidez_giro(
     if df_exp.empty:
         fig_v = make_subplots(rows=2, cols=1, shared_xaxes=True, vertical_spacing=0.08, row_heights=[0.60, 0.40])
         aplicar_tema_plotly(fig_v)
-        fig_v.update_layout(showlegend=False, height=460)
+        fig_v.update_layout(showlegend=False, height=464)
         _desativar_spikes_e_hover_unico(fig_v)
         return fig_v
 
@@ -811,7 +811,7 @@ def construir_fig_liquidez_giro(
             y=lcs,
             mode="lines",
             connectgaps=False,
-            line=dict(color=cor_lc, width=2.5),
+            line=dict(color=cor_lc, width=3.0 if dark else 2.5),
             marker=dict(color=cor_lc),
             fill="none",
             hovertext=hv_lc,
@@ -867,7 +867,7 @@ def construir_fig_liquidez_giro(
                 y=[lcs[idx_pico_lc]],
                 mode="markers",
                 line=dict(color=cor_lc, width=0),
-                marker=dict(color=cor_lc, size=8, line=dict(color=cor_card, width=1.4)),
+                marker=dict(color=cor_lc, size=9 if dark else 8, line=dict(color=cor_card, width=1.4)),
                 fill="none",
                 hoverinfo="skip",
                 showlegend=False,
@@ -883,7 +883,7 @@ def construir_fig_liquidez_giro(
                 y=[lcs[idx_cruz]],
                 mode="markers",
                 line=dict(color=cor_neg, width=0),
-                marker=dict(color=cor_neg, size=8, line=dict(color=cor_card, width=1.4)),
+                marker=dict(color=cor_neg, size=9 if dark else 8, line=dict(color=cor_card, width=1.4)),
                 fill="none",
                 hoverinfo="skip",
                 showlegend=False,
@@ -900,7 +900,7 @@ def construir_fig_liquidez_giro(
                 y=[lcs[idx_sel]],
                 mode="markers",
                 line=dict(color=cor_sel_mk, width=0),
-                marker=dict(color=cor_sel_mk, size=8, line=dict(color=cor_card, width=1.4)),
+                marker=dict(color=cor_sel_mk, size=9 if dark else 8, line=dict(color=cor_card, width=1.4)),
                 fill="none",
                 hoverinfo="skip",
                 showlegend=False,
@@ -929,7 +929,7 @@ def construir_fig_liquidez_giro(
         col=1,
     )
 
-    fig.update_layout(height=462, showlegend=False)
+    fig.update_layout(height=464, showlegend=False)
     aplicar_tema_plotly(fig)
 
     # Restaura propriedades após aplicar_tema_plotly
@@ -946,7 +946,7 @@ def construir_fig_liquidez_giro(
             showlegend=False,
         )
     fig.data[idx_lc].update(
-        line=dict(color=cor_lc, width=2.5),
+        line=dict(color=cor_lc, width=3.0 if dark else 2.5),
         fill="none",
         fillcolor="rgba(0,0,0,0)",
         fillgradient=None,
@@ -963,7 +963,7 @@ def construir_fig_liquidez_giro(
         fig.data[m_idx].update(
             mode="markers",
             line=dict(color=m_cor, width=0),
-            marker=dict(color=m_cor, size=8, line=dict(color=cor_card, width=1.4)),
+            marker=dict(color=m_cor, size=9 if dark else 8, line=dict(color=cor_card, width=1.4)),
             fill="none",
             fillcolor="rgba(0,0,0,0)",
             fillgradient=None,
@@ -1270,7 +1270,7 @@ def construir_fig_composicao_balanco(
         lbl_specs_pp.append((y_mid, f"{curto} · {fmt_moeda_compacta(val, com_prefixo=True)} ({_fmt_pct(pct, casas=0)})", cor_dark_txt, y_mid))
         y_cur = base_y
 
-    fig.update_layout(barmode="overlay", height=378, showlegend=False)
+    fig.update_layout(barmode="overlay", height=376, showlegend=False)
     aplicar_tema_plotly(fig)
 
     # Restaura cantos retos (marker_cornerradius=0) e hovertemplate PT-BR após aplicar_tema_plotly
@@ -1943,7 +1943,7 @@ def render_balanco_patrimonial(
         janela_txt = f"{_fmt_comp_br(comps_asc[0])}–{_fmt_comp_br(comps_asc[-1])} · {len(comps_asc)} meses"
         with c_status:
             st.markdown(
-                '<div style="padding-top:18px;display:flex;flex-wrap:wrap;align-items:center;gap:8px;">'
+                '<div style="padding-top:16px;display:flex;flex-wrap:wrap;align-items:center;gap:8px;">'
                 f'<span class="ef-dre-ctx-pill">{html.escape(janela_txt)}</span>'
                 f'<span class="{badge_eq_cls}">{html.escape(badge_eq_txt)}</span>'
                 "</div>"
@@ -2040,7 +2040,7 @@ def render_balanco_patrimonial(
                 down=True,
             )
             st.markdown(
-                f'<div class="ef-dre-section-kicker" style="margin-bottom:6px;">Balancete Hierárquico Auditável · {html.escape(label_atual)} {tip_det}</div>',
+                f'<div class="ef-dre-section-kicker" style="margin-bottom:8px;">Balancete Hierárquico Auditável · {html.escape(label_atual)} {tip_det}</div>',
                 unsafe_allow_html=True,
             )
             f_grp, f_vis, f_bsc, f_exp = st.columns([1.2, 1.5, 2.0, 1.3], gap="small")
@@ -2096,7 +2096,7 @@ def render_balanco_patrimonial(
                 label_comp=label_cmp,
             )
             with f_exp:
-                st.markdown('<div style="height:26px;"></div>', unsafe_allow_html=True)
+                st.markdown('<div style="height:24px;"></div>', unsafe_allow_html=True)
                 download_excel_button(
                     "Exportar Excel (.xlsx)",
                     planilhas_xlsx,

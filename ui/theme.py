@@ -531,7 +531,7 @@ def inject_styles() -> None:
     --ef-muted: {MUTED_DARK};
     --ef-border: {BORDER_DARK};
     --ef-label: {MINT};
-    --ef-weekend: #24302A;
+    --ef-weekend: {MINT_SOFT_DARK};
     color-scheme: dark;
   }}
   html[data-ef-theme="dark"] .ef-kpi {{
@@ -568,8 +568,8 @@ def inject_styles() -> None:
   html[data-ef-theme="dark"] [data-testid="stSidebar"] .stButton > button[kind="secondary"],
   html[data-ef-theme="dark"] [data-testid="stSidebar"] .stButton > button[data-testid="baseButton-secondary"] {{
     background: rgba(232, 238, 234, 0.08) !important;
-    color: #D8EDE3 !important;
-    -webkit-text-fill-color: #D8EDE3 !important;
+    color: {TEXT_DARK} !important;
+    -webkit-text-fill-color: {TEXT_DARK} !important;
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22) !important;
     border-radius: var(--ef-radius-md) !important;
   }}
@@ -577,10 +577,10 @@ def inject_styles() -> None:
   html[data-ef-theme="dark"] [data-testid="stSidebar"] .stButton > button[data-testid="baseButton-secondary"] *,
   html[data-ef-theme="dark"] [data-testid="stSidebar"] .stButton > button[kind="secondary"] svg,
   html[data-ef-theme="dark"] [data-testid="stSidebar"] .stButton > button[data-testid="baseButton-secondary"] svg {{
-    color: #D8EDE3 !important;
-    -webkit-text-fill-color: #D8EDE3 !important;
-    fill: #D8EDE3 !important;
-    stroke: #D8EDE3 !important;
+    color: {TEXT_DARK} !important;
+    -webkit-text-fill-color: {TEXT_DARK} !important;
+    fill: {TEXT_DARK} !important;
+    stroke: {TEXT_DARK} !important;
   }}
   html[data-ef-theme="dark"] [data-testid="stSidebar"] .stButton > button[kind="secondary"]:hover,
   html[data-ef-theme="dark"] [data-testid="stSidebar"] .stButton > button[data-testid="baseButton-secondary"]:hover {{
@@ -1165,7 +1165,7 @@ def inject_styles() -> None:
     color: var(--ef-muted);
     font-size: var(--ef-text-xs);
     line-height: 1.3;
-    margin-top: 2px;
+    margin-top: var(--ef-space-0);
   }}
   .ef-kpi .ef-kpi-label {{
     color: {MUTED} !important;
@@ -1222,7 +1222,7 @@ def inject_styles() -> None:
   .ef-hub-meta {{
     color: var(--ef-muted);
     font-size: var(--ef-text-xs);
-    margin: -0.35rem 0 var(--ef-space-2) 0;
+    margin: 0 0 var(--ef-space-2) 0;
     letter-spacing: 0.01em;
   }}
   .ef-hub-meta b {{
@@ -1238,9 +1238,9 @@ def inject_styles() -> None:
     background: var(--ef-card);
     border: 1px solid var(--ef-border);
     border-radius: var(--ef-radius-md);
-    padding: 8px 14px;
-    margin: 0 0 12px 0;
-    box-shadow: 0 2px 10px rgba(26, 51, 46, 0.04);
+    padding: var(--ef-space-1) var(--ef-space-2);
+    margin: 0 0 var(--ef-space-2) 0;
+    box-shadow: 0 6px 18px rgba(26, 51, 46, 0.05);
     gap: var(--ef-space-1) !important;
   }}
   [data-testid="stHorizontalBlock"]:has(.ef-hub-header-mark) [data-testid="stMarkdownContainer"],
@@ -1252,11 +1252,11 @@ def inject_styles() -> None:
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 10px;
+    gap: var(--ef-space-1);
     line-height: 1.2;
   }}
   .ef-hub-title {{
-    font-size: 1.15rem;
+    font-size: var(--ef-text-md);
     font-weight: 700;
     color: var(--ef-label);
     letter-spacing: -0.01em;
@@ -1265,7 +1265,7 @@ def inject_styles() -> None:
   .ef-hub-ctx-pill {{
     display: inline-flex;
     align-items: center;
-    padding: 3px 10px;
+    padding: var(--ef-space-0) var(--ef-space-1);
     border-radius: var(--ef-radius-pill);
     background: var(--ef-mint-soft);
     border: 1px solid var(--ef-border);
@@ -1283,7 +1283,7 @@ def inject_styles() -> None:
     background: var(--ef-mint-soft);
     border: 1px solid var(--ef-border);
     border-radius: var(--ef-radius-md);
-    padding: 8px 14px;
+    padding: var(--ef-space-1) var(--ef-space-2);
     color: var(--ef-label);
     font-size: var(--ef-text-xs);
     font-weight: 600;
@@ -1314,7 +1314,7 @@ def inject_styles() -> None:
     background: {FOREST};
     color: #fff;
     -webkit-text-fill-color: #fff;
-    font-size: 10px;
+    font-size: var(--ef-text-xs);
     font-weight: 700;
     cursor: help;
     position: relative;
@@ -1336,7 +1336,7 @@ def inject_styles() -> None:
     padding: var(--ef-space-1) var(--ef-space-2);
     border-radius: var(--ef-radius-sm);
     font-size: var(--ef-text-xs);
-    font-weight: 500;
+    font-weight: 600;
     width: max-content;
     max-width: 296px;
     z-index: 10000;
@@ -1389,7 +1389,7 @@ def inject_styles() -> None:
     background: transparent;
     color: var(--ef-muted);
     -webkit-text-fill-color: var(--ef-muted);
-    font-size: 10px;
+    font-size: var(--ef-text-xs);
     font-weight: 700;
     line-height: 1;
     cursor: help;
@@ -1422,12 +1422,12 @@ def inject_styles() -> None:
     max-width: 265px;
     white-space: normal;
     line-height: 1.4;
-    font-size: 11.5px;
+    font-size: var(--ef-text-xs);
     font-weight: 400;
     text-transform: none;
     letter-spacing: normal;
     text-align: left;
-    padding: 7px 10px;
+    padding: var(--ef-space-1);
     border-radius: var(--ef-radius-sm);
     background: {FOREST};
     color: {CARD};
@@ -1481,14 +1481,14 @@ def inject_styles() -> None:
   .ef-cal-grid {{
     display: grid;
     grid-template-columns: repeat(7, 1fr);
-    gap: 6px;
+    gap: var(--ef-space-0);
   }}
   .ef-cal-cell {{
     border-radius: var(--ef-radius-sm);
-    padding: 5px 3px;
+    padding: var(--ef-space-0);
     text-align: center;
     font-size: var(--ef-text-xs);
-    min-height: 46px;
+    min-height: 48px;
     box-sizing: border-box;
     border: 1px solid transparent;
     transition: transform 0.1s ease;
@@ -1497,7 +1497,7 @@ def inject_styles() -> None:
     background: transparent;
     border: 1px dashed var(--ef-border);
     opacity: 0.35;
-    min-height: 46px;
+    min-height: 48px;
   }}
   .ef-cal-cell.header {{
     background: transparent;
@@ -1505,7 +1505,7 @@ def inject_styles() -> None:
     font-weight: 700;
     color: var(--ef-muted);
     min-height: auto;
-    padding: 2px 0 4px 0;
+    padding: 0 0 var(--ef-space-0) 0;
   }}
   .ef-cal-cell .ef-cal-day {{
     display: block;
@@ -1515,8 +1515,8 @@ def inject_styles() -> None:
   }}
   .ef-cal-cell .ef-cal-peso {{
     display: block;
-    margin-top: 2px;
-    font-size: 10px;
+    margin-top: var(--ef-space-0);
+    font-size: var(--ef-text-xs);
     font-weight: 600;
     line-height: 1.1;
   }}
@@ -1567,41 +1567,48 @@ def inject_styles() -> None:
     opacity: 0.85;
   }}
 
-  /* 4. Feriado (0,0) — âmbar/terracota forte em TODOS os meses */
+  /* 4. Feriado (0,0) — DANGER da Paleta 6 em TODOS os meses */
   .ef-cal-cell.day-holiday {{
     position: relative;
-    background: #C2570A !important;
-    border: 2px solid #9A3412 !important;
-    color: #FFFFFF !important;
+    background: {DANGER} !important;
+    border: 2px solid {DANGER} !important;
+    color: {CARD} !important;
     font-weight: 700;
   }}
   .ef-cal-cell.day-holiday .ef-cal-day,
   .ef-cal-cell.day-holiday .ef-cal-peso {{
-    color: #FFFFFF !important;
+    color: {CARD} !important;
     font-weight: 700;
     opacity: 1;
   }}
   .ef-cal-cell.day-holiday .ef-cal-peso {{
-    font-size: 9px;
+    font-size: var(--ef-text-xs);
     letter-spacing: 0.01em;
   }}
 
-  /* Ponto facultativo (Carnaval peso 1,0): mantém cor útil + borda âmbar tracejada */
+  /* Ponto facultativo (Carnaval peso 1,0): AMBER da Paleta 6 com contraste seguro no Light */
   .ef-cal-cell.day-facultativo {{
     position: relative;
-    border: 2px dashed #D97706 !important;
+    border: 2px dashed {AMBER} !important;
+    background: rgba(240, 180, 41, 0.18);
+    color: {TEXT};
+  }}
+  html[data-ef-theme="dark"] .ef-cal-cell.day-facultativo {{
+    border: 2px dashed {AMBER} !important;
+    background: rgba(240, 180, 41, 0.16);
+    color: {AMBER};
   }}
   .ef-cal-holiday-dot {{
     position: absolute;
-    top: 3px;
-    right: 3px;
-    width: 6px;
-    height: 6px;
+    top: 4px;
+    right: 4px;
+    width: 8px;
+    height: 8px;
     border-radius: var(--ef-radius-pill);
-    background: #FDE68A;
+    background: {AMBER};
   }}
   .ef-cal-holiday-dot.facultativo {{
-    background: #D97706;
+    background: {AMBER};
   }}
 
   /* Dark mode para os 4 tipos de dia — tokens oficiais Dark */
@@ -1643,9 +1650,9 @@ def inject_styles() -> None:
     color: {MUTED_DARK};
   }}
   html[data-ef-theme="dark"] .ef-cal-cell.day-holiday {{
-    background: #C2570A !important;
-    border-color: #F59E0B !important;
-    color: #FFFFFF !important;
+    background: rgba(185, 28, 28, 0.85) !important;
+    border-color: {DANGER} !important;
+    color: {TEXT_DARK} !important;
   }}
 
   .ef-cal-cell[data-feriado]:hover::after {{
@@ -1659,7 +1666,7 @@ def inject_styles() -> None:
     padding: var(--ef-space-1);
     border-radius: var(--ef-radius-sm);
     font-size: var(--ef-text-xs);
-    font-weight: 500;
+    font-weight: 600;
     width: max-content;
     max-width: 210px;
     z-index: 20;
@@ -1671,22 +1678,22 @@ def inject_styles() -> None:
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 10px 14px;
-    margin-top: 10px;
-    font-size: 11px;
+    gap: var(--ef-space-1) var(--ef-space-2);
+    margin-top: var(--ef-space-1);
+    font-size: var(--ef-text-xs);
     color: var(--ef-muted);
     font-weight: 600;
   }}
   .ef-cal-leg-item {{
     display: inline-flex;
     align-items: center;
-    gap: 5px;
+    gap: var(--ef-space-0);
   }}
   .ef-cal-swatch {{
     display: inline-block;
-    width: 10px;
-    height: 10px;
-    border-radius: 3px;
+    width: 8px;
+    height: 8px;
+    border-radius: var(--ef-radius-pill);
     flex-shrink: 0;
   }}
   .ef-cal-swatch.work {{
@@ -1702,8 +1709,8 @@ def inject_styles() -> None:
     border: 1px solid {BORDER};
   }}
   .ef-cal-swatch.hol {{
-    background: #C2570A;
-    border: 1px solid #9A3412;
+    background: {DANGER};
+    border: 1px solid {DANGER};
   }}
   html[data-ef-theme="dark"] .ef-cal-swatch.work {{
     background: {ACCENT};
@@ -1718,20 +1725,20 @@ def inject_styles() -> None:
     border-color: rgba(78, 107, 92, 0.55);
   }}
   html[data-ef-theme="dark"] .ef-cal-swatch.hol {{
-    background: #C2570A;
-    border-color: #F59E0B;
+    background: rgba(185, 28, 28, 0.85);
+    border-color: {DANGER};
   }}
   .ef-cal-meta {{
-    margin: 0.35rem 0 0.7rem 0;
-    font-size: 0.9rem;
+    margin: var(--ef-space-0) 0 var(--ef-space-1) 0;
+    font-size: var(--ef-text-sm);
     color: var(--ef-text);
   }}
   .ef-cal-du-badge {{
     display: inline-flex;
     align-items: baseline;
-    gap: 0.45rem;
-    margin: 0.35rem 0 0.45rem 0;
-    padding: 0.25rem 0.65rem;
+    gap: var(--ef-space-1);
+    margin: var(--ef-space-0) 0 var(--ef-space-1) 0;
+    padding: var(--ef-space-0) var(--ef-space-1);
     background: var(--ef-mint-soft);
     border: 1px solid var(--ef-border);
     border-radius: var(--ef-radius-pill);
@@ -1744,7 +1751,7 @@ def inject_styles() -> None:
     letter-spacing: 0.01em;
     display: inline-flex;
     align-items: center;
-    gap: 0.25rem;
+    gap: var(--ef-space-0);
   }}
   .ef-cal-du-value {{
     color: var(--ef-forest);
@@ -1753,9 +1760,9 @@ def inject_styles() -> None:
     line-height: 1.2;
   }}
   .ef-cal-hint {{
-    margin-bottom: 0.5rem;
+    margin-bottom: var(--ef-space-1);
     color: var(--ef-muted);
-    font-size: 0.88rem;
+    font-size: var(--ef-text-sm);
   }}
   .ef-cal-header-row {{
     display: flex;
@@ -1770,10 +1777,10 @@ def inject_styles() -> None:
   }}
   .st-key-hub_cal_prev button,
   .st-key-hub_cal_next button {{
-    width: 38px !important;
-    min-width: 38px !important;
-    height: 38px !important;
-    min-height: 38px !important;
+    width: 40px !important;
+    min-width: 40px !important;
+    height: 40px !important;
+    min-height: 40px !important;
     padding: 0 !important;
     gap: 0 !important;
     display: inline-flex !important;
@@ -1810,8 +1817,8 @@ def inject_styles() -> None:
     box-shadow: none !important;
   }}
   .st-key-hub_cal_select [data-baseweb="select"] > div {{
-    min-height: 38px !important;
-    height: 38px !important;
+    min-height: 40px !important;
+    height: 40px !important;
     border-radius: var(--ef-radius-md) !important;
     background: var(--ef-card) !important;
     border-color: var(--ef-border) !important;
@@ -1820,9 +1827,9 @@ def inject_styles() -> None:
     font-weight: 600 !important;
   }}
   .st-key-hub_cal_reset button {{
-    height: 38px !important;
-    min-height: 38px !important;
-    padding: 0 12px !important;
+    height: 40px !important;
+    min-height: 40px !important;
+    padding: 0 var(--ef-space-2) !important;
     white-space: nowrap !important;
     border-radius: var(--ef-radius-sm) !important;
     background: var(--ef-mint-soft) !important;
@@ -1888,7 +1895,7 @@ def inject_styles() -> None:
     color: #FFFFFF !important;
   }}
   .ef-cal-title {{
-    font-size: 1.08rem;
+    font-size: var(--ef-text-md);
     font-weight: 700;
     color: var(--ef-label);
     margin: 0;
@@ -1896,9 +1903,9 @@ def inject_styles() -> None:
   .ef-cal-mode-pill {{
     display: inline-flex;
     align-items: center;
-    padding: 2px 9px;
+    padding: var(--ef-space-0) var(--ef-space-1);
     border-radius: var(--ef-radius-pill);
-    font-size: 11px;
+    font-size: var(--ef-text-xs);
     font-weight: 700;
     letter-spacing: 0.02em;
     background: var(--ef-mint-soft);
@@ -1906,7 +1913,7 @@ def inject_styles() -> None:
     border: 1px solid var(--ef-border);
   }}
   .ef-cal-mode-pill.past {{
-    background: #EEF2F0;
+    background: var(--ef-bg);
     color: var(--ef-muted);
   }}
   .ef-cal-mode-pill.future {{
@@ -1924,19 +1931,19 @@ def inject_styles() -> None:
     color: {MUTED_DARK};
   }}
   .ef-cal-progress-wrap {{
-    margin: 0.35rem 0 0.55rem 0;
+    margin: var(--ef-space-0) 0 var(--ef-space-1) 0;
   }}
   .ef-cal-progress-meta {{
     display: flex;
     justify-content: space-between;
-    font-size: 11px;
+    font-size: var(--ef-text-xs);
     color: var(--ef-muted);
     font-weight: 600;
-    margin-bottom: 3px;
+    margin-bottom: var(--ef-space-0);
   }}
   .ef-cal-progress-track {{
     width: 100%;
-    height: 6px;
+    height: 8px;
     border-radius: var(--ef-radius-pill);
     background: var(--ef-mint-soft);
     overflow: hidden;
@@ -1948,10 +1955,10 @@ def inject_styles() -> None:
     background: var(--ef-accent);
   }}
   .ef-cal-footer {{
-    margin-top: 0.45rem;
-    padding-top: 0.4rem;
+    margin-top: var(--ef-space-1);
+    padding-top: var(--ef-space-1);
     border-top: 1px solid var(--ef-border);
-    font-size: 11px;
+    font-size: var(--ef-text-xs);
     color: var(--ef-muted);
     line-height: 1.4;
   }}
@@ -1961,23 +1968,23 @@ def inject_styles() -> None:
   .ef-hub-rank-sub {{
     color: var(--ef-muted);
     font-size: var(--ef-text-xs);
-    margin: -0.35rem 0 0.4rem 0;
+    margin: 0 0 var(--ef-space-1) 0;
   }}
   .ef-dlg-cat-title {{
-    font-size: 0.85rem;
+    font-size: var(--ef-text-xs);
     font-weight: 700;
     color: var(--ef-label);
     letter-spacing: 0.02em;
     text-transform: uppercase;
-    margin: 0 0 6px 0;
-    padding-bottom: 4px;
+    margin: 0 0 var(--ef-space-1) 0;
+    padding-bottom: var(--ef-space-0);
     border-bottom: 1px solid var(--ef-border);
   }}
   .ef-dlg-summary {{
     font-size: var(--ef-text-xs);
     font-weight: 600;
     color: var(--ef-muted);
-    padding: 6px 0;
+    padding: var(--ef-space-1) 0;
   }}
 
   /* ===== Contabilidade (DRE) — escopo estrito .ef-dre-* (Paleta 6 oficial) ===== */
@@ -1985,7 +1992,7 @@ def inject_styles() -> None:
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 10px;
+    gap: var(--ef-space-1);
     min-height: 40px;
   }}
   .ef-dre-title {{
@@ -1998,7 +2005,7 @@ def inject_styles() -> None:
   .ef-dre-ctx-pill {{
     display: inline-flex;
     align-items: center;
-    padding: 4px 10px;
+    padding: var(--ef-space-0) var(--ef-space-1);
     border-radius: var(--ef-radius-pill);
     background: var(--ef-mint-soft);
     border: 1px solid var(--ef-border);
@@ -2018,7 +2025,7 @@ def inject_styles() -> None:
   .ef-dre-badge-muted {{
     display: inline-flex;
     align-items: center;
-    padding: 3px 10px;
+    padding: var(--ef-space-0) var(--ef-space-1);
     border-radius: var(--ef-radius-pill);
     font-size: var(--ef-text-xs);
     font-weight: 700;
@@ -2065,11 +2072,11 @@ def inject_styles() -> None:
     border: 1px solid var(--ef-border);
     border-left: 4px solid {FOREST};
     border-radius: var(--ef-radius-md);
-    padding: 12px 16px;
-    margin: 8px 0 12px 0;
+    padding: var(--ef-space-2);
+    margin: var(--ef-space-1) 0 var(--ef-space-2) 0;
     color: var(--ef-text);
     font-size: var(--ef-text-sm);
-    box-shadow: 0 4px 14px rgba(26, 51, 46, 0.04);
+    box-shadow: 0 6px 18px rgba(26, 51, 46, 0.05);
   }}
   .ef-dre-audit-banner.is-err {{
     border-left-color: {DANGER};
@@ -2115,7 +2122,7 @@ def inject_styles() -> None:
   table.ef-dre-table {{
     width: 100%;
     border-collapse: collapse;
-    font-size: 13px;
+    font-size: var(--ef-text-sm);
     color: var(--ef-text);
     background: var(--ef-card);
   }}
@@ -2129,9 +2136,9 @@ def inject_styles() -> None:
     background: var(--ef-mint-soft);
     color: {FOREST};
     font-weight: 700;
-    font-size: 12px;
+    font-size: var(--ef-text-xs);
     text-align: right;
-    padding: 9px 12px;
+    padding: var(--ef-space-1);
     border-bottom: 1px solid var(--ef-border);
     white-space: nowrap;
   }}
@@ -2145,7 +2152,7 @@ def inject_styles() -> None:
     border-bottom-color: rgba(78, 107, 92, 0.45);
   }}
   table.ef-dre-table tbody td {{
-    padding: 7px 12px;
+    padding: var(--ef-space-1);
     border-bottom: 1px solid var(--ef-border);
     vertical-align: middle;
   }}
@@ -2183,11 +2190,11 @@ def inject_styles() -> None:
     color: {TEXT_DARK};
   }}
   table.ef-dre-table tbody tr.lvl-2 td:first-child {{
-    padding-left: 22px;
+    padding-left: var(--ef-space-3);
     font-weight: 600;
   }}
   table.ef-dre-table tbody tr.lvl-3 td:first-child {{
-    padding-left: 38px;
+    padding-left: var(--ef-space-4);
     color: var(--ef-text);
   }}
   table.ef-dre-table tbody tr.lvl-3:hover td {{
@@ -2198,8 +2205,8 @@ def inject_styles() -> None:
   }}
   .ef-dre-cod {{
     color: var(--ef-muted);
-    font-size: 11px;
-    margin-right: 6px;
+    font-size: var(--ef-text-xs);
+    margin-right: var(--ef-space-1);
     font-variant-numeric: tabular-nums;
   }}
   .ef-dre-neg {{
@@ -2216,9 +2223,9 @@ def inject_styles() -> None:
   }}
   .ef-dre-reg-pill {{
     display: inline-block;
-    padding: 1px 7px;
+    padding: 0 var(--ef-space-1);
     border-radius: var(--ef-radius-pill);
-    font-size: 11px;
+    font-size: var(--ef-text-xs);
     font-weight: 600;
     border: 1px solid var(--ef-border);
     background: var(--ef-bg);
@@ -2249,18 +2256,18 @@ def inject_styles() -> None:
     color: var(--ef-muted);
     text-transform: uppercase;
     letter-spacing: 0.03em;
-    margin: 12px 0 4px 0;
+    margin: var(--ef-space-2) 0 var(--ef-space-0) 0;
   }}
   .ef-dre-card-title {{
     font-size: var(--ef-text-md);
     font-weight: 700;
     color: var(--ef-label);
-    margin: 0 0 4px 0;
+    margin: 0 0 var(--ef-space-0) 0;
   }}
 
   /* Barra persistente de sub-abas de Contabilidade (DRE) — estilo abas sublinhadas Paleta 6 */
   .st-key-ef_dre_subtabs {{
-    margin: 8px 0 12px 0;
+    margin: var(--ef-space-1) 0 var(--ef-space-2) 0;
   }}
   .st-key-ef_dre_subtabs [data-testid="stButtonGroup"] > div {{
     display: flex;
@@ -2276,7 +2283,7 @@ def inject_styles() -> None:
     border-radius: 0 !important;
     color: var(--ef-muted) !important;
     box-shadow: none !important;
-    padding: 8px 14px !important;
+    padding: var(--ef-space-1) var(--ef-space-2) !important;
     font-size: var(--ef-text-sm) !important;
     font-weight: 600 !important;
     transition: color 0.15s ease, border-color 0.15s ease;
@@ -2312,22 +2319,22 @@ def inject_styles() -> None:
     border: 1px solid var(--ef-border);
     border-radius: var(--ef-radius-md);
     box-shadow: 0 6px 18px rgba(26, 51, 46, 0.05);
-    padding: 14px 16px;
-    min-height: 148px;
+    padding: var(--ef-space-2);
+    min-height: 144px;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-    gap: 6px;
+    gap: var(--ef-space-1);
     overflow: visible;
   }}
   html[data-ef-theme="dark"] .ef-fc-hero {{
-    box-shadow: 0 0 0 1px rgba(93, 220, 163, 0.18);
+    box-shadow: 0 0 0 1px rgba(93, 220, 163, 0.18), 0 8px 20px rgba(0, 0, 0, 0.35);
   }}
   .ef-fc-hero-top {{
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 6px;
+    gap: var(--ef-space-1);
   }}
   .ef-fc-hero-label {{
     font-size: var(--ef-text-sm);
@@ -2336,10 +2343,10 @@ def inject_styles() -> None:
     line-height: 1.25;
   }}
   .ef-fc-hero-val {{
-    font-size: 22px;
+    font-size: var(--ef-text-lg);
     font-weight: 700;
     color: var(--ef-label);
-    line-height: 1.2;
+    line-height: 1.25;
     font-variant-numeric: tabular-nums;
   }}
   .ef-fc-hero-row {{
@@ -2347,7 +2354,7 @@ def inject_styles() -> None:
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 6px;
+    gap: var(--ef-space-1);
     font-size: var(--ef-text-xs);
     font-variant-numeric: tabular-nums;
   }}
@@ -2359,9 +2366,9 @@ def inject_styles() -> None:
   }}
   .ef-fc-pill {{
     display: inline-block;
-    padding: 2px 8px;
+    padding: var(--ef-space-0) var(--ef-space-1);
     border-radius: var(--ef-radius-pill);
-    font-size: 11px;
+    font-size: var(--ef-text-xs);
     font-weight: 700;
     background: var(--ef-mint-soft);
     color: {FOREST};
@@ -2436,18 +2443,19 @@ def inject_styles() -> None:
     color: {AMBER};
   }}
   .ef-fc-hero.is-compact {{
-    min-height: 118px;
-    padding: 12px 14px;
-    gap: 4px;
+    min-height: 112px;
+    padding: var(--ef-space-2);
+    gap: var(--ef-space-0);
   }}
   .ef-fc-hero.is-compact .ef-fc-hero-val {{
-    font-size: 20px;
+    font-size: var(--ef-text-md);
+    line-height: 1.25;
   }}
   .ef-fc-prog-head {{
     display: flex;
     justify-content: space-between;
     align-items: center;
-    font-size: 11px;
+    font-size: var(--ef-text-xs);
     font-weight: 700;
     color: var(--ef-text);
     margin-bottom: 4px;
@@ -2501,7 +2509,7 @@ def inject_styles() -> None:
   table.ef-fc-scorecard {{
     width: 100%;
     border-collapse: collapse;
-    font-size: 13px;
+    font-size: var(--ef-text-sm);
     font-variant-numeric: tabular-nums;
     background: var(--ef-card);
   }}
@@ -2512,8 +2520,8 @@ def inject_styles() -> None:
     background: var(--ef-bg);
     color: var(--ef-label);
     font-weight: 700;
-    font-size: 12px;
-    padding: 9px 10px;
+    font-size: var(--ef-text-xs);
+    padding: var(--ef-space-1);
     border-bottom: 1px solid var(--ef-border);
     text-align: right;
     white-space: nowrap;
@@ -2527,7 +2535,7 @@ def inject_styles() -> None:
     text-align: left;
   }}
   table.ef-fc-scorecard tbody td {{
-    padding: 8px 10px;
+    padding: var(--ef-space-1);
     border-bottom: 1px solid var(--ef-border);
     text-align: right;
     vertical-align: middle;
@@ -2601,7 +2609,7 @@ def inject_styles() -> None:
     white-space: nowrap;
   }}
   .ef-fc-sc-sub {{
-    font-size: 11px;
+    font-size: var(--ef-text-xs);
     color: var(--ef-muted);
     line-height: 1.2;
     white-space: nowrap;
@@ -2611,8 +2619,8 @@ def inject_styles() -> None:
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
-    padding: 9px 12px;
+    gap: var(--ef-space-1);
+    padding: var(--ef-space-1) var(--ef-space-2);
     background: var(--ef-bg);
     border-top: 1px solid var(--ef-border);
     font-size: 12px;
@@ -2629,7 +2637,7 @@ def inject_styles() -> None:
   .ef-sc-accordion {{
     width: 100%;
     min-width: 470px;
-    font-size: 13px;
+    font-size: var(--ef-text-sm);
     font-variant-numeric: tabular-nums;
     background: var(--ef-card);
     overflow: visible;
@@ -2648,7 +2656,7 @@ def inject_styles() -> None:
     background: var(--ef-bg);
     color: var(--ef-label);
     font-weight: 700;
-    font-size: 12px;
+    font-size: var(--ef-text-xs);
     border-bottom: 1px solid var(--ef-border);
     border-radius: var(--ef-radius-md) var(--ef-radius-md) 0 0;
   }}
@@ -2658,7 +2666,7 @@ def inject_styles() -> None:
     border-bottom-color: rgba(78, 107, 92, 0.45);
   }}
   .ef-sc-head .ef-sc-cell {{
-    padding: 9px 10px;
+    padding: var(--ef-space-1);
     text-align: right;
     white-space: nowrap;
     overflow: visible;
@@ -2683,8 +2691,18 @@ def inject_styles() -> None:
     content: "";
     display: none;
   }}
+  details.ef-sc-group > summary.ef-sc-row:focus {{
+    outline: none;
+  }}
+  details.ef-sc-group > summary.ef-sc-row:focus-visible {{
+    outline: 2px solid var(--ef-accent);
+    outline-offset: -2px;
+  }}
+  html[data-ef-theme="dark"] details.ef-sc-group > summary.ef-sc-row:focus-visible {{
+    outline-color: var(--ef-mint);
+  }}
   .ef-sc-row .ef-sc-cell {{
-    padding: 8px 10px;
+    padding: var(--ef-space-1);
     text-align: right;
     vertical-align: middle;
     color: var(--ef-text);
@@ -2728,8 +2746,8 @@ def inject_styles() -> None:
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 14px;
-    font-size: 11px;
+    width: 16px;
+    font-size: var(--ef-text-xs);
     color: var(--ef-muted);
     transition: transform 0.16s ease, color 0.16s ease;
     flex-shrink: 0;
@@ -2750,8 +2768,8 @@ def inject_styles() -> None:
     transition: background-color 0.14s ease;
   }}
   .ef-sc-row.is-sub .ef-sc-cell.col-left {{
-    padding-left: 24px;
-    font-weight: 500;
+    padding-left: var(--ef-space-3);
+    font-weight: 600;
   }}
   .ef-sc-row.is-sub:hover {{
     background: rgba(45, 106, 79, 0.04);
@@ -2777,37 +2795,37 @@ def inject_styles() -> None:
     border: 1px solid var(--ef-border);
     border-radius: var(--ef-radius-md);
     box-shadow: 0 6px 18px rgba(26, 51, 46, 0.05);
-    padding: 12px 14px;
+    padding: var(--ef-space-2);
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--ef-space-1);
     height: 100%;
     overflow: visible;
   }}
   html[data-ef-theme="dark"] .ef-fc-cal3m-card {{
-    box-shadow: 0 0 0 1px rgba(93, 220, 163, 0.14);
+    box-shadow: 0 0 0 1px rgba(93, 220, 163, 0.18), 0 8px 20px rgba(0, 0, 0, 0.35);
   }}
   .ef-fc-cal3m-top {{
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 6px;
+    gap: var(--ef-space-1);
     font-size: var(--ef-text-xs);
     font-weight: 700;
     color: var(--ef-muted);
   }}
   .ef-fc-cal3m-val {{
-    font-size: 20px;
+    font-size: var(--ef-text-lg);
     font-weight: 700;
     color: var(--ef-label);
-    line-height: 1.2;
+    line-height: 1.25;
     font-variant-numeric: tabular-nums;
   }}
   .ef-fc-cal3m-meta {{
     display: flex;
     flex-wrap: wrap;
-    gap: 4px 10px;
-    font-size: 12px;
+    gap: var(--ef-space-0) var(--ef-space-1);
+    font-size: var(--ef-text-xs);
     color: var(--ef-muted);
     font-variant-numeric: tabular-nums;
   }}
@@ -2817,9 +2835,9 @@ def inject_styles() -> None:
   }}
   .ef-fc-cal3m-diff {{
     display: inline-block;
-    padding: 2px 8px;
+    padding: var(--ef-space-0) var(--ef-space-1);
     border-radius: var(--ef-radius-pill);
-    font-size: 11px;
+    font-size: var(--ef-text-xs);
     font-weight: 700;
     background: var(--ef-mint-soft);
     color: {FOREST};
@@ -2869,7 +2887,7 @@ def inject_styles() -> None:
     border: 1px solid var(--ef-border);
     border-radius: var(--ef-radius-md);
     padding: var(--ef-space-2);
-    box-shadow: 0 4px 16px rgba(26, 51, 46, 0.04);
+    box-shadow: 0 6px 18px rgba(26, 51, 46, 0.05);
   }}
   [data-testid="stMetricDelta"]:empty,
   [data-testid="stMetricDelta"] svg {{
@@ -2919,7 +2937,8 @@ def inject_styles() -> None:
     padding-top: var(--ef-space-2) !important;
   }}
 
-  .st-key-ef_theme_bridge {{
+  .st-key-ef_theme_bridge,
+  .st-key-ef_scroll_top {{
     height: 0 !important;
     min-height: 0 !important;
     margin: 0 !important;

@@ -751,39 +751,71 @@ def test_render_forecast_modos_dre_caixa_fallback_ast_e_sem_azul_plotly(
             f_sn = fc_page.construir_fig_sensibilidade_lucro(proj_lucro, pe_lucro, aliquota_ir_pct=34.0)
             f_pt = fc_page.construir_fig_ponte_lucro(proj_lucro)
             for fig in (f_sk, f_rg, f_sn, f_pt):
+                assert fig.layout.hovermode == "closest"
+                assert fig.layout.xaxis.showspikes is False
+                assert fig.layout.yaxis.showspikes is False
                 js = fig.to_json().lower()
                 for azul in _PLOTLY_AZUIS:
                     assert azul not in js, f"Azul padrão ({tema}): {azul}"
 
-    # Sankey edge cases: todos os links > 0 e nós de déficit/prejuízo presentes
+    # Sankey: rótulos via annotations (node.label vazio) e Gasto Variável != Gasto Fixo
+    with patch.object(fc_page, "_theme_type", return_value="light"):
+        sk_ok = fc_page.construir_fig_sankey_forecast(proj_lucro)
+    assert all(s == "" for s in sk_ok.data[0].node.label)
+    ann_sk = [str(a.text) for a in sk_ok.layout.annotations]
+    assert any("EBITDA" in t for t in ann_sk)
+    assert any("Lucro Líquido" in t for t in ann_sk)
+    cores_sk = list(sk_ok.data[0].node.color)
+    # Índices: 0=ROB, 1=MC, 2=Gasto Variável, 3=EBITDA, 4=Gasto Fixo
+    assert cores_sk[2] != cores_sk[4]
+
+    # Sankey edge cases: todos os links > 0 e nós de déficit/prejuízo em annotations + customdata
     sk_ll_neg = fc_page.construir_fig_sankey_forecast(
         {**proj_lucro, "ebitda_fc": 40_000.0, "pos_ebitda_fc": -70_000.0, "lucro_liquido_fc": -30_000.0}
     )
     assert all(float(v) > 0 for v in sk_ll_neg.data[0].link.value)
-    assert any("Prejuízo Líquido" in s for s in sk_ll_neg.data[0].node.label)
+    assert all(s == "" for s in sk_ll_neg.data[0].node.label)
+    assert any("Prejuízo Líquido" in str(a.text) for a in sk_ll_neg.layout.annotations)
 
     sk_eb_neg = fc_page.construir_fig_sankey_forecast(
         {**proj_lucro, "ebitda_fc": -80_000.0, "gasto_fixo_total_fc": -984_757.42, "lucro_liquido_fc": -150_376.42}
     )
     assert all(float(v) > 0 for v in sk_eb_neg.data[0].link.value)
-    assert any("Déficit Operacional" in s for s in sk_eb_neg.data[0].node.label)
+    assert any("Déficit Operacional" in str(a.text) for a in sk_eb_neg.layout.annotations)
 
     sk_rf_pos = fc_page.construir_fig_sankey_forecast(
         {**proj_lucro, "ebitda_fc": 100_000.0, "pos_ebitda_fc": 20_000.0, "lucro_liquido_fc": 120_000.0}
     )
     assert all(float(v) > 0 for v in sk_rf_pos.data[0].link.value)
-    assert any("Res. Fin. Líq. (+)" in s for s in sk_rf_pos.data[0].node.label)
+    assert any("Res. Fin. Líq. (+)" in str(a.text) for a in sk_rf_pos.layout.annotations)
 
     sk_zero = fc_page.construir_fig_sankey_forecast({**proj_lucro, "rob_fc": 0.0})
     assert len(sk_zero.layout.annotations) == 1
 
-    # Ponte do Lucro: fechamento exato <= R$ 0,02
+    # Régua de Degraus: zoom X dinâmico (> 0 quando PE > 500k) e 4 zonas Bar interativas + barra Forecast
+    fig_rg = fc_page.construir_fig_regua_degraus(proj_lucro, pe_lucro, dias_uteis_mes=21.8)
+    assert float(fig_rg.layout.xaxis.range[0]) > 0.0
+    bar_traces = [t for t in fig_rg.data if getattr(t, "type", "") == "bar"]
+    assert len(bar_traces) == 5
+
+    # Ponte do Lucro: fechamento exato <= R$ 0,02, rótulo Estável quando Δ fixo = 0 e hover 3 números
     fig_ponte = fc_page.construir_fig_ponte_lucro(proj_lucro)
     ys_ponte = list(fig_ponte.data[0].y)
     assert abs((ys_ponte[0] + sum(ys_ponte[1:5])) - proj_lucro["lucro_liquido_fc"]) <= 0.02
+    assert "Estável" in str(fig_ponte.data[0].text[3])
+    assert "Sem ajuste no Simulador" in str(fig_ponte.data[0].hovertext[3])
+    assert "Média 3M:" in str(fig_ponte.data[0].hovertext[1])
+    assert "Forecast Atual:" in str(fig_ponte.data[0].hovertext[1])
 
-    # Sensibilidade Lucro Real (34%): passagem exata por (PE Lucro, 0) e inclinação 1-0.34 = 0.66
-    fig_sens = fc_page.construir_fig_sensibilidade_lucro(proj_lucro, pe_lucro, aliquota_ir_pct=34.0)
+    # Sensibilidade Lucro Real (34%): zonas vermelha/verde corretas, hoverinfo=skip, passagem exata por (PE Lucro, 0) e razão 0.66
+    with patch.object(fc_page, "_theme_type", return_value="light"):
+        fig_sens = fc_page.construir_fig_sensibilidade_lucro(proj_lucro, pe_lucro, aliquota_ir_pct=34.0)
+    assert "185,28,28" in str(fig_sens.data[0].fillcolor).replace(" ", "")
+    assert "93,220,163" in str(fig_sens.data[1].fillcolor).replace(" ", "")
+    assert fig_sens.data[0].hoverinfo == "skip"
+    assert fig_sens.data[1].hoverinfo == "skip"
+    fg0 = getattr(fig_sens.data[0], "fillgradient", None)
+    assert fg0 is None or getattr(fg0, "type", None) in (None, "none")
     xs_s = list(fig_sens.data[2].x)
     ys_s = list(fig_sens.data[2].y)
     pe_x = pe_lucro["pe_lucro_mes"]
@@ -794,6 +826,7 @@ def test_render_forecast_modos_dre_caixa_fallback_ast_e_sem_azul_plotly(
     slope_acima = (ys_s[-1] - ys_s[idx_pe]) / (xs_s[-1] - xs_s[idx_pe])
     assert (slope_acima / slope_abaixo) == pytest.approx(0.66, abs=0.01)
     assert any("+R$ 100k" in str(a.text) for a in fig_sens.layout.annotations)
+    assert any("Zona de Prejuízo" in str(a.text) for a in fig_sens.layout.annotations)
 
     # 4. Varredura AST conservadora (zero nomes indefinidos)
     builtin_names = set(dir(builtins)) | {"__file__", "__name__", "__doc__", "__package__"}

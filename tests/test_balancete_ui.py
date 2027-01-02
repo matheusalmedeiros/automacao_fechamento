@@ -313,6 +313,34 @@ def test_graficos_balanco_light_dark_lacunas_e_sem_azul() -> None:
     bloco_tabs = theme_src.split("st-key-ef_dre_subtabs", 1)[1].split("Cockpit Executivo FP&A", 1)[0]
     assert not re.findall(r"#[0-9A-Fa-f]{6}\b", bloco_tabs)
 
+    # Regressão: watermark PATRIMÔNIO LÍQUIDO (COLCHÃO) afastado da caixa Pico do PL
+    rows_18 = []
+    ano, mes = 2023, 5
+    for idx in range(18):
+        pl_v = 1_620_000.0 if idx == 6 else (900_000.0 + (idx % 3) * 40_000.0)
+        pa_v = 2_550_000.0
+        rows_18.append(
+            {
+                "competencia": f"{ano:04d}-{mes:02d}",
+                "ativo_total": pa_v + pl_v,
+                "passivo_total": pa_v,
+                "pl_ajustado": pl_v,
+            }
+        )
+        mes += 1
+        if mes > 12:
+            mes = 1
+            ano += 1
+    with patch.object(bal_page, "_theme_type", return_value="light"):
+        f_18 = bal_page.construir_fig_evolucao_patrimonial(pd.DataFrame(rows_18), competencia_sel="2024-10")
+    anns_pk = [a for a in f_18.layout.annotations if "Pico do PL" in str(a.text)]
+    anns_wm = [a for a in f_18.layout.annotations if "PATRIMÔNIO LÍQUIDO (COLCHÃO)" in str(a.text)]
+    assert len(anns_pk) == 1 and len(anns_wm) == 1
+    pk_a, wm_a = anns_pk[0], anns_wm[0]
+    assert abs(float(wm_a.x) - float(pk_a.x)) >= 6.0
+    if pk_a.xanchor == "left":
+        assert float(wm_a.x) > float(pk_a.x)
+
 
 def test_render_balanco_lentes_empty_state_tooltips_e_excel() -> None:
     df_s = _serie_sintetica_com_lacunas()

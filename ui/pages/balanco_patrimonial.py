@@ -529,6 +529,7 @@ def construir_fig_evolucao_patrimonial(
     y_max = max(vals_at + vals_pa + [1.0]) * 1.12
 
     # 5. Callout dinâmico do Pico do PL + watermarks discretos no maior segmento contíguo
+    anc_side = "left"
     if idx_pico_pl is not None:
         a_pk = float(ativos[idx_pico_pl] or 0.0)
         p_pk = float(passivos[idx_pico_pl] or 0.0)
@@ -573,18 +574,40 @@ def construir_fig_evolucao_patrimonial(
         maior_seg = max(segmentos, key=len)
         if len(maior_seg) >= 5:
             mid = maior_seg[len(maior_seg) // 2]
-            a_m = float(ativos[mid] or 0.0)
             p_m = float(passivos[mid] or 0.0)
-            if (a_m - p_m) > y_max * 0.10:
-                fig.add_annotation(
-                    x=mid,
-                    y=(a_m + p_m) / 2.0,
-                    xref="x",
-                    yref="y",
-                    text="PATRIMÔNIO LÍQUIDO (COLCHÃO)",
-                    showarrow=False,
-                    font=dict(color=_hex_to_rgba(cor_pl_txt, 0.60), size=9.5),
-                )
+            x_wm_pl: Optional[int] = mid
+            if idx_pico_pl is not None:
+                x_pk_box = idx_pico_pl + (2.4 if anc_side == "left" else -2.4)
+                if abs(mid - x_pk_box) < 5.5:
+                    n_seg = len(maior_seg)
+                    pos_dir = int(n_seg * 0.78)
+                    if idx_pico_pl in maior_seg:
+                        pos_dir = max(pos_dir, (idx_pico_pl - maior_seg[0]) + 8)
+                    cand_dir = maior_seg[min(n_seg - 3, max(0, pos_dir))]
+                    cand_esq = maior_seg[min(n_seg - 1, max(2, int(n_seg * 0.22)))]
+                    preferido, alternativo = (
+                        (cand_dir, cand_esq) if anc_side == "left" else (cand_esq, cand_dir)
+                    )
+                    melhor = (
+                        preferido
+                        if abs(preferido - x_pk_box) >= abs(alternativo - x_pk_box)
+                        else alternativo
+                    )
+                    x_wm_pl = melhor if abs(melhor - x_pk_box) >= 4.8 else None
+
+            if x_wm_pl is not None:
+                a_wm = float(ativos[x_wm_pl] or 0.0)
+                p_wm = float(passivos[x_wm_pl] or 0.0)
+                if (a_wm - p_wm) > y_max * 0.10:
+                    fig.add_annotation(
+                        x=x_wm_pl,
+                        y=(a_wm + p_wm) / 2.0,
+                        xref="x",
+                        yref="y",
+                        text="PATRIMÔNIO LÍQUIDO (COLCHÃO)",
+                        showarrow=False,
+                        font=dict(color=_hex_to_rgba(cor_pl_txt, 0.60), size=9.5),
+                    )
             fig.add_annotation(
                 x=mid,
                 y=p_m * 0.50,

@@ -1889,6 +1889,12 @@ def inject_styles() -> None:
     color: {DELTA_NEG_DARK};
     font-weight: 700;
   }}
+  table.ef-fc-scorecard tbody tr.is-highlight .ef-fc-warn {{
+    color: {DANGER};
+  }}
+  html[data-ef-theme="dark"] table.ef-fc-scorecard tbody tr.is-highlight .ef-fc-warn {{
+    color: {DELTA_NEG_DARK};
+  }}
   .ef-fc-hero.is-compact {{
     min-height: 118px;
     padding: 12px 14px;

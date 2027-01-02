@@ -395,11 +395,14 @@ def construir_fig_escada_pe(
     cor_label = CHART_LABEL_DARK if dark else CHART_LABEL_LIGHT
     cor_muted = MUTED_DARK if dark else MUTED
     cor_linha_fc = MINT_BRIGHT if dark else FOREST
-    cor_sup = MINT if dark else ACCENT
-    cor_alvo_ok = MINT_BRIGHT if dark else FOREST
+    cor_sup = MINT if dark else FOREST
+    cor_alvo_ok = MINT if dark else FOREST
     cor_alvo_pend = DELTA_NEG_DARK
-    cor_pend = _hex_to_rgba(MUTED_DARK if dark else MUTED, 0.55)
+    cor_pend_fill = _hex_to_rgba(MINT, 0.22 if dark else 0.34)
+    cor_pend_borda = MINT if dark else ACCENT
     cor_inside_txt = BG_DARK if dark else CARD
+    cor_out_alvo = TEXT_DARK if dark else TEXT
+    cor_out_normal = MUTED_DARK if dark else MUTED
     cor_card = CARD_DARK if dark else CARD
     cor_borda = BORDER_DARK if dark else BORDER
 
@@ -431,8 +434,11 @@ def construir_fig_escada_pe(
     labels: List[str] = []
     valores: List[float] = []
     cores: List[str] = []
+    bordas_cor: List[str] = []
+    bordas_larg: List[float] = []
     textos: List[str] = []
     posicoes: List[str] = []
+    out_colors: List[str] = []
     hovers: List[str] = []
 
     for d in degraus_validos:
@@ -450,18 +456,24 @@ def construir_fig_escada_pe(
 
         if superado:
             cores.append(cor_alvo_ok if eh_alvo else cor_sup)
+            bordas_cor.append(cor_alvo_ok if eh_alvo else cor_sup)
+            bordas_larg.append(0.0)
             sit_txt = f"Superado (+{fmt_moeda_tesouraria(abs(gap))})"
         elif eh_alvo:
             cores.append(cor_alvo_pend)
+            bordas_cor.append(cor_alvo_pend)
+            bordas_larg.append(0.0)
             sit_txt = f"Faltam +{fmt_moeda_tesouraria(gap)}"
         else:
-            cores.append(cor_pend)
+            cores.append(cor_pend_fill)
+            bordas_cor.append(cor_pend_borda)
+            bordas_larg.append(1.2)
             sit_txt = f"Faltam +{fmt_moeda_tesouraria(gap)}"
 
         textos.append(f"{fmt_moeda_compacta(rec, com_prefixo=True)} · {fmt_moeda_compacta(du_v, com_prefixo=True)}/DU")
-        # Posicionamento inteligente: evita colidir com a linha vertical do Forecast
-        perto_ou_esq = rec <= rob_fc or (rec - rob_fc) < max_x * 0.04
-        posicoes.append("inside" if (perto_ou_esq and rec >= max_x * 0.25) else "outside")
+        # Regra estrita: inside APENAS quando termina estritamente à esquerda da linha do Forecast
+        posicoes.append("inside" if (rec < rob_fc and rec >= max_x * 0.25) else "outside")
+        out_colors.append(cor_out_alvo if eh_alvo else cor_out_normal)
 
         hovers.append(
             f"<b>{lbl_raw}</b><br>"
@@ -477,13 +489,13 @@ def construir_fig_escada_pe(
             x=valores,
             y=labels,
             orientation="h",
-            marker=dict(color=cores, line=dict(width=0)),
+            marker=dict(color=cores, line=dict(color=bordas_cor, width=bordas_larg)),
             text=textos,
             textposition=posicoes,
             insidetextanchor="end",
             cliponaxis=False,
             insidetextfont=dict(color=cor_inside_txt, size=11),
-            outsidetextfont=dict(color=cor_label, size=11),
+            outsidetextfont=dict(color=out_colors, size=11),
             hovertext=hovers,
             hovertemplate="%{hovertext}<extra></extra>",
         )
@@ -494,7 +506,10 @@ def construir_fig_escada_pe(
     )
     aplicar_tema_plotly(fig)
     for tr in fig.data:
-        tr.update(hovertemplate="%{hovertext}<extra></extra>")
+        tr.update(
+            marker=dict(color=cores, line=dict(color=bordas_cor, width=bordas_larg)),
+            hovertemplate="%{hovertext}<extra></extra>",
+        )
 
     # Linha vertical tracejada do Forecast Atual + tag no topo
     fig.add_shape(
@@ -523,7 +538,7 @@ def construir_fig_escada_pe(
         borderpad=3,
     )
 
-    x_hi = max_x * 1.34
+    x_hi = max_x * 1.36
     passo = 500_000.0 if x_hi > 1_800_000.0 else 250_000.0
     t_vals: List[float] = []
     tv = 0.0

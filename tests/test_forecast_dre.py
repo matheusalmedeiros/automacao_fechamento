@@ -850,7 +850,7 @@ def test_render_forecast_modos_dre_caixa_fallback_ast_e_sem_azul_plotly(
     assert any("+R$ 100k" in str(a.text) for a in fig_sens.layout.annotations)
     assert any("Zona de Prejuízo" in str(a.text) for a in fig_sens.layout.annotations)
 
-    # Sub-aba Ponto de Equilíbrio & Metas: Escada horizontal (Light + Dark), Forecast como linha vertical, inside/outside e meta inatingível
+    # Sub-aba Ponto de Equilíbrio & Metas: Escada horizontal Opção A (Light + Dark), Forecast como linha vertical, inside/outside e meta inatingível
     for tema in ("light", "dark"):
         with patch.object(fc_page, "_theme_type", return_value=tema):
             f_esc = fc_page.construir_fig_escada_pe(
@@ -867,14 +867,32 @@ def test_render_forecast_modos_dre_caixa_fallback_ast_e_sem_azul_plotly(
         assert f_esc.layout.yaxis.showspikes is False
         pos_list = list(f_esc.data[0].textposition)
         xs_esc = list(f_esc.data[0].x)
-        assert any(p == "inside" for p in pos_list)
-        assert any(p == "outside" for p in pos_list)
+        ys_esc = [str(y) for y in f_esc.data[0].y]
+        cores_esc = [str(c).lower().replace(" ", "") for c in f_esc.data[0].marker.color]
+        larg_esc = list(f_esc.data[0].marker.line.width)
+        # Regra Opção A: zero barra preenchida com MUTED
+        for c in cores_esc:
+            assert "90,111,100" not in c and "#5a6f64" not in c and "#9ca3af" not in c
+        assert cores_esc[0] == ("#5ddca3" if tema == "dark" else "#2d6a4f")
+        assert cores_esc[1] == ("#5ddca3" if tema == "dark" else "#2d6a4f")
+        # Meta 5,0% pendente não-alvo -> MINT translúcido com borda 1.2
+        assert "93,220,163" in cores_esc[2] and larg_esc[2] == pytest.approx(1.2)
+        # Meta 7,4% (alvo) pendente -> DELTA_NEG_DARK
+        assert cores_esc[3] == "#f0b429"
+        # Em 31/12/2026 (ROB = 1.465.077,17), somente PE EBITDA e PE Lucro ficam inside; Meta 5,0%+ ficam outside
+        assert pos_list == ["inside", "inside", "outside", "outside", "outside", "outside"]
+        assert "Meta 5,0%" in ys_esc[2] and pos_list[2] == "outside"
         for x_val, p in zip(xs_esc, pos_list):
-            if x_val > proj_lucro["rob_fc"] * 1.05:
+            if x_val >= proj_lucro["rob_fc"]:
                 assert p == "outside"
         js_esc = f_esc.to_json().lower()
         for azul in _PLOTLY_AZUIS:
             assert azul not in js_esc, f"Azul padrão escada PE ({tema}): {azul}"
+
+    # Contraste Light na linha is-highlight (.ef-fc-warn usa DANGER no Light, não amarelo sobre MINT_SOFT)
+    theme_txt = (RAIZ / "ui" / "theme.py").read_text(encoding="utf-8")
+    assert "table.ef-fc-scorecard tbody tr.is-highlight .ef-fc-warn" in theme_txt
+    assert "color: {DANGER};" in theme_txt.split("table.ef-fc-scorecard tbody tr.is-highlight .ef-fc-warn", 1)[1].split("}}", 1)[0]
 
     # Tabela HTML com dados reais (Superado + Faltam + destaque Meta Alvo + rodapé)
     tab_real = fc_page.construir_tabela_pe_html(

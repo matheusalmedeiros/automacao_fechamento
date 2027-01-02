@@ -1114,65 +1114,89 @@ def construir_fig_regua_degraus(
                 pass
         tr.update(hovertemplate="%{hovertext}<extra></extra>")
 
-    # Linhas verticais e hastes com rótulos (PE Lucro abaixo para nunca colidir com PE EBITDA)
-    for val, lbl, cor_m, eh_dest, lado in marcos_info:
+    # Linhas verticais restritas exatamente à faixa das zonas (width=0.52 -> y in [-0.26, 0.26])
+    span_x = max(x_max - x_min, 1.0)
+    top_marcos = sorted([m for m in marcos_info if m[4] == "top"], key=lambda m: m[0])
+    bottom_marcos = [m for m in marcos_info if m[4] == "bottom"]
+    ult_x_top = -1e18
+    top_step = 0
+
+    for val, lbl, cor_m, eh_dest, _lado in top_marcos:
         fig.add_shape(
             type="line",
             xref="x",
-            yref="paper",
+            yref="y",
             x0=val,
             x1=val,
-            y0=0.22 if lado == "bottom" else 0.28,
-            y1=0.72 if lado == "top" else 0.68,
+            y0=-0.26,
+            y1=0.26,
             line=dict(color=cor_m, width=2.8 if eh_dest else 1.8, dash="solid" if eh_dest else "dash"),
         )
-        if lado == "bottom":
-            fig.add_annotation(
-                x=val,
-                y=0.04,
-                xref="x",
-                yref="y domain",
-                ax=val,
-                ay=0.22,
-                axref="x",
-                ayref="y domain",
-                text=lbl,
-                showarrow=True,
-                arrowhead=0,
-                arrowcolor=cor_m,
-                arrowwidth=1.3,
-                font=dict(color=cor_m, size=10),
-                align="center",
-            )
+        if (val - ult_x_top) < span_x * 0.14:
+            top_step = 1 - top_step
         else:
-            fig.add_annotation(
-                x=val,
-                y=0.92 if eh_dest else 0.89,
-                xref="x",
-                yref="y domain",
-                ax=val,
-                ay=0.72,
-                axref="x",
-                ayref="y domain",
-                text=f"<b>{lbl}</b>" if eh_dest else lbl,
-                showarrow=True,
-                arrowhead=0,
-                arrowcolor=cor_m,
-                arrowwidth=1.3,
-                font=dict(color=cor_m if eh_dest else cor_label, size=10),
-                align="center",
-            )
+            top_step = 0
+        ult_x_top = val
+        ay_px = -48 if top_step == 1 else -32
+        fig.add_annotation(
+            x=val,
+            y=0.26,
+            xref="x",
+            yref="y",
+            ax=0,
+            ay=ay_px,
+            axref="pixel",
+            ayref="pixel",
+            yanchor="bottom",
+            text=f"<b>{lbl}</b>" if eh_dest else lbl,
+            showarrow=True,
+            arrowhead=0,
+            arrowcolor=cor_m,
+            arrowwidth=1.2,
+            font=dict(color=cor_m if eh_dest else cor_label, size=10),
+            align="center",
+        )
+
+    for val, lbl, cor_m, eh_dest, _lado in bottom_marcos:
+        fig.add_shape(
+            type="line",
+            xref="x",
+            yref="y",
+            x0=val,
+            x1=val,
+            y0=-0.26,
+            y1=0.26,
+            line=dict(color=cor_m, width=2.8 if eh_dest else 1.8, dash="solid" if eh_dest else "dash"),
+        )
+        fig.add_annotation(
+            x=val,
+            y=-0.26,
+            xref="x",
+            yref="y",
+            ax=0,
+            ay=38,
+            axref="pixel",
+            ayref="pixel",
+            yanchor="top",
+            text=f"<b>{lbl}</b>" if eh_dest else lbl,
+            showarrow=True,
+            arrowhead=0,
+            arrowcolor=cor_m,
+            arrowwidth=1.2,
+            font=dict(color=cor_m, size=10),
+            align="center",
+        )
 
     # Nomes discretos das zonas visíveis abaixo da barra
-    span_x = max(x_max - x_min, 1.0)
     for nome_z, x0, x1, _fr, _hvz, cor_z in zonas:
         if (x1 - x0) / span_x >= 0.14:
             curto = nome_z.replace("Prejuízo Operacional", "Prejuízo Operacional")
             fig.add_annotation(
                 x=(x0 + x1) / 2.0,
-                y=0.21,
+                y=-0.32,
                 xref="x",
-                yref="y domain",
+                yref="y",
+                yanchor="top",
                 text=curto,
                 showarrow=False,
                 font=dict(color=cor_z if "Prejuízo" in nome_z else cor_muted, size=10),
@@ -1190,13 +1214,13 @@ def construir_fig_regua_degraus(
         gap_cor = cor_meta if gap <= 0 else cor_barra
         fig.add_annotation(
             x=meta_alvo_rec,
-            y=0.47,
+            y=0.0,
             xref="x",
-            yref="y domain",
+            yref="y",
             ax=rob_fc,
-            ay=0.47,
+            ay=0.0,
             axref="x",
-            ayref="y domain",
+            ayref="y",
             text="",
             showarrow=True,
             arrowhead=2,
@@ -1206,9 +1230,9 @@ def construir_fig_regua_degraus(
         )
         fig.add_annotation(
             x=meio_x,
-            y=0.56,
+            y=0.14,
             xref="x",
-            yref="y domain",
+            yref="y",
             text=f"<b>{gap_txt}</b>",
             showarrow=False,
             font=dict(color=gap_cor, size=10),
@@ -1228,7 +1252,7 @@ def construir_fig_regua_degraus(
         tv += passo
 
     fig.update_layout(
-        margin=dict(t=30, b=44, l=18, r=18),
+        margin=dict(t=58, b=52, l=18, r=18),
         xaxis=dict(
             range=[x_min, x_max],
             tickvals=t_vals,
@@ -1236,7 +1260,7 @@ def construir_fig_regua_degraus(
             showgrid=False,
             zeroline=False,
         ),
-        yaxis=dict(visible=False, range=[-0.6, 0.6]),
+        yaxis=dict(visible=False, range=[-0.64, 0.56]),
     )
     _desativar_spikes_e_hover_unico(fig)
     return fig

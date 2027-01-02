@@ -792,11 +792,28 @@ def test_render_forecast_modos_dre_caixa_fallback_ast_e_sem_azul_plotly(
     sk_zero = fc_page.construir_fig_sankey_forecast({**proj_lucro, "rob_fc": 0.0})
     assert len(sk_zero.layout.annotations) == 1
 
-    # Régua de Degraus: zoom X dinâmico (> 0 quando PE > 500k) e 4 zonas Bar interativas + barra Forecast
+    # Régua de Degraus: zoom X dinâmico (> 0 quando PE > 500k), 4 zonas Bar interativas + barra Forecast e hastes fora dos textos
     fig_rg = fc_page.construir_fig_regua_degraus(proj_lucro, pe_lucro, dias_uteis_mes=21.8)
     assert float(fig_rg.layout.xaxis.range[0]) > 0.0
     bar_traces = [t for t in fig_rg.data if getattr(t, "type", "") == "bar"]
     assert len(bar_traces) == 5
+    for shp in fig_rg.layout.shapes:
+        if shp.type == "line":
+            assert shp.yref == "y"
+            assert float(shp.y0) >= -0.26 - 1e-6
+            assert float(shp.y1) <= 0.26 + 1e-6
+    hastes_rg = [a for a in fig_rg.layout.annotations if a.showarrow is True and a.arrowhead == 0]
+    assert len(hastes_rg) >= 4
+    hastes_top = [a for a in hastes_rg if float(a.y) > 0]
+    hastes_bot = [a for a in hastes_rg if float(a.y) < 0]
+    assert hastes_top and hastes_bot
+    for a in hastes_top:
+        assert a.yref == "y" and a.ayref == "pixel" and a.yanchor == "bottom" and float(a.ay) < 0
+    for a in hastes_bot:
+        assert a.yref == "y" and a.ayref == "pixel" and a.yanchor == "top" and float(a.ay) > 0
+    assert fig_rg.layout.hovermode == "closest"
+    assert fig_rg.layout.xaxis.showspikes is False
+    assert fig_rg.layout.yaxis.showspikes is False
 
     # Ponte do Lucro: fechamento exato <= R$ 0,02, rótulo Estável quando Δ fixo = 0 e hover 3 números
     fig_ponte = fc_page.construir_fig_ponte_lucro(proj_lucro)

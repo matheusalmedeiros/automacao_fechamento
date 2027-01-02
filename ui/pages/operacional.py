@@ -12,7 +12,23 @@ from dateutil.relativedelta import relativedelta
 from src.config import FILIAIS_PROCESSAMENTO, NOMES_FILIAIS
 from ui.components import ef_card, kpi_card, pill, section_header
 from ui.export_excel import download_excel_button
-from ui.theme import DANGER, FOREST, SUCCESS, aplicar_tema_plotly, estilo_linha_stenix
+from ui.theme import (
+    AMBER,
+    DANGER,
+    FOREST,
+    MINT_BRIGHT,
+    SUCCESS,
+    _theme_type,
+    aplicar_tema_plotly,
+    estilo_linha_stenix,
+    hex_to_rgba,
+)
+
+
+def _desativar_spikes_e_hover_unico(fig) -> None:
+    fig.update_layout(hovermode="closest")
+    fig.update_xaxes(showspikes=False)
+    fig.update_yaxes(showspikes=False)
 
 METRICAS_VAR = [
     ("Venda Total", True),
@@ -374,15 +390,19 @@ def _estilo_variacao(df: pd.DataFrame):
     if not cols_delta:
         return df
 
-    from ui.theme import SUCCESS, DANGER
+    dark = _theme_type() == "dark"
+    pos_bg = hex_to_rgba(MINT_BRIGHT, 0.16) if dark else hex_to_rgba(SUCCESS, 0.14)
+    pos_fg = MINT_BRIGHT if dark else FOREST
+    neg_bg = hex_to_rgba(DANGER, 0.22) if dark else hex_to_rgba(DANGER, 0.12)
+    neg_fg = AMBER if dark else DANGER
 
     def _color_cell(val):
         if not isinstance(val, str) or val in ("—", "n/a", ""):
             return ""
         if val.startswith("+"):
-            return f"background-color: #E8F5E9; color: {SUCCESS}; font-weight: 600"
+            return f"background-color: {pos_bg}; color: {pos_fg}; font-weight: 600"
         if val.startswith("-"):
-            return f"background-color: #FEE2E2; color: {DANGER}; font-weight: 600"
+            return f"background-color: {neg_bg}; color: {neg_fg}; font-weight: 600"
         return ""
 
     try:
@@ -488,8 +508,9 @@ def _render_fig1(figs: Dict, fmt_br: Callable) -> pd.DataFrame:
         y_pad = max((y_max - y_min) * 0.22, abs(y_max) * 0.06, 1.0)
         fig1.update_yaxes(range=[max(0.0, y_min - y_pad), y_max + y_pad])
     fig1.update_xaxes(range=[-0.45, max(len(df_plot) - 0.55, 0.5)])
-    fig1.update_layout(xaxis_title="", yaxis_title="", margin=dict(l=40, r=55, t=55, b=40))
     aplicar_tema_plotly(fig1)
+    fig1.update_layout(xaxis_title="", yaxis_title="", margin=dict(l=40, r=55, t=55, b=40))
+    _desativar_spikes_e_hover_unico(fig1)
     st.plotly_chart(fig1, width="stretch")
     return df_plot
 
@@ -639,6 +660,7 @@ def render_operacional(
                 # Rankings horizontais precisam de mais espaço à esquerda para o nome da loja.
                 if key in ("fig5", "fig8", "fig11"):
                     figs[key].update_layout(margin=dict(l=120, r=40, t=56, b=88))
+                _desativar_spikes_e_hover_unico(figs[key])
 
             pairs = [
                 ("fig2", "fig3"),

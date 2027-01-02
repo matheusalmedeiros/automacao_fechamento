@@ -173,6 +173,15 @@ def _luminance_hex(color: str) -> float | None:
     return 0.299 * r + 0.587 * g + 0.114 * b
 
 
+def hex_to_rgba(hex_color: str, alpha: float) -> str:
+    """Converte token #RRGGBB da Paleta 6 em rgba(...) sem hex literal."""
+    h = str(hex_color).strip().lstrip("#")
+    if len(h) == 3:
+        h = "".join(ch * 2 for ch in h)
+    r, g, b = int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
+    return f"rgba({r}, {g}, {b}, {alpha:.2f})"
+
+
 THEME_BRIDGE_KEY = "ef_theme_bridge"
 THEME_STATE_KEY = "ef_synced_theme"
 _THEME_BRIDGE_COMPONENT = None
@@ -1178,6 +1187,25 @@ def inject_styles() -> None:
   .ef-kpi .ef-kpi-delta.flat {{ color: var(--ef-muted); }}
   html[data-ef-theme="dark"] .ef-kpi .ef-kpi-delta.up {{ color: {MINT_BRIGHT}; }}
   html[data-ef-theme="dark"] .ef-kpi .ef-kpi-delta.down {{ color: {AMBER}; }}
+  .ef-kpi.ef-kpi-destaque {{
+    border: 1.5px solid {FOREST};
+    background: rgba(45, 106, 79, 0.06);
+  }}
+  .ef-kpi.ef-kpi-destaque .ef-kpi-label {{
+    font-weight: 700;
+    color: {FOREST} !important;
+  }}
+  html[data-ef-theme="dark"] .ef-kpi.ef-kpi-destaque {{
+    border: 1.5px solid {MINT} !important;
+    background: {CARD_DARK} !important;
+  }}
+  html[data-ef-theme="dark"] .ef-kpi.ef-kpi-destaque .ef-kpi-label {{
+    color: {MINT} !important;
+  }}
+  html[data-ef-theme="dark"] .ef-kpi.ef-kpi-destaque .ef-kpi-value {{
+    color: {MINT_BRIGHT} !important;
+    -webkit-text-fill-color: {MINT_BRIGHT} !important;
+  }}
 
   .ef-section-title {{
     font-size: var(--ef-text-lg);

@@ -274,20 +274,26 @@ def test_patrimonio_horizonte_estoque_limpo_4_cores_e_legenda_topo() -> None:
     assert len(df_est_limpo) == 24  # 30 - 6 vazios iniciais
     assert df_est_limpo.iloc[0]["Estoque Total"] > 0
 
-    # Evolução Patrimonial: 4 cores semânticas distintas + legenda horizontal no topo (y > 1)
+    # Evolução Patrimonial: 4 cores semânticas distintas da Paleta 6 (zero azul #2563EB) + legenda no topo
+    from ui import theme as ui_theme
+
     fig_ev = ui_tes.construir_grafico_evolucao_patrimonial(df_ev, "Últimos 12 meses")
     assert len(fig_ev.data) == 4
     cores_traces = {tr.name: tr.line.color for tr in fig_ev.data}
     assert cores_traces == {
-        "Caixa Bancário": "#16A34A",
-        "A Receber Total": "#2563EB",
-        "Dívidas Totais": "#DC2626",
-        "Posição Líquida": "#1E293B",
+        "Caixa Bancário": ui_theme.FOREST,
+        "A Receber Total": ui_theme.MINT,
+        "Dívidas Totais": ui_theme.DANGER,
+        "Posição Líquida": ui_theme.TEXT,
     }
+    assert "#2563EB" not in {str(c).upper() for c in cores_traces.values()}
     assert len(set(cores_traces.values())) == 4
     assert fig_ev.layout.legend.orientation == "h"
     assert float(fig_ev.layout.legend.y) > 1.0
     assert fig_ev.layout.xaxis.tickangle == 0
+    assert fig_ev.layout.hovermode == "closest"
+    assert fig_ev.layout.xaxis.showspikes is False
+    assert fig_ev.layout.yaxis.showspikes is False
 
     fig_ev_24 = ui_tes.construir_grafico_evolucao_patrimonial(df_ev, "Últimos 24 meses")
     assert fig_ev_24.layout.xaxis.tickangle == -35

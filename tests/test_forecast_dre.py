@@ -770,24 +770,36 @@ def test_render_forecast_modos_dre_caixa_fallback_ast_e_sem_azul_plotly(
                 for azul in _PLOTLY_AZUIS:
                     assert azul not in js, f"Azul padrão ({tema}): {azul}"
 
-    # Sankey: rótulos via annotations (node.label vazio) e Gasto Variável != Gasto Fixo
+    # Sankey Light & Dark: paridade semântica (GV=DANGER, GF/Pós-EB=AMBER, sem borda, sem texto âmbar no Light)
     with patch.object(fc_page, "_theme_type", return_value="light"):
         sk_ok = fc_page.construir_fig_sankey_forecast(proj_lucro)
     assert all(s == "" for s in sk_ok.data[0].node.label)
+    assert float(sk_ok.data[0].node.line.width) == 0.0
     ann_sk = [str(a.text) for a in sk_ok.layout.annotations]
     assert any("EBITDA" in t for t in ann_sk)
     assert any("Lucro Líquido" in t for t in ann_sk)
-    cores_sk = list(sk_ok.data[0].node.color)
+    # No Light, ZERO rótulo com texto amarelo #F0B429 sobre fundo branco
+    assert all(str(a.font.color).lower() != "#f0b429" for a in sk_ok.layout.annotations)
+    cores_sk = [str(c).lower().replace(" ", "") for c in sk_ok.data[0].node.color]
+    links_sk = [str(c).lower().replace(" ", "") for c in sk_ok.data[0].link.color]
     # Índices: 0=ROB, 1=MC, 2=Gasto Variável, 3=EBITDA, 4=Gasto Fixo
+    assert cores_sk[2] == "#b91c1c"
+    assert "rgba(185,28,28,0.22)" in links_sk
+    assert cores_sk[4] == "#f0b429"
+    assert "rgba(240,180,41,0.28)" in links_sk
+    assert all("#5a6f64" not in c and "#9ca3af" not in c and "90,111,100" not in c for c in cores_sk + links_sk)
     assert cores_sk[2] != cores_sk[4]
 
-    # Sankey Dark: Gasto Variável usa DANGER translúcido (sem cinza frio #9CA3AF / 156,163,175)
+    # Sankey Dark: Gasto Variável usa DANGER translúcido (sem cinza frio #9CA3AF / 156,163,175) e sem borda
     with patch.object(fc_page, "_theme_type", return_value="dark"):
         sk_dark = fc_page.construir_fig_sankey_forecast(proj_lucro)
+    assert float(sk_dark.data[0].node.line.width) == 0.0
     cores_sk_dark = [str(c).lower().replace(" ", "") for c in sk_dark.data[0].node.color]
     links_sk_dark = [str(c).lower().replace(" ", "") for c in sk_dark.data[0].link.color]
     assert "rgba(185,28,28,0.78)" == cores_sk_dark[2]
     assert "rgba(185,28,28,0.35)" in links_sk_dark
+    assert cores_sk_dark[4] == "#f0b429"
+    assert "rgba(240,180,41,0.32)" in links_sk_dark
     assert all("#9ca3af" not in c and "156,163,175" not in c for c in cores_sk_dark + links_sk_dark)
     assert cores_sk_dark[2] != cores_sk_dark[4]
     assert sk_dark.layout.hovermode == "closest"

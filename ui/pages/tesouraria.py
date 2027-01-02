@@ -21,7 +21,50 @@ from src.tesouraria_sheets_sync import (
     verificar_credenciais_tesouraria,
 )
 from ui.components import ef_card, esc_md, kpi_card, section_header
-from ui.theme import ACCENT, DANGER, FOREST, MUTED, aplicar_tema_plotly
+from ui.theme import (
+    ACCENT,
+    AMBER,
+    BG,
+    BORDER,
+    BORDER_DARK,
+    CARD_DARK,
+    CHART_LABEL_DARK,
+    CHART_LABEL_LIGHT,
+    DANGER,
+    FOREST,
+    MINT,
+    MINT_BRIGHT,
+    MINT_SOFT,
+    MINT_SOFT_DARK,
+    MUTED,
+    TEXT,
+    TEXT_DARK,
+    _theme_type,
+    aplicar_tema_plotly,
+    hex_to_rgba,
+)
+
+
+def _desativar_spikes_e_hover_unico(fig: go.Figure) -> None:
+    fig.update_layout(hovermode="closest")
+    fig.update_xaxes(showspikes=False)
+    fig.update_yaxes(showspikes=False)
+
+
+def _cores_patrimonio(dark: bool = False) -> Dict[str, str]:
+    if dark:
+        return {
+            "Caixa Bancário": MINT_BRIGHT,
+            "A Receber Total": ACCENT,
+            "Dívidas Totais": AMBER,
+            "Posição Líquida": TEXT_DARK,
+        }
+    return {
+        "Caixa Bancário": FOREST,
+        "A Receber Total": MINT,
+        "Dívidas Totais": DANGER,
+        "Posição Líquida": TEXT,
+    }
 
 _DIAS_SEMANA_PT = ("seg.", "ter.", "qua.", "qui.", "sex.", "sáb.", "dom.")
 OPCOES_HORIZONTE_PREVISAO: Tuple[Tuple[str, int], ...] = (
@@ -41,37 +84,36 @@ HORIZONTES_PATRIMONIO: Tuple[str, ...] = (
     "Todo o histórico",
 )
 
-CORES_PATRIMONIO: Dict[str, str] = {
-    "Caixa Bancário": "#16A34A",
-    "A Receber Total": "#2563EB",
-    "Dívidas Totais": "#DC2626",
-    "Posição Líquida": "#1E293B",
-}
+CORES_PATRIMONIO: Dict[str, str] = _cores_patrimonio(False)
 
 _STATUS_BADGE_MAP: Dict[str, Dict[str, str]] = {
     "CAIXA ESTÁVEL": {
         "label": "CAIXA ESTÁVEL",
-        "bg": "#DCFCE7",
-        "fg": "#166534",
-        "border": "#86EFAC",
+        "cls": "is-pos",
+        "bg": MINT_SOFT,
+        "fg": FOREST,
+        "border": ACCENT,
     },
     "ATENÇÃO 7 DIAS": {
         "label": "ATENÇÃO 7 DIAS",
-        "bg": "#FEF3C7",
-        "fg": "#92400E",
-        "border": "#FCD34D",
+        "cls": "is-warn",
+        "bg": hex_to_rgba(AMBER, 0.16),
+        "fg": TEXT,
+        "border": AMBER,
     },
     "CAIXA NEGATIVO": {
         "label": "CAIXA NEGATIVO",
-        "bg": "#FEE2E2",
-        "fg": "#991B1B",
-        "border": "#FCA5A5",
+        "cls": "is-neg",
+        "bg": hex_to_rgba(DANGER, 0.10),
+        "fg": DANGER,
+        "border": DANGER,
     },
     "SEM DADO": {
         "label": "SEM DADO",
-        "bg": "#F3F4F6",
-        "fg": "#374151",
-        "border": "#D1D5DB",
+        "cls": "",
+        "bg": BG,
+        "fg": MUTED,
+        "border": BORDER,
     },
 }
 
@@ -363,12 +405,17 @@ def construir_grafico_previsao(df_prev: pd.DataFrame, *, dias: int = 14) -> go.F
         datas_x = datas_full
     fds_flags = list(df_prev["eh_fds"]) if "eh_fds" in df_prev.columns else [_eh_fim_de_semana(d) for d in datas_iso]
 
+    dark = _theme_type() == "dark"
+    cor_pos_base = MINT if dark else ACCENT
+    cor_neg_base = DANGER
+    cor_label = CHART_LABEL_DARK if dark else CHART_LABEL_LIGHT
+    cor_hline = AMBER if dark else DANGER
     cores: List[str] = []
     for v, fds in zip(vals, fds_flags):
         if v < 0:
-            cores.append("rgba(220, 38, 38, 0.45)" if fds else "rgba(220, 38, 38, 0.92)")
+            cores.append(hex_to_rgba(cor_neg_base, 0.45 if fds else 0.92))
         else:
-            cores.append("rgba(22, 163, 74, 0.40)" if fds else "rgba(22, 163, 74, 0.90)")
+            cores.append(hex_to_rgba(cor_pos_base, 0.40 if fds else 0.90))
 
     neg_indices = [i for i, v in enumerate(vals) if v < 0]
     if modo_30:
@@ -404,7 +451,7 @@ def construir_grafico_previsao(df_prev: pd.DataFrame, *, dias: int = 14) -> go.F
             text=textos_barra,
             textposition="outside",
             cliponaxis=False,
-            textfont=dict(size=bar_font_size),
+            textfont=dict(size=bar_font_size, color=cor_label),
             customdata=list(zip(hover_vals, tipos_dia, datas_full)),
             hovertemplate="<b>%{customdata[2]}</b> (%{customdata[1]})<br>Caixa livre: %{customdata[0]}<extra></extra>",
         )
@@ -413,7 +460,7 @@ def construir_grafico_previsao(df_prev: pd.DataFrame, *, dias: int = 14) -> go.F
     fig.add_hline(
         y=0,
         line_dash="dash",
-        line_color="#DC2626",
+        line_color=cor_hline,
         line_width=1.4,
     )
 
@@ -448,6 +495,16 @@ def construir_grafico_previsao(df_prev: pd.DataFrame, *, dias: int = 14) -> go.F
 
         xanchor_vale = "left" if idx_vale == 0 else ("right" if idx_vale == n - 1 else "center")
 
+        ann_crit_arrow = AMBER if dark else DANGER
+        ann_crit_fg = TEXT_DARK if dark else DANGER
+        ann_crit_bg = hex_to_rgba(DANGER, 0.22 if dark else 0.12)
+        ann_crit_bd = hex_to_rgba(DANGER, 0.50) if dark else DANGER
+
+        ann_warn_arrow = AMBER if dark else DANGER
+        ann_warn_fg = AMBER if dark else TEXT
+        ann_warn_bg = hex_to_rgba(AMBER, 0.15 if dark else 0.18)
+        ann_warn_bd = hex_to_rgba(AMBER, 0.42) if dark else AMBER
+
         if idx_primeiro == idx_vale:
             fig.add_annotation(
                 x=datas_x[idx_vale],
@@ -457,14 +514,14 @@ def construir_grafico_previsao(df_prev: pd.DataFrame, *, dias: int = 14) -> go.F
                 showarrow=True,
                 arrowhead=2,
                 arrowsize=0.8,
-                arrowcolor="#DC2626",
+                arrowcolor=ann_crit_arrow,
                 ax=0,
                 ay=22,
                 xanchor=xanchor_vale,
                 yanchor="top",
-                font=dict(size=11, color="#991B1B"),
-                bgcolor="#FEE2E2",
-                bordercolor="#FCA5A5",
+                font=dict(size=11, color=ann_crit_fg),
+                bgcolor=ann_crit_bg,
+                bordercolor=ann_crit_bd,
                 borderwidth=1,
                 borderpad=3,
             )
@@ -512,10 +569,10 @@ def construir_grafico_previsao(df_prev: pd.DataFrame, *, dias: int = 14) -> go.F
                 showarrow=True,
                 arrowhead=2,
                 arrowsize=0.8,
-                arrowcolor="#B45309",
-                font=dict(size=11, color="#92400E"),
-                bgcolor="#FEF3C7",
-                bordercolor="#FCD34D",
+                arrowcolor=ann_warn_arrow,
+                font=dict(size=11, color=ann_warn_fg),
+                bgcolor=ann_warn_bg,
+                bordercolor=ann_warn_bd,
                 borderwidth=1,
                 borderpad=3,
                 **ann_prim_kwargs,
@@ -528,19 +585,20 @@ def construir_grafico_previsao(df_prev: pd.DataFrame, *, dias: int = 14) -> go.F
                 showarrow=True,
                 arrowhead=2,
                 arrowsize=0.8,
-                arrowcolor="#DC2626",
+                arrowcolor=ann_crit_arrow,
                 ax=0,
                 ay=22,
                 xanchor=xanchor_vale,
                 yanchor="top",
-                font=dict(size=11, color="#991B1B"),
-                bgcolor="#FEE2E2",
-                bordercolor="#FCA5A5",
+                font=dict(size=11, color=ann_crit_fg),
+                bgcolor=ann_crit_bg,
+                bordercolor=ann_crit_bd,
                 borderwidth=1,
                 borderpad=3,
             )
 
     fig.update_yaxes(range=[y_bot, y_top])
+    _desativar_spikes_e_hover_unico(fig)
     return fig
 
 
@@ -599,12 +657,17 @@ def estilizar_tabela_ultimos_8d(df_8: pd.DataFrame):
     if df_8 is None or df_8.empty:
         return df_8
 
+    dark = _theme_type() == "dark"
+
     def _row_style(row: pd.Series) -> List[str]:
         ind = str(row.get("Indicador") or "")
+        fg = TEXT_DARK if dark else TEXT
         if ind == "Caixa total":
-            return ["font-weight: 700; background-color: #E2F2E8; color: #1A2E24"] * len(row)
+            bg = CARD_DARK if dark else MINT_SOFT
+            return [f"font-weight: 700; background-color: {bg}; color: {fg}"] * len(row)
         if ind in _LINHAS_DESTAQUE_8D:
-            return ["font-weight: 600; background-color: #F0F6F3; color: #1A2E24"] * len(row)
+            bg = MINT_SOFT_DARK if dark else BG
+            return [f"font-weight: 600; background-color: {bg}; color: {fg}"] * len(row)
         return [""] * len(row)
 
     return df_8.style.apply(_row_style, axis=1)
@@ -917,14 +980,17 @@ def construir_grafico_evolucao_patrimonial(
     if df_cut.empty:
         return fig
 
+    dark = _theme_type() == "dark"
+    cores = _cores_patrimonio(dark)
+
     # Aplica tema base ANTES de adicionar os traces para preservar integralmente as 4 cores semânticas
     aplicar_tema_plotly(fig)
 
     series_cfg = [
-        ("Caixa Bancário", CORES_PATRIMONIO["Caixa Bancário"], "solid", 2.3),
-        ("A Receber Total", CORES_PATRIMONIO["A Receber Total"], "solid", 2.3),
-        ("Dívidas Totais", CORES_PATRIMONIO["Dívidas Totais"], "dash", 2.3),
-        ("Posição Líquida", CORES_PATRIMONIO["Posição Líquida"], "solid", 3.0),
+        ("Caixa Bancário", cores["Caixa Bancário"], "solid", 2.5 if not dark else 3.0),
+        ("A Receber Total", cores["A Receber Total"], "solid", 2.5 if not dark else 3.0),
+        ("Dívidas Totais", cores["Dívidas Totais"], "dash", 2.5 if not dark else 3.0),
+        ("Posição Líquida", cores["Posição Líquida"], "solid", 3.0),
     ]
     for col, cor, dash, width in series_cfg:
         if col not in df_cut.columns:
@@ -938,17 +1004,16 @@ def construir_grafico_evolucao_patrimonial(
                 mode="lines+markers",
                 name=col,
                 line=dict(color=cor, width=width, dash=dash),
-                marker=dict(size=6 if width < 3 else 7, color=cor),
+                marker=dict(size=(9 if dark else 8) if width >= 3 else (8 if dark else 7), color=cor),
                 customdata=hover,
                 hovertemplate=f"<b>%{{x}}</b><br>{col}: %{{customdata}}<extra></extra>",
             )
         )
 
     tick_angle = 0 if horizonte == "Últimos 12 meses" else -35
-    fig.add_hline(y=0, line_dash="dot", line_color=MUTED, line_width=1.0)
+    fig.add_hline(y=0, line_dash="dot", line_color=BORDER_DARK if dark else MUTED, line_width=1.0)
     fig.update_layout(
         height=390,
-        hovermode="x unified",
         yaxis=dict(title="R$", automargin=True),
         xaxis=dict(title="", tickangle=tick_angle, automargin=True),
         legend=dict(
@@ -961,6 +1026,7 @@ def construir_grafico_evolucao_patrimonial(
         ),
         margin=dict(t=76, b=52 if tick_angle == 0 else 72, l=56, r=24),
     )
+    _desativar_spikes_e_hover_unico(fig)
     return fig
 
 
@@ -979,16 +1045,18 @@ def construir_grafico_endividamento(
     if vals:
         textos[-1] = fmt_moeda_compacta(vals[-1], com_prefixo=True)
 
+    dark = _theme_type() == "dark"
+    cor_div = _cores_patrimonio(dark)["Dívidas Totais"]
     aplicar_tema_plotly(fig)
     fig.add_trace(
         go.Bar(
             x=df_cut["Mes_Label"],
             y=vals,
-            marker=dict(color=CORES_PATRIMONIO["Dívidas Totais"]),
+            marker=dict(color=cor_div),
             text=textos,
             textposition="outside",
             cliponaxis=False,
-            textfont=dict(size=12, color=CORES_PATRIMONIO["Dívidas Totais"]),
+            textfont=dict(size=12, color=cor_div),
             customdata=[fmt_moeda_tesouraria(v) for v in vals],
             hovertemplate="<b>%{x}</b><br>Dívidas: %{customdata}<extra></extra>",
         )
@@ -1006,6 +1074,7 @@ def construir_grafico_endividamento(
         xaxis=dict(title="", tickangle=tick_angle, automargin=True),
         margin=dict(t=46, b=46 if tick_angle == 0 else 68, l=56, r=24),
     )
+    _desativar_spikes_e_hover_unico(fig)
     return fig
 
 
@@ -1025,18 +1094,20 @@ def construir_grafico_estoque(
     if vals:
         textos[-1] = fmt_moeda_compacta(vals[-1], com_prefixo=True)
 
+    dark = _theme_type() == "dark"
+    cor_est = MINT_BRIGHT if dark else FOREST
     aplicar_tema_plotly(fig)
     fig.add_trace(
         go.Scatter(
             x=df_limpo["Mes_Label"],
             y=vals,
             mode="lines+markers+text",
-            line=dict(color=FOREST, width=2.5),
-            marker=dict(size=6, color=FOREST),
+            line=dict(color=cor_est, width=3 if dark else 2.5),
+            marker=dict(size=9 if dark else 8, color=cor_est),
             text=textos,
             textposition="top center",
             cliponaxis=False,
-            textfont=dict(size=12, color=FOREST),
+            textfont=dict(size=12, color=TEXT_DARK if dark else FOREST),
             customdata=[fmt_moeda_tesouraria(v) for v in vals],
             hovertemplate="<b>%{x}</b><br>Estoque: %{customdata}<extra></extra>",
         )
@@ -1055,6 +1126,7 @@ def construir_grafico_estoque(
         xaxis=dict(title="", tickangle=tick_angle, automargin=True),
         margin=dict(t=46, b=46 if tick_angle == 0 else 68, l=56, r=24),
     )
+    _desativar_spikes_e_hover_unico(fig)
     return fig
 
 
@@ -1070,13 +1142,14 @@ def _render_cabecalho_status(
     frescor = avaliar_frescor_sync(sync_log)
     dia_ref_br = fmt_data_br(posicao.get("dia_ref"))
 
-    frescor_cores = {
-        "ok": ("#ECFDF5", "#065F46", "#A7F3D0"),
-        "atraso": ("#FEF3C7", "#92400E", "#FCD34D"),
-        "erro": ("#FEE2E2", "#991B1B", "#FCA5A5"),
-        "neutro": ("#F3F4F6", "#4B5563", "#D1D5DB"),
+    frescor_cls_map = {
+        "ok": "ef-fc-pill is-pos",
+        "atraso": "ef-fc-pill is-warn",
+        "erro": "ef-fc-pill is-neg",
+        "neutro": "ef-dre-badge-muted",
     }
-    f_bg, f_fg, f_bd = frescor_cores.get(frescor["nivel"], frescor_cores["neutro"])
+    f_cls = frescor_cls_map.get(frescor["nivel"], "ef-dre-badge-muted")
+    b_cls = f"ef-fc-pill {badge.get('cls', '')}".strip() if badge.get("cls") else "ef-dre-badge-muted"
 
     feedback = st.session_state.pop("tesouraria_sync_feedback", None)
     if isinstance(feedback, dict) and feedback.get("mensagem"):
@@ -1092,16 +1165,13 @@ def _render_cabecalho_status(
 
     selos_html = f"""
 <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:4px 0 10px 0;">
-  <span style="display:inline-flex;align-items:center;padding:4px 12px;border-radius:999px;
-        font-size:12px;font-weight:700;letter-spacing:0.04em;
-        background:{badge['bg']};color:{badge['fg']};border:1px solid {badge['border']};">
+  <span class="{b_cls}" style="padding:4px 12px;font-size:12px;letter-spacing:0.04em;">
     {html.escape(badge['label'])}
   </span>
-  <span style="font-size:13px;font-weight:600;color:var(--ef-text, #1A2E24);">
+  <span style="font-size:13px;font-weight:600;color:var(--ef-text);">
     Posição de {html.escape(dia_ref_br)}
   </span>
-  <span style="display:inline-flex;align-items:center;padding:3px 10px;border-radius:999px;
-        font-size:12px;font-weight:500;background:{f_bg};color:{f_fg};border:1px solid {f_bd};">
+  <span class="{f_cls}" style="padding:3px 10px;font-size:12px;font-weight:500;">
     {html.escape(frescor['texto'])}
   </span>
 </div>
@@ -1401,9 +1471,9 @@ def _render_subaba_mensal(
                 if item.get("destaque"):
                     st.markdown(
                         f"""
-<div class="ef-kpi" style="border:1.5px solid #2D6A4F;background:rgba(45,106,79,0.06);">
-  <div class="ef-kpi-label" style="font-weight:700;color:#2D6A4F;">{html.escape(item['label'])}</div>
-  <div class="ef-kpi-value" style="color:#1A2E24;">{html.escape(item['value'])}</div>
+<div class="ef-kpi ef-kpi-destaque">
+  <div class="ef-kpi-label">{html.escape(item['label'])}</div>
+  <div class="ef-kpi-value">{html.escape(item['value'])}</div>
   <div class="ef-kpi-delta flat">{html.escape(str(item.get('delta') or ''))}</div>
 </div>
                         """,
@@ -1489,6 +1559,10 @@ def _render_subaba_patrimonio(
         fig_ev = construir_grafico_evolucao_patrimonial(df_ev, horizonte)
         st.plotly_chart(fig_ev, width="stretch")
 
+    dark = _theme_type() == "dark"
+    cores_pat = _cores_patrimonio(dark)
+    cor_label = CHART_LABEL_DARK if dark else CHART_LABEL_LIGHT
+
     c_div, c_rec = st.columns(2, gap="medium")
     with c_div:
         with ef_card():
@@ -1504,10 +1578,11 @@ def _render_subaba_patrimonio(
                         x=df_div_ord["Valor_num"],
                         y=df_div_ord["Credor"],
                         orientation="h",
-                        marker=dict(color=CORES_PATRIMONIO["Dívidas Totais"]),
+                        marker=dict(color=cores_pat["Dívidas Totais"]),
                         text=[f"{v} ({p})" for v, p in zip(df_div_ord["Saldo em aberto"], df_div_ord["%"])],
                         textposition="outside",
                         cliponaxis=False,
+                        textfont=dict(color=cor_label),
                         customdata=list(zip(df_div_ord["Saldo em aberto"], df_div_ord["%"])),
                         hovertemplate="<b>%{y}</b><br>%{customdata[0]} (%{customdata[1]})<extra></extra>",
                     )
@@ -1520,6 +1595,7 @@ def _render_subaba_patrimonio(
                     showlegend=False,
                     margin=dict(t=24, b=40, l=12, r=36),
                 )
+                _desativar_spikes_e_hover_unico(fig_div)
                 st.plotly_chart(fig_div, width="stretch")
                 st.dataframe(df_div[["Credor", "Saldo em aberto", "%"]], width="stretch", hide_index=True)
 
@@ -1537,10 +1613,11 @@ def _render_subaba_patrimonio(
                         x=df_rec_ord["Valor_num"],
                         y=df_rec_ord["Adquirente"],
                         orientation="h",
-                        marker=dict(color=CORES_PATRIMONIO["A Receber Total"]),
+                        marker=dict(color=cores_pat["A Receber Total"]),
                         text=[f"{v} ({p})" for v, p in zip(df_rec_ord["A Receber"], df_rec_ord["%"])],
                         textposition="outside",
                         cliponaxis=False,
+                        textfont=dict(color=cor_label),
                         customdata=list(zip(df_rec_ord["A Receber"], df_rec_ord["%"])),
                         hovertemplate="<b>%{y}</b><br>%{customdata[0]} (%{customdata[1]})<extra></extra>",
                     )
@@ -1553,6 +1630,7 @@ def _render_subaba_patrimonio(
                     showlegend=False,
                     margin=dict(t=24, b=40, l=12, r=36),
                 )
+                _desativar_spikes_e_hover_unico(fig_rec)
                 st.plotly_chart(fig_rec, width="stretch")
                 st.dataframe(df_rec[["Adquirente", "A Receber", "%"]], width="stretch", hide_index=True)
 

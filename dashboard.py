@@ -129,11 +129,24 @@ from src.report_executivo import (
 )
 from src.graficos_email import gerar_graficos_operacionais_email, matplotlib_disponivel
 from ui.theme import (
+    ACCENT,
+    AMBER,
+    BORDER,
+    CARD_DARK,
+    DANGER,
+    FOREST,
+    MINT,
+    MINT_SOFT,
+    MINT_SOFT_DARK,
+    TEXT,
+    TEXT_DARK,
+    _theme_type,
     inject_styles,
     aplicar_tema_plotly,
     mapa_cores_periodo,
     mapa_cores_status,
     estilo_linha_stenix,
+    hex_to_rgba,
 )
 from ui.sidebar import PAGINA_TITULOS, maybe_scroll_to_top, render_sidebar_nav
 from ui.filters_panel import render_context_bar, render_sidebar_resumo, render_topbar_filters
@@ -414,8 +427,18 @@ def _status_icon(status: str) -> str:
 
 def _estilizar_matriz_risco(matriz: pd.DataFrame, omissoes: pd.DataFrame, flutuacoes: pd.DataFrame, mes_ano: str):
     """Aplica destaque visual: omissões em amarelo; flutuações no mês atual em vermelho claro."""
-    # Pastéis + texto escuro: legível no Light e no Dark (células nativas do Streamlit).
-    bg_saldo, bg_omissao, bg_flut, fg = "#e8eef5", "#fff3cd", "#f8d7da", "#1F2937"
+    # Tokens da Paleta 6 + AMBER: legível no Light e no Dark.
+    dark = _theme_type() == "dark"
+    if dark:
+        bg_saldo = CARD_DARK
+        bg_omissao = hex_to_rgba(AMBER, 0.18)
+        bg_flut = hex_to_rgba(DANGER, 0.24)
+        fg = TEXT_DARK
+    else:
+        bg_saldo = MINT_SOFT
+        bg_omissao = hex_to_rgba(AMBER, 0.20)
+        bg_flut = hex_to_rgba(DANGER, 0.14)
+        fg = TEXT
 
     chaves_omissao = set()
     if omissoes is not None and not omissoes.empty and "fornecedor" in omissoes.columns:
@@ -551,7 +574,17 @@ def _estilizar_matriz_ax(matriz: pd.DataFrame, mes_destaque: str):
     if matriz is None or matriz.empty:
         return matriz
 
-    bg_saldo, bg_mes, bg_mes_saldo, fg = "#d9ead3", "#c6efce", "#a9d08e", "#1F2937"
+    dark = _theme_type() == "dark"
+    if dark:
+        bg_saldo = CARD_DARK
+        bg_mes = MINT_SOFT_DARK
+        bg_mes_saldo = hex_to_rgba(MINT, 0.22)
+        fg = TEXT_DARK
+    else:
+        bg_saldo = MINT_SOFT
+        bg_mes = hex_to_rgba(MINT, 0.28)
+        bg_mes_saldo = hex_to_rgba(ACCENT, 0.26)
+        fg = TEXT
 
     styler = matriz.style.format(_fmt_moeda_ax_contabil)
 
@@ -583,7 +616,17 @@ def _estilizar_matriz_ax_qtd(matriz: pd.DataFrame, mes_destaque: str):
     if matriz is None or matriz.empty:
         return matriz
 
-    bg_saldo, bg_mes, bg_multi, fg = "#e8eef5", "#c6efce", "#fff3cd", "#1F2937"
+    dark = _theme_type() == "dark"
+    if dark:
+        bg_saldo = CARD_DARK
+        bg_mes = MINT_SOFT_DARK
+        bg_multi = hex_to_rgba(AMBER, 0.20)
+        fg = TEXT_DARK
+    else:
+        bg_saldo = MINT_SOFT
+        bg_mes = hex_to_rgba(MINT, 0.25)
+        bg_multi = hex_to_rgba(AMBER, 0.22)
+        fg = TEXT
 
     styler = matriz.style.format(lambda v: "" if pd.isna(v) else f"{int(v)}")
 
@@ -1601,9 +1644,9 @@ def _montar_graficos_bi_email(df_historico, df_mes, df_anterior, periodo_selecio
             titulo_safe = html.escape(str(titulo))
             itens_html.append(
                 f"<div style='page-break-inside:avoid;margin-bottom:14px;'>"
-                f"<p style='margin:10px 0 4px 0;font-weight:600;color:#1B4332;font-size:13px;'>{titulo_safe}</p>"
+                f"<p style='margin:10px 0 4px 0;font-weight:600;color:{FOREST};font-size:13px;'>{titulo_safe}</p>"
                 f"<img src='cid:{cid_ref}' alt='Gráfico {i}' "
-                f"style='width:100%;max-width:760px;height:auto;border:1px solid #D9E2DE;border-radius:6px;' />"
+                f"style='width:100%;max-width:760px;height:auto;border:1px solid {BORDER};border-radius:6px;' />"
                 f"</div>"
             )
             n_ok += 1
@@ -1626,9 +1669,9 @@ def _montar_graficos_bi_email(df_historico, df_mes, df_anterior, periodo_selecio
             titulo_safe = html.escape(str(titulo))
             itens_html.append(
                 f"<div style='page-break-inside:avoid;margin-bottom:14px;'>"
-                f"<p style='margin:10px 0 4px 0;font-weight:600;color:#1B4332;font-size:13px;'>{titulo_safe}</p>"
+                f"<p style='margin:10px 0 4px 0;font-weight:600;color:{FOREST};font-size:13px;'>{titulo_safe}</p>"
                 f"<img src='cid:{cid_ref}' alt='{titulo_safe}' "
-                f"style='width:100%;max-width:760px;height:auto;border:1px solid #D9E2DE;border-radius:6px;' />"
+                f"style='width:100%;max-width:760px;height:auto;border:1px solid {BORDER};border-radius:6px;' />"
                 f"</div>"
             )
             n_ok += 1
@@ -1637,8 +1680,8 @@ def _montar_graficos_bi_email(df_historico, df_mes, df_anterior, periodo_selecio
         return ("", [], 0)
 
     cabecalho = (
-        '<h3 style="color:#1B4332;font-size:15px;margin:20px 0 8px 0;'
-        'border-bottom:2px solid #2D6A4F;padding-bottom:4px;page-break-after:avoid;">Gráficos BI</h3>'
+        f'<h3 style="color:{FOREST};font-size:15px;margin:20px 0 8px 0;'
+        f'border-bottom:2px solid {FOREST};padding-bottom:4px;page-break-after:avoid;">Gráficos BI</h3>'
     )
     primeiro_bloco = f"<div style='page-break-inside:avoid;'>\n{cabecalho}\n{itens_html[0]}\n</div>"
     html_bloco = "\n".join([primeiro_bloco, *itens_html[1:]])

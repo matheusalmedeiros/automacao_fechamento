@@ -10,7 +10,97 @@ import streamlit as st
 from ui.caixa_metrics import df_dre_mes, grupo_macro, totais_mes, totais_operacionais_mes
 from ui.components import _esc_md, ef_card, kpi_card, section_header
 from ui.export_excel import download_excel_button
-from ui.theme import ACCENT, DANGER, FOREST, MINT, aplicar_tema_plotly
+from ui.theme import (
+    ACCENT,
+    AMBER,
+    DANGER,
+    FOREST,
+    MINT,
+    MINT_BRIGHT,
+    MUTED,
+    MUTED_DARK,
+    _theme_type,
+    aplicar_tema_plotly,
+    hex_to_rgba,
+)
+
+
+def _desativar_spikes_e_hover_unico(fig) -> None:
+    fig.update_layout(hovermode="closest")
+    fig.update_xaxes(showspikes=False)
+    fig.update_yaxes(showspikes=False)
+
+
+def construir_fig_despesas_caixa(df_desp_op: pd.DataFrame, fmt_br: Callable):
+    dark = _theme_type() == "dark"
+    df_plot_d = df_desp_op.sort_values("Valor Abs", ascending=False)
+    cor_desp = hex_to_rgba(DANGER, 0.82) if dark else DANGER
+    fig_desp = px.bar(
+        df_plot_d,
+        x="Macro_Categoria",
+        y="Valor Abs",
+        text=df_plot_d["Valor Abs"].apply(lambda x: fmt_br(x, prefix="R$ ", precision=2)),
+        title="",
+        color_discrete_sequence=[cor_desp],
+    )
+    fig_desp.update_traces(textposition="outside", cliponaxis=False)
+    aplicar_tema_plotly(fig_desp)
+    fig_desp.update_layout(xaxis_tickangle=-45, yaxis_title="Valor (R$)", xaxis_title="")
+    _desativar_spikes_e_hover_unico(fig_desp)
+    return fig_desp
+
+
+def construir_fig_entradas_caixa(df_ent: pd.DataFrame, fmt_br: Callable):
+    dark = _theme_type() == "dark"
+    df_plot_e = _agrupar_entradas(df_ent)
+    df_plot_e = df_plot_e.sort_values("Valor (R$)", ascending=True)
+    max_ent = float(df_plot_e["Valor (R$)"].max()) if not df_plot_e.empty else 0.0
+    fig_ent = px.bar(
+        df_plot_e,
+        x="Valor (R$)",
+        y="Macro_Categoria",
+        color="Grupo",
+        orientation="h",
+        text=df_plot_e["Valor (R$)"].apply(lambda x: fmt_br(x, prefix="R$ ", precision=2)),
+        title="",
+        color_discrete_map={
+            "Operacional": MINT_BRIGHT if dark else FOREST,
+            "Abaixo do EBITDA": AMBER,
+            "Não operacional": MINT if dark else ACCENT,
+            "Ajuste/Estorno": MUTED_DARK if dark else MUTED,
+        },
+    )
+    fig_ent.update_traces(textposition="outside", cliponaxis=False)
+    aplicar_tema_plotly(fig_ent)
+    if max_ent > 0:
+        fig_ent.update_xaxes(range=[0, max_ent * 1.28])
+    fig_ent.update_layout(
+        xaxis_title="Valor (R$)",
+        yaxis_title="",
+        margin=dict(t=40, l=10, r=125, b=40),
+        height=max(360, 28 * len(df_plot_e) + 80),
+    )
+    _desativar_spikes_e_hover_unico(fig_ent)
+    return fig_ent
+
+
+def construir_fig_comparativo_caixa(df_cmp: pd.DataFrame, fmt_br: Callable):
+    dark = _theme_type() == "dark"
+    cores_cmp = [MINT_BRIGHT, ACCENT] if dark else [FOREST, MINT]
+    fig_cmp = px.bar(
+        df_cmp,
+        x="Métrica",
+        y="Valor",
+        color="Período",
+        barmode="group",
+        text=df_cmp["Valor"].apply(lambda x: fmt_br(x, prefix="R$ ", precision=2)),
+        color_discrete_sequence=cores_cmp,
+    )
+    fig_cmp.update_traces(textposition="outside", cliponaxis=False)
+    aplicar_tema_plotly(fig_cmp)
+    fig_cmp.update_layout(yaxis_title="Valor (R$)", xaxis_title="", margin=dict(t=90))
+    _desativar_spikes_e_hover_unico(fig_cmp)
+    return fig_cmp
 
 TIP_EBITDA = (
     "Resultado operacional de caixa (Entradas Op. − Saídas Op.). "
@@ -227,18 +317,7 @@ def render_caixa(
         if df_desp_op.empty:
             st.info("Sem despesas operacionais classificadas no mês base.")
         else:
-            df_plot_d = df_desp_op.sort_values("Valor Abs", ascending=False)
-            fig_desp = px.bar(
-                df_plot_d,
-                x="Macro_Categoria",
-                y="Valor Abs",
-                text=df_plot_d["Valor Abs"].apply(lambda x: fmt_br(x, prefix="R$ ", precision=2)),
-                title="",
-                color_discrete_sequence=[DANGER],
-            )
-            fig_desp.update_traces(textposition="outside", cliponaxis=False)
-            fig_desp.update_layout(xaxis_tickangle=-45, yaxis_title="Valor (R$)", xaxis_title="")
-            aplicar_tema_plotly(fig_desp)
+            fig_desp = construir_fig_despesas_caixa(df_desp_op, fmt_br)
             st.plotly_chart(fig_desp, width="stretch")
 
     # --- 2) Entradas — barras horizontais + Outros ---
@@ -248,34 +327,7 @@ def render_caixa(
         if df_ent.empty:
             st.info("Sem entradas classificadas no mês base.")
         else:
-            df_plot_e = _agrupar_entradas(df_ent)
-            df_plot_e = df_plot_e.sort_values("Valor (R$)", ascending=True)
-            max_ent = float(df_plot_e["Valor (R$)"].max()) if not df_plot_e.empty else 0.0
-            fig_ent = px.bar(
-                df_plot_e,
-                x="Valor (R$)",
-                y="Macro_Categoria",
-                color="Grupo",
-                orientation="h",
-                text=df_plot_e["Valor (R$)"].apply(lambda x: fmt_br(x, prefix="R$ ", precision=2)),
-                title="",
-                color_discrete_map={
-                    "Operacional": ACCENT,
-                    "Abaixo do EBITDA": "#D97706",
-                    "Não operacional": "#2563EB",
-                    "Ajuste/Estorno": "#6B7280",
-                },
-            )
-            fig_ent.update_traces(textposition="outside", cliponaxis=False)
-            if max_ent > 0:
-                fig_ent.update_xaxes(range=[0, max_ent * 1.28])
-            fig_ent.update_layout(
-                xaxis_title="Valor (R$)",
-                yaxis_title="",
-                margin=dict(t=40, l=10, r=125, b=40),
-                height=max(360, 28 * len(df_plot_e) + 80),
-            )
-            aplicar_tema_plotly(fig_ent)
+            fig_ent = construir_fig_entradas_caixa(df_ent, fmt_br)
             st.plotly_chart(fig_ent, width="stretch")
 
     # --- 3) Comparativo total (só se houver cmp) ---
@@ -292,18 +344,7 @@ def render_caixa(
                 {"Período": mes_cmp, "Métrica": "Saldo Líquido", "Valor": op_cmp["saldo_liquido"]},
             ]
             df_cmp = pd.DataFrame(rows)
-            fig_cmp = px.bar(
-                df_cmp,
-                x="Métrica",
-                y="Valor",
-                color="Período",
-                barmode="group",
-                text=df_cmp["Valor"].apply(lambda x: fmt_br(x, prefix="R$ ", precision=2)),
-                color_discrete_sequence=[FOREST, MINT],
-            )
-            fig_cmp.update_traces(textposition="outside", cliponaxis=False)
-            fig_cmp.update_layout(yaxis_title="Valor (R$)", xaxis_title="", margin=dict(t=90))
-            aplicar_tema_plotly(fig_cmp)
+            fig_cmp = construir_fig_comparativo_caixa(df_cmp, fmt_br)
             st.plotly_chart(fig_cmp, width="stretch")
 
     # --- Tabela mês base ---

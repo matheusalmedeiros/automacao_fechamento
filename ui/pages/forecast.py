@@ -1210,16 +1210,15 @@ def construir_fig_sankey_forecast(proj: Dict[str, Any]) -> go.Figure:
     dark = _theme_type() == "dark"
     cor_rob = MINT if dark else FOREST
     cor_mc = MINT_BRIGHT if dark else ACCENT
-    cor_gv = _hex_to_rgba(DANGER, 0.78) if dark else MUTED
+    cor_gv = _hex_to_rgba(DANGER, 0.78) if dark else DANGER
     cor_gf = AMBER
-    cor_pos_eb = AMBER if dark else DANGER
+    cor_pos_eb = AMBER
     cor_alerta = AMBER if dark else DANGER
     cor_label = CHART_LABEL_DARK if dark else CHART_LABEL_LIGHT
-    cor_borda = BORDER_DARK if dark else BORDER
-    cor_ribbon_pos = _hex_to_rgba(MINT, 0.36 if dark else 0.48)
-    cor_ribbon_gv = _hex_to_rgba(DANGER, 0.35) if dark else _hex_to_rgba(MUTED, 0.28)
-    cor_ribbon_gf = _hex_to_rgba(AMBER, 0.32)
-    cor_ribbon_peb = _hex_to_rgba(AMBER, 0.28) if dark else _hex_to_rgba(DANGER, 0.30)
+    cor_ribbon_pos = _hex_to_rgba(MINT, 0.36 if dark else 0.42)
+    cor_ribbon_gv = _hex_to_rgba(DANGER, 0.35 if dark else 0.22)
+    cor_ribbon_gf = _hex_to_rgba(AMBER, 0.32 if dark else 0.28)
+    cor_ribbon_peb = _hex_to_rgba(AMBER, 0.28 if dark else 0.26)
 
     rob = float(proj.get("rob_fc") or 0.0)
     if rob <= 0.01:
@@ -1378,7 +1377,7 @@ def construir_fig_sankey_forecast(proj: Dict[str, Any]) -> go.Figure:
             node=dict(
                 pad=28,
                 thickness=18,
-                line=dict(color=cor_borda, width=0.6),
+                line=dict(width=0),
                 label=[""] * len(node_colors),
                 color=node_colors,
                 x=node_x,
@@ -1408,9 +1407,21 @@ def construir_fig_sankey_forecast(proj: Dict[str, Any]) -> go.Figure:
         font=dict(color=cor_label, size=11, family="Segoe UI, Helvetica Neue, Arial, sans-serif"),
     )
     fig.data[0].update(
-        node=dict(label=[""] * len(node_colors), hovertemplate="%{customdata}<extra></extra>"),
+        node=dict(
+            label=[""] * len(node_colors),
+            line=dict(width=0),
+            hovertemplate="%{customdata}<extra></extra>",
+        ),
         link=dict(hovertemplate="%{customdata}<extra></extra>"),
     )
+
+    def _cor_texto_ann(cor_no: str) -> str:
+        if cor_no == cor_gv:
+            return TEXT_DARK if dark else DANGER
+        if cor_no == AMBER:
+            return AMBER if dark else TEXT
+        return cor_no
+
     for spec in ann_specs:
         fig.add_annotation(
             x=spec["x"],
@@ -1422,7 +1433,7 @@ def construir_fig_sankey_forecast(proj: Dict[str, Any]) -> go.Figure:
             align=spec["align"],
             text=spec["text"],
             showarrow=False,
-            font=dict(color=cor_label if spec["cor"] == cor_gv else spec["cor"], size=11),
+            font=dict(color=_cor_texto_ann(spec["cor"]), size=11),
         )
     _desativar_spikes_e_hover_unico(fig)
     return fig

@@ -46,6 +46,8 @@ from ui.theme import (
     ACCENT,
     BORDER,
     BORDER_DARK,
+    CARD,
+    CARD_DARK,
     CHART_LABEL_DARK,
     CHART_LABEL_LIGHT,
     DANGER,
@@ -53,11 +55,33 @@ from ui.theme import (
     FOREST,
     MINT,
     MINT_BRIGHT,
+    MINT_SOFT,
+    MINT_SOFT_DARK,
     MUTED,
     MUTED_DARK,
+    TEXT,
+    TEXT_DARK,
     _theme_type,
     aplicar_tema_plotly,
 )
+
+LENTE_SANKEY = "Fluxo (Sankey)"
+LENTE_REGUA = "Régua de Degraus"
+LENTE_SENSIBILIDADE = "Sensibilidade"
+LENTE_PONTE = "Ponte do Lucro"
+LENTES_COCKPIT_FORECAST: Tuple[str, ...] = (
+    LENTE_SANKEY,
+    LENTE_REGUA,
+    LENTE_SENSIBILIDADE,
+    LENTE_PONTE,
+)
+
+
+def _hex_to_rgba(hex_color: str, alpha: float) -> str:
+    """Converte token #RRGGBB da Paleta 6 em rgba(...) sem hex literal."""
+    h = str(hex_color).lstrip("#")
+    r, g, b = int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
+    return f"rgba({r},{g},{b},{alpha:.2f})"
 
 TIP_ROB = (
     "Receita operacional bruta projetada para o mês cheio. "
@@ -674,8 +698,532 @@ def construir_hero_cockpit_html(proj: Dict[str, Any], dias_uteis_mes: float) -> 
     return [c1, c2, c3, c4]
 
 
-def construir_fig_waterfall_forecast(proj: Dict[str, Any]) -> go.Figure:
-    """Ponte de Resultado do Mês (Plotly Waterfall, Paleta 6 estrita)."""
+def construir_fig_sankey_forecast(proj: Dict[str, Any]) -> go.Figure:
+    """Opção 1 (Padrão): Fluxo contínuo horizontal ROB → Lucro Líquido (go.Sankey, Paleta 6)."""
+    dark = _theme_type() == "dark"
+    cor_rob = MINT if dark else FOREST
+    cor_pos = MINT_BRIGHT if dark else ACCENT
+    cor_custo_op = MUTED_DARK if dark else MUTED
+    cor_custo_fix = DELTA_NEG_DARK if dark else MUTED
+    cor_pos_eb = DELTA_NEG_DARK if dark else DANGER
+    cor_alerta = DELTA_NEG_DARK if dark else DANGER
+    cor_label = CHART_LABEL_DARK if dark else CHART_LABEL_LIGHT
+    cor_borda = BORDER_DARK if dark else BORDER
+
+    rob = float(proj.get("rob_fc") or 0.0)
+    if rob <= 0.01:
+        fig_vazia = go.Figure()
+        fig_vazia.add_annotation(
+            text="Sem receita projetada para exibir o fluxo.",
+            xref="paper",
+            yref="paper",
+            x=0.5,
+            y=0.5,
+            showarrow=False,
+            font=dict(color=cor_label, size=13),
+        )
+        fig_vazia.update_layout(height=364, xaxis=dict(visible=False), yaxis=dict(visible=False))
+        aplicar_tema_plotly(fig_vazia)
+        fig_vazia.update_layout(margin=dict(t=24, b=24, l=12, r=12))
+        return fig_vazia
+
+    gv_abs = abs(float(proj.get("gasto_variavel_com_deducoes_fc") or 0.0))
+    mc = float(proj.get("mc_fc") or 0.0)
+    gf_abs = abs(float(proj.get("gasto_fixo_total_fc") or 0.0))
+    ebitda = float(proj.get("ebitda_fc") or 0.0)
+    pos_eb = float(proj.get("pos_ebitda_fc") or 0.0)
+    ll = float(proj.get("lucro_liquido_fc") or 0.0)
+
+    def _lbl(nome: str, val: float) -> str:
+        pct = (abs(val) / rob * 100.0) if rob > 1e-9 else 0.0
+        return f"{nome}<br>{fmt_moeda_compacta(val, com_prefixo=True)} · {_pct_fmt(pct)}"
+
+    labels: List[str] = []
+    node_colors: List[str] = []
+    node_hovers: List[str] = []
+    node_x: List[float] = []
+    node_y: List[float] = []
+    sources: List[int] = []
+    targets: List[int] = []
+    values: List[float] = []
+    link_colors: List[str] = []
+    link_hovers: List[str] = []
+
+    def _add_node(nome: str, val: float, cor: str, x: float, y: float, desc: str) -> int:
+        idx = len(labels)
+        labels.append(_lbl(nome, val))
+        node_colors.append(cor)
+        pct = (val / rob * 100.0) if rob > 1e-9 else 0.0
+        node_hovers.append(f"<b>{desc}</b><br>{fmt_moeda_tesouraria(val)} ({_pct_fmt(pct)} da ROB)")
+        node_x.append(x)
+        node_y.append(y)
+        return idx
+
+    def _add_link(s: int, t: int, val: float, cor_base: str, desc: str) -> None:
+        if val <= 0.01:
+            return
+        pct = (val / rob * 100.0) if rob > 1e-9 else 0.0
+        sources.append(s)
+        targets.append(t)
+        values.append(round(float(val), 2))
+        link_colors.append(_hex_to_rgba(cor_base, 0.34 if dark else 0.30))
+        link_hovers.append(f"{desc}: {fmt_moeda_tesouraria(val)} ({_pct_fmt(pct)} da ROB)")
+
+    # Nível 0 — ROB
+    n_rob = _add_node("ROB", rob, cor_rob, 0.01, 0.42, "Receita Operacional Bruta")
+
+    # Caso extremo: MC <= 0 (Gasto Variável excede ROB)
+    if mc <= 0.01:
+        n_gv = _add_node("Gasto Variável", -gv_abs, cor_custo_op, 0.55, 0.50, "Gasto Variável (incl. Deduções)")
+        _add_link(n_rob, n_gv, rob, cor_custo_op, "ROB → Gasto Variável")
+        if abs(mc) > 0.01:
+            n_def_mc = _add_node("Déficit de Margem", mc, cor_alerta, 0.01, 0.85, "Déficit de Margem de Contribuição")
+            _add_link(n_def_mc, n_gv, abs(mc), cor_alerta, "Déficit de Margem → Gasto Variável")
+    else:
+        n_mc = _add_node("Margem Contrib.", mc, cor_pos, 0.34, 0.32, "Margem de Contribuição")
+        n_gv = _add_node("Gasto Variável", -gv_abs, cor_custo_op, 0.34, 0.82, "Gasto Variável (incl. Deduções)")
+        _add_link(n_rob, n_mc, mc, cor_pos, "ROB → Margem de Contribuição")
+        _add_link(n_rob, n_gv, gv_abs, cor_custo_op, "ROB → Gasto Variável")
+
+        # Nível 2 — EBITDA / Gasto Fixo (com tratamento de Déficit Operacional se EBITDA <= 0)
+        if ebitda <= 0.01:
+            n_gf = _add_node("Gasto Fixo", -gf_abs, cor_custo_fix, 0.67, 0.55, "Custos e Despesas Fixos")
+            _add_link(n_mc, n_gf, mc, cor_custo_fix, "Margem Contrib. → Gasto Fixo")
+            if abs(ebitda) > 0.01:
+                n_def_op = _add_node(
+                    "Déficit Operacional",
+                    ebitda,
+                    cor_alerta,
+                    0.34,
+                    0.96,
+                    "Déficit Operacional (EBITDA negativo)",
+                )
+                _add_link(n_def_op, n_gf, abs(ebitda), cor_alerta, "Déficit Operacional → Gasto Fixo")
+            if pos_eb < -0.01:
+                n_prej_pos = _add_node(
+                    "Prejuízo Pós-EBITDA",
+                    pos_eb,
+                    cor_alerta,
+                    0.67,
+                    0.92,
+                    "Prejuízo gerado após EBITDA (Depr./Fin./IR)",
+                )
+                n_pos = _add_node("Depr./Fin./IR", pos_eb, cor_pos_eb, 0.99, 0.92, "Depr. / Res. Fin. / IRPJ-CSLL")
+                _add_link(n_prej_pos, n_pos, abs(pos_eb), cor_pos_eb, "Pós-EBITDA → Depr./Fin./IR")
+        else:
+            n_eb = _add_node("EBITDA", ebitda, cor_rob, 0.67, 0.25, "EBITDA Projetado")
+            n_gf = _add_node("Gasto Fixo", -gf_abs, cor_custo_fix, 0.67, 0.78, "Custos e Despesas Fixos")
+            _add_link(n_mc, n_eb, ebitda, cor_rob, "Margem Contrib. → EBITDA")
+            _add_link(n_mc, n_gf, gf_abs, cor_custo_fix, "Margem Contrib. → Gasto Fixo")
+
+            # Nível 3 — Lucro Líquido / Depr./Fin./IR
+            if ll > 0.01 and pos_eb <= 0.01:
+                n_ll = _add_node("Lucro Líquido", ll, cor_pos, 0.99, 0.16, "Lucro Líquido Projetado")
+                _add_link(n_eb, n_ll, ll, cor_pos, "EBITDA → Lucro Líquido")
+                if abs(pos_eb) > 0.01:
+                    n_pos = _add_node("Depr./Fin./IR", pos_eb, cor_pos_eb, 0.99, 0.56, "Depr. / Res. Fin. / IRPJ-CSLL")
+                    _add_link(n_eb, n_pos, abs(pos_eb), cor_pos_eb, "EBITDA → Depr./Fin./IR")
+            elif ll > 0.01 and pos_eb > 0.01:
+                n_rf = _add_node("Res. Fin. Líq. (+)", pos_eb, cor_pos, 0.67, 0.04, "Resultado Financeiro Líquido Positivo")
+                n_ll = _add_node("Lucro Líquido", ll, cor_pos, 0.99, 0.18, "Lucro Líquido Projetado")
+                _add_link(n_eb, n_ll, ebitda, cor_pos, "EBITDA → Lucro Líquido")
+                _add_link(n_rf, n_ll, pos_eb, cor_pos, "Res. Fin. Líq. (+) → Lucro Líquido")
+            else:
+                # EBITDA > 0 e Lucro Líquido <= 0
+                n_pos = _add_node("Depr./Fin./IR", pos_eb, cor_pos_eb, 0.99, 0.42, "Depr. / Res. Fin. / IRPJ-CSLL")
+                _add_link(n_eb, n_pos, ebitda, cor_pos_eb, "EBITDA → Depr./Fin./IR")
+                if abs(ll) > 0.01:
+                    n_prej = _add_node("Prejuízo Líquido", ll, cor_alerta, 0.67, 0.54, "Prejuízo Líquido Projetado")
+                    _add_link(n_prej, n_pos, abs(ll), cor_alerta, "Prejuízo Líquido → Depr./Fin./IR")
+
+    fig = go.Figure(
+        go.Sankey(
+            arrangement="snap",
+            valueformat=",.2f",
+            node=dict(
+                pad=22,
+                thickness=16,
+                line=dict(color=cor_borda, width=0.8),
+                label=labels,
+                color=node_colors,
+                x=node_x,
+                y=node_y,
+                customdata=node_hovers,
+                hovertemplate="%{customdata}<extra></extra>",
+            ),
+            link=dict(
+                source=sources,
+                target=targets,
+                value=values,
+                color=link_colors,
+                customdata=link_hovers,
+                hovertemplate="%{customdata}<extra></extra>",
+            ),
+            textfont=dict(
+                color=cor_label,
+                size=11,
+                family="Segoe UI, Helvetica Neue, Arial, sans-serif",
+            ),
+        )
+    )
+    fig.update_layout(height=364)
+    aplicar_tema_plotly(fig)
+    fig.update_layout(
+        margin=dict(t=22, b=18, l=12, r=12),
+        font=dict(color=cor_label, size=11, family="Segoe UI, Helvetica Neue, Arial, sans-serif"),
+    )
+    fig.data[0].update(
+        node=dict(hovertemplate="%{customdata}<extra></extra>"),
+        link=dict(hovertemplate="%{customdata}<extra></extra>"),
+    )
+    return fig
+
+
+def construir_fig_regua_degraus(
+    proj: Dict[str, Any],
+    pe: Dict[str, Any],
+    *,
+    dias_uteis_mes: float = 21.8,
+) -> go.Figure:
+    """Opção 2: Régua de Degraus / Termômetro horizontal de faturamento (Bullet chart)."""
+    dark = _theme_type() == "dark"
+    cor_label = CHART_LABEL_DARK if dark else CHART_LABEL_LIGHT
+    cor_muted = MUTED_DARK if dark else MUTED
+    cor_barra = MINT if dark else FOREST
+    cor_meta = MINT_BRIGHT if dark else ACCENT
+    cor_alerta = DELTA_NEG_DARK
+    cor_prej = DELTA_NEG_DARK if dark else DANGER
+    cor_borda = BORDER_DARK if dark else BORDER
+
+    rob_fc = max(0.0, float(proj.get("rob_fc") or 0.0))
+    meta_pct = float(proj.get("meta_margem_liquida_pct") or DEFAULT_META_MARGEM_LIQUIDA)
+    pe_eb = pe.get("pe_ebitda_mes")
+    pe_ll = pe.get("pe_lucro_mes")
+
+    degraus_map = {str(d.get("codigo") or ""): d for d in (pe.get("degraus") or []) if d.get("viavel")}
+    meta_alvo_rec = None
+    for d in degraus_map.values():
+        if abs(float(d.get("meta_pct") or 0.0) - meta_pct) < 1e-4 and d.get("receita_necessaria") is not None:
+            meta_alvo_rec = float(d["receita_necessaria"])
+            break
+    meta_10_rec = None
+    for d in degraus_map.values():
+        if abs(float(d.get("meta_pct") or 0.0) - 10.0) < 1e-4 and abs(meta_pct - 10.0) > 1e-3 and d.get("receita_necessaria") is not None:
+            meta_10_rec = float(d["receita_necessaria"])
+            break
+
+    marcos_vals = [v for v in (rob_fc, pe_eb, pe_ll, meta_alvo_rec, meta_10_rec) if v is not None and v > 0]
+    x_max = max(marcos_vals) * 1.18 if marcos_vals else 100.0
+
+    # Faixas de fundo (termômetro de 4 zonas)
+    z1 = float(pe_eb) if pe_eb is not None else x_max * 0.45
+    z2 = float(pe_ll) if pe_ll is not None else max(z1, x_max * 0.55)
+    z3 = float(meta_alvo_rec) if meta_alvo_rec is not None else max(z2, x_max * 0.78)
+    z1, z2, z3 = min(z1, x_max), min(max(z1, z2), x_max), min(max(z2, z3), x_max)
+
+    fig = go.Figure()
+    fig.add_trace(
+        go.Bar(
+            name="Forecast Atual",
+            x=[rob_fc],
+            y=["ROB Mensal"],
+            orientation="h",
+            width=[0.30],
+            marker=dict(color=cor_barra, line=dict(width=0)),
+            hovertext=[f"<b>Forecast Atual</b><br>{fmt_moeda_tesouraria(rob_fc)} ({fmt_moeda_tesouraria(rob_fc / max(dias_uteis_mes, 0.1))}/DU)"],
+            hovertemplate="%{hovertext}<extra></extra>",
+        )
+    )
+    fig.update_layout(height=364, showlegend=False)
+    aplicar_tema_plotly(fig)
+    for tr in fig.data:
+        tr.update(hovertemplate="%{hovertext}<extra></extra>")
+
+    zonas = [
+        (0.0, z1, _hex_to_rgba(DANGER if not dark else DELTA_NEG_DARK, 0.12 if not dark else 0.16), "Prejuízo Op."),
+        (z1, z2, _hex_to_rgba(DELTA_NEG_DARK, 0.18 if not dark else 0.22), "EBITDA+ / LL−"),
+        (z2, z3, _hex_to_rgba(MINT, 0.20 if not dark else 0.12), "Lucro Positivo"),
+        (z3, x_max, _hex_to_rgba(ACCENT if not dark else MINT_BRIGHT, 0.20 if not dark else 0.16), "Acima da Meta"),
+    ]
+    for x0, x1, fill_rgba, nome_z in zonas:
+        if x1 <= x0:
+            continue
+        fig.add_shape(
+            type="rect",
+            xref="x",
+            yref="paper",
+            x0=x0,
+            x1=x1,
+            y0=0.30,
+            y1=0.68,
+            fillcolor=fill_rgba,
+            line=dict(width=0),
+            layer="below",
+        )
+        if (x1 - x0) / x_max >= 0.09:
+            fig.add_annotation(
+                x=(x0 + x1) / 2.0,
+                y=0.22,
+                xref="x",
+                yref="paper",
+                text=nome_z,
+                showarrow=False,
+                font=dict(color=cor_muted, size=10),
+            )
+
+    # Marcadores verticais com escalonamento anti-sobreposição
+    marcos: List[Tuple[float, str, str, bool]] = []
+    if pe_eb is not None:
+        marcos.append((float(pe_eb), f"PE EBITDA<br>{fmt_moeda_compacta(pe_eb, com_prefixo=True)}", cor_alerta, False))
+    if pe_ll is not None:
+        marcos.append((float(pe_ll), f"PE Lucro<br>{fmt_moeda_compacta(pe_ll, com_prefixo=True)}", cor_prej, False))
+    marcos.append((rob_fc, f"Forecast<br>{fmt_moeda_compacta(rob_fc, com_prefixo=True)}", cor_barra, True))
+    if meta_alvo_rec is not None:
+        marcos.append((meta_alvo_rec, f"Meta {_pct_fmt(meta_pct)}<br>{fmt_moeda_compacta(meta_alvo_rec, com_prefixo=True)}", cor_meta, True))
+    if meta_10_rec is not None:
+        marcos.append((meta_10_rec, f"Meta 10%<br>{fmt_moeda_compacta(meta_10_rec, com_prefixo=True)}", cor_muted, False))
+
+    marcos.sort(key=lambda m: m[0])
+    alturas_topo = [0.80, 0.94]
+    alturas_base = [0.10, -0.02]
+    t_idx, b_idx = 0, 0
+    ult_x_topo, ult_x_base = -1e18, -1e18
+
+    for val, lbl, cor_m, eh_dest in marcos:
+        fig.add_shape(
+            type="line",
+            xref="x",
+            yref="paper",
+            x0=val,
+            x1=val,
+            y0=0.28,
+            y1=0.70,
+            line=dict(color=cor_m, width=3.0 if eh_dest else 2.0, dash="solid" if eh_dest else "dot"),
+        )
+        # Alterna cima/baixo quando marcos ficam próximos (< 14% da escala)
+        perto_topo = (val - ult_x_topo) < x_max * 0.14
+        perto_base = (val - ult_x_base) < x_max * 0.14
+        if not perto_topo and (eh_dest or perto_base):
+            y_pos = alturas_topo[0]
+            ult_x_topo = val
+            t_idx = 1
+        elif perto_topo and not perto_base:
+            y_pos = alturas_base[0]
+            ult_x_base = val
+            b_idx = 1
+        elif eh_dest:
+            y_pos = alturas_topo[t_idx % 2]
+            ult_x_topo = val
+            t_idx += 1
+        else:
+            y_pos = alturas_base[b_idx % 2]
+            ult_x_base = val
+            b_idx += 1
+        fig.add_annotation(
+            x=val,
+            y=y_pos,
+            xref="x",
+            yref="paper",
+            text=f"<b>{lbl}</b>" if eh_dest else lbl,
+            showarrow=False,
+            font=dict(color=cor_m if eh_dest else cor_label, size=10),
+            align="center",
+        )
+
+    # Chamada do gap Forecast -> Meta Alvo
+    if meta_alvo_rec is not None:
+        gap = meta_alvo_rec - rob_fc
+        if gap > 0.01:
+            gap_txt = f"Gap p/ Meta {_pct_fmt(meta_pct)}: +{fmt_moeda_tesouraria(gap)} ({fmt_moeda_tesouraria(gap / max(dias_uteis_mes, 0.1))}/DU)"
+            gap_cor = cor_prej
+        else:
+            gap_txt = f"Meta {_pct_fmt(meta_pct)} superada em +{fmt_moeda_tesouraria(abs(gap))}"
+            gap_cor = cor_meta
+        fig.add_annotation(
+            x=0.5,
+            y=1.08,
+            xref="paper",
+            yref="paper",
+            text=f"<b>{gap_txt}</b>",
+            showarrow=False,
+            font=dict(color=gap_cor, size=11),
+            bgcolor=_hex_to_rgba(CARD_DARK if dark else CARD, 0.90),
+            bordercolor=cor_borda,
+            borderwidth=1,
+            borderpad=4,
+        )
+
+    fig.update_layout(
+        margin=dict(t=46, b=46, l=18, r=18),
+        xaxis=dict(range=[0.0, x_max], showgrid=True, tickprefix="R$ ", zeroline=False),
+        yaxis=dict(visible=False, range=[-0.6, 0.6]),
+    )
+    return fig
+
+
+def construir_fig_sensibilidade_lucro(
+    proj: Dict[str, Any],
+    pe: Dict[str, Any],
+    *,
+    aliquota_ir_pct: float = DEFAULT_ALIQUOTA_IR_CSLL_LUCRO_REAL,
+    modo_ir: str = "LUCRO_REAL",
+) -> go.Figure:
+    """Opção 3: Curva de sensibilidade ROB × Lucro Líquido (com inflexão Lucro Real 34%)."""
+    dark = _theme_type() == "dark"
+    cor_linha = MINT_BRIGHT if dark else FOREST
+    cor_lucro = MINT if dark else ACCENT
+    cor_prej = DELTA_NEG_DARK if dark else DANGER
+    cor_label = CHART_LABEL_DARK if dark else CHART_LABEL_LIGHT
+    cor_muted = MUTED_DARK if dark else MUTED
+    cor_borda = BORDER_DARK if dark else BORDER
+
+    mc_frac = float(proj.get("mc_pct_rob") or 0.0) / 100.0
+    fixo_abs = abs(float(proj.get("gasto_fixo_total_fc") or 0.0))
+    depr_abs = abs(float(proj.get("depreciacao_fc") or 0.0))
+    res_fin = float(proj.get("resultado_financeiro_fc") or 0.0)
+    base_contabil = max(0.0, fixo_abs + depr_abs - res_fin)
+    ir_frac = min(max(float(aliquota_ir_pct) / 100.0, 0.0), 0.99)
+    rob_fc = float(proj.get("rob_fc") or 0.0)
+    meta_pct = float(proj.get("meta_margem_liquida_pct") or DEFAULT_META_MARGEM_LIQUIDA)
+
+    def _ll_para_rob(r: float) -> float:
+        lair = r * mc_frac - base_contabil
+        if modo_ir == "LUCRO_REAL":
+            ir = max(0.0, lair) * ir_frac
+        else:
+            ir = max(0.0, r) * ir_frac
+        return lair - ir
+
+    pe_ll = pe.get("pe_lucro_mes")
+    if pe_ll is None and mc_frac > 1e-9:
+        pe_ll = base_contabil / mc_frac
+    meta_alvo_rec = None
+    for d in (pe.get("degraus") or []):
+        if d.get("viavel") and abs(float(d.get("meta_pct") or 0.0) - meta_pct) < 1e-4:
+            meta_alvo_rec = float(d["receita_necessaria"])
+            break
+
+    marcos_x = [v for v in (rob_fc, pe_ll, meta_alvo_rec) if v is not None and v > 0]
+    ref_max = max(marcos_x) if marcos_x else 1_500_000.0
+    x_min = max(0.0, (min(marcos_x) * 0.65) if marcos_x else 0.0)
+    x_max = ref_max * 1.18
+
+    xs_set = {x_min + (x_max - x_min) * i / 36.0 for i in range(37)}
+    for anchor in (pe_ll, rob_fc, meta_alvo_rec):
+        if anchor is not None and x_min <= float(anchor) <= x_max:
+            xs_set.add(float(anchor))
+    xs = sorted(xs_set)
+    ys = [_ll_para_rob(x) for x in xs]
+    ys_pos = [max(0.0, y) for y in ys]
+    ys_neg = [min(0.0, y) for y in ys]
+
+    fig = go.Figure()
+    fig.add_trace(
+        go.Scatter(
+            name="Zona de Lucro",
+            x=xs,
+            y=ys_pos,
+            mode="lines",
+            line=dict(width=0),
+            fill="tozeroy",
+            fillcolor=_hex_to_rgba(ACCENT if not dark else MINT, 0.16),
+            hoverinfo="skip",
+        )
+    )
+    fig.add_trace(
+        go.Scatter(
+            name="Zona de Prejuízo",
+            x=xs,
+            y=ys_neg,
+            mode="lines",
+            line=dict(width=0),
+            fill="tozeroy",
+            fillcolor=_hex_to_rgba(DANGER if not dark else DELTA_NEG_DARK, 0.15),
+            hoverinfo="skip",
+        )
+    )
+    fig.add_trace(
+        go.Scatter(
+            name="Lucro Líquido",
+            x=xs,
+            y=ys,
+            mode="lines",
+            line=dict(color=cor_linha, width=2.8),
+            hovertext=[
+                f"ROB: {fmt_moeda_tesouraria(x)}<br>Lucro Líq.: {fmt_moeda_tesouraria(y)}"
+                for x, y in zip(xs, ys)
+            ],
+            hovertemplate="%{hovertext}<extra></extra>",
+        )
+    )
+
+    pontos: List[Tuple[float, float, str, str, str]] = []
+    if pe_ll is not None and x_min <= float(pe_ll) <= x_max:
+        pontos.append((float(pe_ll), _ll_para_rob(float(pe_ll)), "PE Lucro = 0", cor_muted, "bottom right"))
+    pontos.append((rob_fc, _ll_para_rob(rob_fc), f"Forecast<br>{fmt_moeda_compacta(_ll_para_rob(rob_fc), com_prefixo=True)}", cor_linha, "top left"))
+    if meta_alvo_rec is not None and x_min <= meta_alvo_rec <= x_max:
+        y_m = _ll_para_rob(meta_alvo_rec)
+        pontos.append((meta_alvo_rec, y_m, f"Meta {_pct_fmt(meta_pct)}<br>{fmt_moeda_compacta(y_m, com_prefixo=True)}", cor_lucro, "top center"))
+
+    for px, py, plbl, pcor, ppos in pontos:
+        fig.add_trace(
+            go.Scatter(
+                name=plbl.replace("<br>", " "),
+                x=[px],
+                y=[py],
+                mode="markers+text",
+                marker=dict(color=pcor, size=10, line=dict(color=CARD_DARK if dark else CARD, width=1.5)),
+                text=[plbl],
+                textposition=ppos,
+                textfont=dict(color=cor_label, size=10),
+                cliponaxis=False,
+                hovertext=[f"<b>{plbl.replace('<br>', ' ')}</b><br>ROB: {fmt_moeda_tesouraria(px)}<br>Lucro Líq.: {fmt_moeda_tesouraria(py)}"],
+                hovertemplate="%{hovertext}<extra></extra>",
+            )
+        )
+
+    ganho_100k = 100_000.0 * (mc_frac * (1.0 - ir_frac) if modo_ir == "LUCRO_REAL" else (mc_frac - ir_frac))
+    fig.update_layout(height=364, showlegend=False)
+    aplicar_tema_plotly(fig)
+    # Reaplica estilo das áreas e hovertemplate após aplicar_tema_plotly
+    fig.data[0].update(line=dict(width=0), fill="tozeroy", fillcolor=_hex_to_rgba(ACCENT if not dark else MINT, 0.16), hoverinfo="skip")
+    fig.data[1].update(line=dict(width=0), fill="tozeroy", fillcolor=_hex_to_rgba(DANGER if not dark else DELTA_NEG_DARK, 0.15), hoverinfo="skip")
+    fig.data[2].update(line=dict(color=cor_linha, width=2.8), hovertemplate="%{hovertext}<extra></extra>")
+    for tr in fig.data[3:]:
+        tr.update(hovertemplate="%{hovertext}<extra></extra>")
+
+    fig.add_hline(y=0.0, line_dash="dash", line_color=cor_prej, line_width=1.4)
+    fig.add_annotation(
+        x=0.02,
+        y=0.96,
+        xref="paper",
+        yref="paper",
+        align="left",
+        showarrow=False,
+        text=(
+            f"Cada <b>+R$ 100k</b> acima do PE vira "
+            f"<b>+{fmt_moeda_compacta(ganho_100k, com_prefixo=True)}</b> de Lucro Líq."
+        ),
+        font=dict(color=cor_label, size=11),
+        bgcolor=_hex_to_rgba(CARD_DARK if dark else CARD, 0.92),
+        bordercolor=cor_borda,
+        borderwidth=1,
+        borderpad=5,
+    )
+
+    y_min = min(ys)
+    y_max = max(ys)
+    span_y = max(y_max - y_min, 1000.0)
+    fig.update_layout(
+        margin=dict(t=28, b=46, l=64, r=24),
+        xaxis=dict(title="Faturamento Mensal (ROB)", range=[x_min, x_max], tickprefix="R$ "),
+        yaxis=dict(title="Lucro Líquido (R$)", range=[y_min - span_y * 0.18, y_max + span_y * 0.24]),
+    )
+    return fig
+
+
+def construir_fig_ponte_lucro(proj: Dict[str, Any]) -> go.Figure:
+    """Opção 4: Ponte de Variação do Lucro (Média 3M → Forecast) na mesma escala."""
     dark = _theme_type() == "dark"
     cor_total = MINT if dark else FOREST
     cor_inc = MINT_BRIGHT if dark else ACCENT
@@ -683,56 +1231,40 @@ def construir_fig_waterfall_forecast(proj: Dict[str, Any]) -> go.Figure:
     cor_conn = BORDER_DARK if dark else BORDER
     cor_label = CHART_LABEL_DARK if dark else CHART_LABEL_LIGHT
 
-    rob_fc = float(proj.get("rob_fc") or 0.0)
-    rob_3m = float(proj.get("rob_3m") or 0.0)
-    gvar_fc = float(proj.get("gasto_variavel_com_deducoes_fc") or 0.0)
-    gvar_3m = float(proj.get("gasto_variavel_com_deducoes_3m") or 0.0)
-    mc_fc = float(proj.get("mc_fc") or 0.0)
-    mc_3m = float(proj.get("mc_3m") or 0.0)
-    gfix_fc = float(proj.get("gasto_fixo_total_fc") or 0.0)
-    gfix_3m = float(proj.get("gasto_fixo_total_3m") or 0.0)
-    eb_fc = float(proj.get("ebitda_fc") or 0.0)
-    eb_3m = float(proj.get("ebitda_3m") or 0.0)
-    pos_fc = float(proj.get("pos_ebitda_fc") or 0.0)
-    pos_3m = float(proj.get("pos_ebitda_3m") or 0.0)
-    ll_fc = float(proj.get("lucro_liquido_fc") or 0.0)
     ll_3m = float(proj.get("ll_3m") or 0.0)
-
-    def _hv(nome: str, fc_v: float, m3_v: float) -> str:
-        pct_r = (fc_v / rob_fc * 100.0) if abs(rob_fc) > 1e-9 else 0.0
-        return (
-            f"<b>{nome}</b><br>"
-            f"Forecast: {fmt_moeda_tesouraria(fc_v)} ({_pct_fmt(pct_r)} ROB)<br>"
-            f"Média 3M: {fmt_moeda_tesouraria(m3_v)}<br>"
-            f"Δ vs 3M: {_delta_r_fmt(fc_v - m3_v)}"
-        )
+    ll_fc = float(proj.get("lucro_liquido_fc") or 0.0)
+    d_rob = float(proj.get("rob_fc") or 0.0) - float(proj.get("rob_3m") or 0.0)
+    d_gv = float(proj.get("gasto_variavel_com_deducoes_fc") or 0.0) - float(proj.get("gasto_variavel_com_deducoes_3m") or 0.0)
+    d_gf = float(proj.get("gasto_fixo_total_fc") or 0.0) - float(proj.get("gasto_fixo_total_3m") or 0.0)
+    d_pos = float(proj.get("pos_ebitda_fc") or 0.0) - float(proj.get("pos_ebitda_3m") or 0.0)
 
     xs = [
-        "ROB",
+        "Lucro 3M<br>(Média)",
+        "Variação<br>Receita",
         "Gasto<br>Variável",
-        "Margem<br>Contrib.",
         "Gasto<br>Fixo",
-        "EBITDA",
-        "Depr./<br>Fin./IR",
-        "Lucro<br>Líquido",
+        "Depr./Fin.<br>& IR",
+        "Lucro<br>Forecast",
     ]
-    ys = [rob_fc, gvar_fc, 0.0, gfix_fc, 0.0, pos_fc, 0.0]
-    measures = ["absolute", "relative", "total", "relative", "total", "relative", "total"]
-    display_vals = [rob_fc, gvar_fc, mc_fc, gfix_fc, eb_fc, pos_fc, ll_fc]
-    texts = [fmt_moeda_compacta(v, com_prefixo=True) for v in display_vals]
+    ys = [ll_3m, d_rob, d_gv, d_gf, d_pos, 0.0]
+    measures = ["absolute", "relative", "relative", "relative", "relative", "total"]
+    display_vals = [ll_3m, d_rob, d_gv, d_gf, d_pos, ll_fc]
+    texts = [
+        (f"+{fmt_moeda_compacta(v, com_prefixo=True)}" if (i not in (0, 5) and v > 0.005) else fmt_moeda_compacta(v, com_prefixo=True))
+        for i, v in enumerate(display_vals)
+    ]
     hovers = [
-        _hv("Receita Operacional Bruta", rob_fc, rob_3m),
-        _hv("Gasto Variável (incl. Deduções)", gvar_fc, gvar_3m),
-        _hv("Margem de Contribuição", mc_fc, mc_3m),
-        _hv("Gasto Fixo", gfix_fc, gfix_3m),
-        _hv("EBITDA", eb_fc, eb_3m),
-        _hv("Depr. / Res. Fin. / IRPJ-CSLL", pos_fc, pos_3m),
-        _hv("Lucro Líquido", ll_fc, ll_3m),
+        f"<b>Lucro Líquido 3M (Média)</b><br>{fmt_moeda_tesouraria(ll_3m)}",
+        f"<b>Efeito Receita (Δ ROB)</b><br>{_delta_r_fmt(d_rob)}",
+        f"<b>Efeito Gasto Variável</b><br>{_delta_r_fmt(d_gv)}",
+        f"<b>Efeito Gasto Fixo</b><br>{_delta_r_fmt(d_gf)}",
+        f"<b>Efeito Depr./Fin. & IR</b><br>{_delta_r_fmt(d_pos)}",
+        f"<b>Lucro Líquido Forecast</b><br>{fmt_moeda_tesouraria(ll_fc)} (Δ {_delta_r_fmt(ll_fc - ll_3m)})",
     ]
 
     fig = go.Figure(
         go.Waterfall(
-            name="Ponte DRE",
+            name="Ponte do Lucro",
             orientation="v",
             measure=measures,
             x=xs,
@@ -749,31 +1281,81 @@ def construir_fig_waterfall_forecast(proj: Dict[str, Any]) -> go.Figure:
             decreasing=dict(marker=dict(color=cor_dec, line=dict(width=0))),
         )
     )
-    fig.update_layout(
-        title=dict(
-            text="Ponte de Resultado do Mês (ROB → Lucro Líquido)",
-            font=dict(color=MINT if dark else FOREST, size=14),
-        ),
-        height=372,
-        showlegend=False,
-    )
+    fig.update_layout(height=364, showlegend=False)
     aplicar_tema_plotly(fig)
     for tr in fig.data:
         tr.update(hovertemplate="%{hovertext}<extra></extra>")
 
-    # Garante folga vertical para nenhum rótulo outside encostar na borda
-    marcos = [0.0, rob_fc, mc_fc, eb_fc, ll_fc, eb_fc + pos_fc]
-    y_min = min(marcos)
-    y_max = max(marcos)
-    span = max(y_max - y_min, abs(rob_fc), 1.0)
-    low = y_min - span * 0.16 if y_min < 0 else 0.0
-    high = y_max + span * 0.22
+    # Folga explícita acima e abaixo de zero sobre todos os saldos acumulados
+    r1 = ll_3m + d_rob
+    r2 = r1 + d_gv
+    r3 = r2 + d_gf
+    r4 = r3 + d_pos
+    todos = [0.0, ll_3m, r1, r2, r3, r4, ll_fc]
+    y_min, y_max = min(todos), max(todos)
+    span = max(y_max - y_min, abs(ll_3m), 1000.0)
+    fig.add_hline(y=0.0, line_dash="solid", line_color=cor_conn, line_width=1.2)
     fig.update_layout(
-        margin=dict(t=50, b=52, l=54, r=18),
-        yaxis=dict(range=[low, high], showgrid=True),
+        margin=dict(t=38, b=52, l=58, r=18),
+        yaxis=dict(range=[y_min - span * 0.22, y_max + span * 0.24], showgrid=True),
         xaxis=dict(showgrid=False),
     )
     return fig
+
+
+def _render_painel_lentes_forecast(
+    proj: Dict[str, Any],
+    pe: Dict[str, Any],
+    *,
+    dias_uteis_mes: float,
+    aliquota_ir_pct: float,
+    modo_ir: str = "LUCRO_REAL",
+    key_prefix: str = "fc_dre",
+) -> None:
+    """Cabeçalho compacto com st.segmented_control + renderização da lente ativa."""
+    subtitulos = {
+        LENTE_SANKEY: ("Fluxo do Faturamento (ROB → Lucro Líquido)", "Para onde vai cada real da receita projetada."),
+        LENTE_REGUA: ("Régua de Degraus & Metas", "Posição atual frente ao PE e às metas de lucro."),
+        LENTE_SENSIBILIDADE: ("Sensibilidade do Lucro (Alavancagem)", "Impacto no lucro líquido ao variar o faturamento."),
+        LENTE_PONTE: ("Ponte de Variação do Lucro (3M → Forecast)", "O que explicou a diferença do lucro frente à média 3M."),
+    }
+    key_sel = f"{key_prefix}_lente_ativa"
+    if hasattr(st, "segmented_control"):
+        sel_raw = st.segmented_control(
+            "Visão do painel",
+            options=list(LENTES_COCKPIT_FORECAST),
+            default=LENTE_SANKEY,
+            label_visibility="collapsed",
+            key=key_sel,
+        )
+        lente = str(sel_raw) if sel_raw in LENTES_COCKPIT_FORECAST else LENTE_SANKEY
+    else:
+        sel_raw = st.selectbox(
+            "Visão do painel",
+            options=list(LENTES_COCKPIT_FORECAST),
+            index=0,
+            label_visibility="collapsed",
+            key=key_sel,
+        )
+        lente = str(sel_raw) if sel_raw in LENTES_COCKPIT_FORECAST else LENTE_SANKEY
+
+    titulo, sub = subtitulos[lente]
+    st.markdown(
+        f'<div class="ef-dre-section-kicker" style="margin-top:2px;">{html.escape(titulo)}</div>'
+        f'<div class="ef-fc-hero-sub" style="margin-bottom:4px;">{html.escape(sub)}</div>',
+        unsafe_allow_html=True,
+    )
+
+    if lente == LENTE_REGUA:
+        fig = construir_fig_regua_degraus(proj, pe, dias_uteis_mes=dias_uteis_mes)
+    elif lente == LENTE_SENSIBILIDADE:
+        fig = construir_fig_sensibilidade_lucro(proj, pe, aliquota_ir_pct=aliquota_ir_pct, modo_ir=modo_ir)
+    elif lente == LENTE_PONTE:
+        fig = construir_fig_ponte_lucro(proj)
+    else:
+        fig = construir_fig_sankey_forecast(proj)
+
+    st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
 
 
 def construir_scorecard_forecast_html(proj: Dict[str, Any]) -> str:
@@ -1035,12 +1617,18 @@ def _render_cockpit_dre_gerencial(
         with col:
             st.markdown(card_html, unsafe_allow_html=True)
 
-    # Camada 2 — Painel Central 1.25 : 1 (Waterfall + Scorecard 6 linhas)
+    # Camada 2 — Painel Central 1.25 : 1 (4 lentes selecionáveis + Scorecard 6 linhas)
     with ef_card():
         w_col, s_col = st.columns([1.25, 1.0], gap="medium")
         with w_col:
-            fig_wf = construir_fig_waterfall_forecast(proj)
-            st.plotly_chart(fig_wf, use_container_width=True, config={"displayModeBar": False})
+            _render_painel_lentes_forecast(
+                proj,
+                pe,
+                dias_uteis_mes=dias_uteis_mes,
+                aliquota_ir_pct=cfg["aliquota_ir"],
+                modo_ir="LUCRO_REAL",
+                key_prefix=f"fc_dre_{pk}",
+            )
         with s_col:
             st.markdown(
                 '<div class="ef-dre-section-kicker" style="margin-top:4px;">Scorecard Comparativo (Média 3M × Forecast)</div>',
@@ -1376,6 +1964,62 @@ def _render_simulador_fluxo_caixa(
     for col in ("Trimestre (R$)", "Forecast (R$)", "Diferença (R$)"):
         df_show[col] = df_show[col].apply(lambda x: fmt_br(x, precision=2))
     df_show["% ROB (Forecast)"] = df_show["% ROB (Forecast)"].apply(lambda x: _pct_fmt(x * 100.0, casas=2))
+
+    # Alimenta as 4 lentes visuais também no modo Fluxo de Caixa
+    def _val_caixa(conta: str, col: str) -> float:
+        m = df_dre.loc[df_dre["Conta"] == conta, col]
+        return float(m.iloc[0]) if not m.empty else 0.0
+
+    gv_cx_fc = _val_caixa("Gasto variável", "Forecast (R$)")
+    gv_cx_tri = _val_caixa("Gasto variável", "Trimestre (R$)")
+    mc_cx_fc = _val_caixa("Margem de contribuição", "Forecast (R$)")
+    mc_cx_tri = _val_caixa("Margem de contribuição", "Trimestre (R$)")
+    gf_cx_fc = _val_caixa("Gasto fixo", "Forecast (R$)")
+    gf_cx_tri = _val_caixa("Gasto fixo", "Trimestre (R$)")
+    eb_cx_fc = _val_caixa("EBITDA", "Forecast (R$)")
+    eb_cx_tri = _val_caixa("EBITDA", "Trimestre (R$)")
+    ll_cx_tri = _val_caixa("Lucro Líquido", "Trimestre (R$)")
+    mc_pct_cx = (mc_cx_fc / rob_fc * 100.0) if abs(rob_fc) > 1e-9 else 0.0
+    res_fin_cx = rec_fin - desp_fin + juros_fc
+    proj_cx = {
+        "rob_fc": rob_fc,
+        "rob_3m": rob_tri,
+        "gasto_variavel_com_deducoes_fc": gv_cx_fc,
+        "gasto_variavel_com_deducoes_3m": gv_cx_tri,
+        "mc_fc": mc_cx_fc,
+        "mc_3m": mc_cx_tri,
+        "mc_pct_rob": mc_pct_cx,
+        "gasto_fixo_total_fc": gf_cx_fc,
+        "gasto_fixo_total_3m": gf_cx_tri,
+        "ebitda_fc": eb_cx_fc,
+        "ebitda_3m": eb_cx_tri,
+        "depreciacao_fc": -abs(depreciacao),
+        "resultado_financeiro_fc": res_fin_cx,
+        "pos_ebitda_fc": lucro_fc - eb_cx_fc,
+        "pos_ebitda_3m": ll_cx_tri - eb_cx_tri,
+        "lucro_liquido_fc": lucro_fc,
+        "ll_3m": ll_cx_tri,
+        "meta_margem_liquida_pct": meta_pct * 100.0,
+    }
+    pe_cx = calcular_ponto_equilibrio(
+        mc_pct_rob=mc_pct_cx,
+        gasto_fixo=gf_cx_fc,
+        depreciacao=-abs(depreciacao),
+        resultado_financeiro_liquido=res_fin_cx,
+        aliquota_ir_csll_pct=p_ir_csll * 100.0,
+        dias_uteis_mes=dias_uteis_mes,
+        receita_projetada=rob_fc,
+        meta_custom_pct=meta_pct * 100.0,
+    )
+    _render_painel_lentes_forecast(
+        proj_cx,
+        pe_cx,
+        dias_uteis_mes=dias_uteis_mes,
+        aliquota_ir_pct=p_ir_csll * 100.0,
+        modo_ir="CAIXA",
+        key_prefix=f"fc_caixa_{pk}",
+    )
+
     st.dataframe(_estilo_dre(df_show[["Conta", "Trimestre (R$)", "Forecast (R$)", "Diferença (R$)", "% ROB (Forecast)"]]), use_container_width=True, hide_index=True)
 
     if abs(emprestimos_media) > 0.01 or abs(retiradas_media) > 0.01:

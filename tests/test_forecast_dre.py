@@ -74,6 +74,20 @@ class _FakeStForecast:
     def tabs(self, labels: list[str]) -> list[_FakeCtx]:
         return [_FakeCtx() for _ in labels]
 
+    def segmented_control(
+        self,
+        label: str,
+        options: list[Any],
+        default: Any = None,
+        key: str | None = None,
+        **_kw: Any,
+    ) -> Any:
+        if key and key in self._overrides:
+            return self._overrides[key]
+        if label in self._overrides:
+            return self._overrides[label]
+        return default
+
     def selectbox(
         self,
         label: str,
@@ -574,10 +588,49 @@ def test_render_forecast_modos_dre_caixa_fallback_ast_e_sem_azul_plotly(
     assert "Atingimento:" in sc_html
     assert "Markup Geral:" in sc_html
 
-    # Waterfall de 7 barras sem erro e sem azul padrão
-    wf_figs = [f for f in st_dre.charts if any(getattr(t, "type", "") == "waterfall" for t in f.data)]
-    assert len(wf_figs) == 1
-    assert len(wf_figs[0].data[0].x) == 7
+    # Sankey padrão (opção 1) sem erro e com links > 0
+    sk_figs = [f for f in st_dre.charts if any(getattr(t, "type", "") == "sankey" for t in f.data)]
+    assert len(sk_figs) == 1
+    assert all(float(v) > 0 for v in sk_figs[0].data[0].link.value)
+    assert list(fc_page.LENTES_COCKPIT_FORECAST) == [
+        "Fluxo (Sankey)",
+        "Régua de Degraus",
+        "Sensibilidade",
+        "Ponte do Lucro",
+    ]
+
+    # Garante renderização de todas as 4 opções (incluindo fallback quando segmented_control retorna None)
+    for lente_sel, tipo_esperado in (
+        (None, "sankey"),
+        (fc_page.LENTE_REGUA, "bar"),
+        (fc_page.LENTE_SENSIBILIDADE, "scatter"),
+        (fc_page.LENTE_PONTE, "waterfall"),
+    ):
+        st_l = _FakeStForecast({"fc_dre_25-09-2026_lente_ativa": lente_sel})
+        with (
+            patch.object(fc_page, "st", st_l),
+            patch.object(fc_page, "listar_meses_caixa", return_value=[]),
+            patch.object(fc_page, "carregar_lancamentos_caixa", return_value=pd.DataFrame()),
+            patch("ui.components.st", st_l),
+            patch("ui.export_excel.st", st_l),
+        ):
+            fc_page.render_forecast(
+                df_historico=df_hist,
+                df_atual=df_atual,
+                periodo_selecionado="25/09/2026",
+                dt_base=dt_base,
+                fmt_br=_fmt_br,
+                df_ant=df_ant,
+                periodo_anterior="31/08/2026",
+                df_caixa=pd.DataFrame(),
+                loja_selecionada="Toda a Rede",
+                baseline_dre=baseline,
+            )
+        assert not st_l.errors
+        assert any(getattr(t, "type", "") == tipo_esperado for t in st_l.charts[0].data)
+        fig_l_json = st_l.charts[0].to_json().lower()
+        for azul in _PLOTLY_AZUIS:
+            assert azul not in fig_l_json, f"Azul padrão na lente {lente_sel}: {azul}"
 
     # Garante que o simulador DRE usa Venda Total (sem subtrair DESC REQ em duplicidade)
     du_mes_esp = fc_page.dias_uteis_mes_cheio(dt_base) or 22.0
@@ -658,6 +711,89 @@ def test_render_forecast_modos_dre_caixa_fallback_ast_e_sem_azul_plotly(
         )
     assert not st_fb.errors
     assert any("indisponível" in c for c in st_fb.captions)
+
+    # 5. Testes dedicados das 4 lentes visuais (Sankey edge cases, Régua, Sensibilidade, Ponte do Lucro)
+    proj_lucro = {
+        "rob_fc": 1_465_077.17,
+        "rob_3m": 1_624_964.76,
+        "gasto_variavel_com_deducoes_fc": -560_319.75,
+        "gasto_variavel_com_deducoes_3m": -650_320.64,
+        "mc_fc": 904_757.42,
+        "mc_3m": 974_644.12,
+        "mc_pct_rob": 61.75,
+        "gasto_fixo_total_fc": -780_272.87,
+        "gasto_fixo_total_3m": -780_272.87,
+        "ebitda_fc": 124_484.55,
+        "ebitda_3m": 194_371.25,
+        "depreciacao_fc": -11_854.23,
+        "resultado_financeiro_fc": -30_648.30,
+        "pos_ebitda_fc": -70_376.42,
+        "pos_ebitda_3m": -46_729.38,
+        "lucro_liquido_fc": 54_108.13,
+        "ll_3m": 147_641.87,
+        "meta_margem_liquida_pct": 7.4,
+    }
+    pe_lucro = calcular_ponto_equilibrio(
+        mc_pct_rob=proj_lucro["mc_pct_rob"],
+        gasto_fixo=proj_lucro["gasto_fixo_total_fc"],
+        depreciacao=proj_lucro["depreciacao_fc"],
+        resultado_financeiro_liquido=proj_lucro["resultado_financeiro_fc"],
+        aliquota_ir_csll_pct=34.0,
+        dias_uteis_mes=21.8,
+        receita_projetada=proj_lucro["rob_fc"],
+        meta_custom_pct=7.4,
+    )
+
+    for tema in ("light", "dark"):
+        with patch.object(fc_page, "_theme_type", return_value=tema):
+            f_sk = fc_page.construir_fig_sankey_forecast(proj_lucro)
+            f_rg = fc_page.construir_fig_regua_degraus(proj_lucro, pe_lucro, dias_uteis_mes=21.8)
+            f_sn = fc_page.construir_fig_sensibilidade_lucro(proj_lucro, pe_lucro, aliquota_ir_pct=34.0)
+            f_pt = fc_page.construir_fig_ponte_lucro(proj_lucro)
+            for fig in (f_sk, f_rg, f_sn, f_pt):
+                js = fig.to_json().lower()
+                for azul in _PLOTLY_AZUIS:
+                    assert azul not in js, f"Azul padrão ({tema}): {azul}"
+
+    # Sankey edge cases: todos os links > 0 e nós de déficit/prejuízo presentes
+    sk_ll_neg = fc_page.construir_fig_sankey_forecast(
+        {**proj_lucro, "ebitda_fc": 40_000.0, "pos_ebitda_fc": -70_000.0, "lucro_liquido_fc": -30_000.0}
+    )
+    assert all(float(v) > 0 for v in sk_ll_neg.data[0].link.value)
+    assert any("Prejuízo Líquido" in s for s in sk_ll_neg.data[0].node.label)
+
+    sk_eb_neg = fc_page.construir_fig_sankey_forecast(
+        {**proj_lucro, "ebitda_fc": -80_000.0, "gasto_fixo_total_fc": -984_757.42, "lucro_liquido_fc": -150_376.42}
+    )
+    assert all(float(v) > 0 for v in sk_eb_neg.data[0].link.value)
+    assert any("Déficit Operacional" in s for s in sk_eb_neg.data[0].node.label)
+
+    sk_rf_pos = fc_page.construir_fig_sankey_forecast(
+        {**proj_lucro, "ebitda_fc": 100_000.0, "pos_ebitda_fc": 20_000.0, "lucro_liquido_fc": 120_000.0}
+    )
+    assert all(float(v) > 0 for v in sk_rf_pos.data[0].link.value)
+    assert any("Res. Fin. Líq. (+)" in s for s in sk_rf_pos.data[0].node.label)
+
+    sk_zero = fc_page.construir_fig_sankey_forecast({**proj_lucro, "rob_fc": 0.0})
+    assert len(sk_zero.layout.annotations) == 1
+
+    # Ponte do Lucro: fechamento exato <= R$ 0,02
+    fig_ponte = fc_page.construir_fig_ponte_lucro(proj_lucro)
+    ys_ponte = list(fig_ponte.data[0].y)
+    assert abs((ys_ponte[0] + sum(ys_ponte[1:5])) - proj_lucro["lucro_liquido_fc"]) <= 0.02
+
+    # Sensibilidade Lucro Real (34%): passagem exata por (PE Lucro, 0) e inclinação 1-0.34 = 0.66
+    fig_sens = fc_page.construir_fig_sensibilidade_lucro(proj_lucro, pe_lucro, aliquota_ir_pct=34.0)
+    xs_s = list(fig_sens.data[2].x)
+    ys_s = list(fig_sens.data[2].y)
+    pe_x = pe_lucro["pe_lucro_mes"]
+    idx_pe = min(range(len(xs_s)), key=lambda i: abs(xs_s[i] - pe_x))
+    assert abs(xs_s[idx_pe] - pe_x) <= 0.05
+    assert abs(ys_s[idx_pe]) <= 0.05
+    slope_abaixo = (ys_s[idx_pe] - ys_s[0]) / (xs_s[idx_pe] - xs_s[0])
+    slope_acima = (ys_s[-1] - ys_s[idx_pe]) / (xs_s[-1] - xs_s[idx_pe])
+    assert (slope_acima / slope_abaixo) == pytest.approx(0.66, abs=0.01)
+    assert any("+R$ 100k" in str(a.text) for a in fig_sens.layout.annotations)
 
     # 4. Varredura AST conservadora (zero nomes indefinidos)
     builtin_names = set(dir(builtins)) | {"__file__", "__name__", "__doc__", "__package__"}

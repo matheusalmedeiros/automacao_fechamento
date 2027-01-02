@@ -3012,6 +3012,144 @@ def _render_simulador_fluxo_caixa(
     )
 
 
+def construir_fig_tendencia_estatistica_forecast(df_agrupado_mes: pd.DataFrame) -> go.Figure:
+    """Tendência linear OLS e projeção (+2 meses) com fill exclusivo no Realizado pós-tema."""
+    dark = _theme_type() == "dark"
+    y_vendas = [float(v) for v in df_agrupado_mes["Venda Total"].tolist()]
+    x_num = list(range(len(y_vendas)))
+    slope, intercept, _, _, _ = linregress(x_num, y_vendas)
+
+    x_futuro: List[str] = []
+    y_futuro_reg: List[float] = []
+    ultima_data = df_agrupado_mes["Data Fim DT"].iloc[-1]
+    for i in range(1, 3):
+        x_futuro.append((ultima_data + relativedelta(months=i)).strftime("%m/%Y"))
+        y_futuro_reg.append(float(intercept + slope * (len(y_vendas) - 1 + i)))
+
+    x_real = df_agrupado_mes["Mês_Exibicao"].tolist()
+    x_completo = x_real + x_futuro
+    y_tend_real = [float(intercept + slope * i) for i in x_num]
+    y_tendencia = y_tend_real + y_futuro_reg
+
+    # Posiciona rótulo do Realizado longe da linha de regressão para evitar colisão
+    pos_real = [
+        "top center" if y_vendas[i] >= y_tend_real[i] else "bottom center"
+        for i in range(len(y_vendas))
+    ]
+    pos_proj = ["top center", "bottom center"][: len(y_futuro_reg)]
+
+    fig_forecast = go.Figure()
+    fig_forecast.add_trace(
+        go.Scatter(
+            x=x_real,
+            y=y_vendas,
+            mode="lines+markers+text",
+            name="Realizado",
+            line=dict(color=MINT_BRIGHT if dark else FOREST, width=3.0 if dark else 2.5),
+            marker=dict(color=MINT_BRIGHT if dark else FOREST, size=9 if dark else 8),
+            text=[fmt_moeda_compacta(v, com_prefixo=True) for v in y_vendas],
+            textposition=pos_real,
+            cliponaxis=False,
+        )
+    )
+    fig_forecast.add_trace(
+        go.Scatter(
+            x=x_completo,
+            y=y_tendencia,
+            mode="lines",
+            name="Regressão Linear",
+            line=dict(color=BORDER_DARK if dark else MUTED, width=1.8, dash="dash"),
+        )
+    )
+    fig_forecast.add_trace(
+        go.Scatter(
+            x=x_futuro,
+            y=y_futuro_reg,
+            mode="lines+markers+text",
+            name="Projeção",
+            line=dict(color=AMBER, width=2.2, dash="dot"),
+            marker=dict(
+                color=AMBER,
+                size=9,
+                line=dict(color=BG_DARK if dark else CARD, width=1.5),
+            ),
+            text=[fmt_moeda_compacta(v, com_prefixo=True) for v in y_futuro_reg],
+            textposition=pos_proj,
+            cliponaxis=False,
+        )
+    )
+
+    aplicar_tema_plotly(fig_forecast)
+
+    # CRÍTICO: após aplicar_tema_plotly, restringe preenchimento suave SOMENTE ao trace Realizado
+    cor_real = MINT_BRIGHT if dark else FOREST
+    for tr in fig_forecast.data:
+        nome = str(getattr(tr, "name", "") or "")
+        if nome == "Realizado":
+            tr.update(
+                fill="tozeroy",
+                fillgradient=None,
+                fillcolor=_hex_to_rgba(MINT if dark else ACCENT, 0.14),
+                line=dict(color=cor_real, width=3.0 if dark else 2.5),
+                marker=dict(color=cor_real, size=9 if dark else 8),
+                textfont=dict(color=CHART_LABEL_DARK if dark else CHART_LABEL_LIGHT, size=10.5),
+            )
+        elif nome == "Regressão Linear":
+            tr.update(
+                fill="none",
+                fillgradient=None,
+                fillcolor="rgba(0,0,0,0)",
+                mode="lines",
+                line=dict(color=BORDER_DARK if dark else MUTED, width=1.8, dash="dash"),
+            )
+        elif nome == "Projeção":
+            tr.update(
+                fill="none",
+                fillgradient=None,
+                fillcolor="rgba(0,0,0,0)",
+                mode="lines+markers+text",
+                line=dict(color=AMBER, width=2.2, dash="dot"),
+                marker=dict(
+                    color=AMBER,
+                    size=9,
+                    line=dict(color=BG_DARK if dark else CARD, width=1.5),
+                ),
+                textfont=dict(color=AMBER if dark else TEXT, size=10.5),
+            )
+
+    x0_proj = len(y_vendas) - 0.5
+    x1_proj = len(x_completo) - 0.4
+    fig_forecast.add_vrect(
+        x0=x0_proj,
+        x1=x1_proj,
+        fillcolor=_hex_to_rgba(AMBER, 0.10 if dark else 0.08),
+        line_width=0,
+        layer="below",
+    )
+    fig_forecast.add_annotation(
+        x=(x0_proj + x1_proj) / 2.0,
+        y=1.02,
+        xref="x",
+        yref="paper",
+        showarrow=False,
+        text="Projeção (+2m)",
+        font=dict(size=10, color=AMBER if dark else TEXT),
+        align="center",
+    )
+
+    todos_y = [float(v) for v in (y_vendas + y_tendencia) if pd.notna(v)]
+    if todos_y:
+        y_min, y_max = min(todos_y), max(todos_y)
+        y_pad = max((y_max - y_min) * 0.28, abs(y_max) * 0.08, 1.0)
+        fig_forecast.update_yaxes(range=[max(0.0, y_min - y_pad), y_max + y_pad], tickprefix="R$ ")
+    else:
+        fig_forecast.update_yaxes(tickprefix="R$ ")
+    fig_forecast.update_xaxes(range=[-0.65, len(x_completo) - 0.35])
+    fig_forecast.update_layout(margin=dict(l=72, r=72, t=54, b=56))
+    _desativar_spikes_e_hover_unico(fig_forecast)
+    return fig_forecast
+
+
 def render_forecast(
     df_historico: pd.DataFrame,
     df_atual: pd.DataFrame,
@@ -3205,54 +3343,6 @@ def render_forecast(
         st.plotly_chart(fig_meses, width="stretch")
 
         if len(df_agrupado_mes) >= 3:
-            y_vendas = df_agrupado_mes["Venda Total"].tolist()
-            x_num = list(range(len(y_vendas)))
-            slope, intercept, _, _, _ = linregress(x_num, y_vendas)
-
-            x_futuro, y_futuro_reg = [], []
-            ultima_data = df_agrupado_mes["Data Fim DT"].iloc[-1]
-            for i in range(1, 3):
-                x_futuro.append((ultima_data + relativedelta(months=i)).strftime("%m/%Y"))
-                y_futuro_reg.append(intercept + slope * (len(y_vendas) - 1 + i))
-
-            x_completo = df_agrupado_mes["Mês_Exibicao"].tolist() + x_futuro
-            y_tendencia = [intercept + slope * i for i in x_num] + y_futuro_reg
-
-            pos_real = ["top center" if i % 2 == 0 else "bottom center" for i in range(len(y_vendas))]
-            fig_forecast = go.Figure()
-            fig_forecast.add_trace(
-                go.Scatter(
-                    x=df_agrupado_mes["Mês_Exibicao"],
-                    y=y_vendas,
-                    mode="lines+markers+text",
-                    name="Realizado",
-                    line=dict(color=MINT_BRIGHT if dark else FOREST, width=3),
-                    text=[fmt_moeda_compacta(v, com_prefixo=True) for v in y_vendas],
-                    textposition=pos_real,
-                    cliponaxis=False,
-                )
-            )
-            fig_forecast.add_trace(
-                go.Scatter(
-                    x=x_completo,
-                    y=y_tendencia,
-                    mode="lines",
-                    name="Regressão Linear",
-                    line=dict(color=MUTED_DARK if dark else MUTED, width=2, dash="dash"),
-                )
-            )
-            fig_forecast.add_trace(
-                go.Scatter(
-                    x=x_futuro,
-                    y=y_futuro_reg,
-                    mode="markers+text",
-                    name="Projeção",
-                    marker=dict(color=MINT_BRIGHT if dark else ACCENT, size=12),
-                    text=[fmt_moeda_compacta(v, com_prefixo=True) for v in y_futuro_reg],
-                    textposition=["top center", "bottom center"][: len(y_futuro_reg)],
-                    cliponaxis=False,
-                )
-            )
             tip_g2 = _render_tip(
                 "Regressão linear simples (OLS) sobre os meses oficiais com projeção estatística para +2 meses. Diferente do Simulador de DRE, não considera dias úteis nem premissas manuais.",
                 align="left",
@@ -3261,12 +3351,5 @@ def render_forecast(
                 f'<div class="ef-dre-section-kicker" style="margin:6px 0 2px 0;">Tendência Linear &amp; Projeção Estatística (+2 meses) {tip_g2}</div>',
                 unsafe_allow_html=True,
             )
-            aplicar_tema_plotly(fig_forecast)
-            todos_y = [float(v) for v in (y_vendas + y_tendencia) if pd.notna(v)]
-            if todos_y:
-                y_min, y_max = min(todos_y), max(todos_y)
-                y_pad = max((y_max - y_min) * 0.24, abs(y_max) * 0.08, 1.0)
-                fig_forecast.update_yaxes(range=[max(0.0, y_min - y_pad), y_max + y_pad])
-            fig_forecast.update_xaxes(range=[-0.65, len(x_completo) - 0.35])
-            fig_forecast.update_layout(margin=dict(l=72, r=72, t=50, b=56))
+            fig_forecast = construir_fig_tendencia_estatistica_forecast(df_agrupado_mes)
             st.plotly_chart(fig_forecast, width="stretch")

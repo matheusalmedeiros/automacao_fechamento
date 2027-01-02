@@ -912,6 +912,148 @@ def _passos_ac_preenchidos(row: pd.Series) -> bool:
     )
 
 
+_META_AUDITORIAS_ESTRUTURAIS: dict[str, tuple[str, str]] = {
+    "BPV_41497": (
+        "BPV · 41497",
+        "Confere lançamentos na conta 41497 (Boletos/Pagamentos a Verificar) pendentes de classificação.",
+    ),
+    "BPV": (
+        "BPV · 41497",
+        "Confere lançamentos na conta 41497 (Boletos/Pagamentos a Verificar) pendentes de classificação.",
+    ),
+    "ESTORNOS": (
+        "Estornos",
+        "Valida se o grupo sintético de estornos fecha em zero no mês (entradas e saídas compensadas).",
+    ),
+    "IMOBILIZADO": (
+        "Imobilizado",
+        "Sinaliza compras de ativo imobilizado registradas no fluxo de caixa para correta segregação fora do EBITDA.",
+    ),
+    "TRANSFERENCIAS": (
+        "Transferências",
+        "Verifica se as transferências internas entre contas bancárias se anulam (soma líquida igual a zero).",
+    ),
+    "VARIACAO": (
+        "Variação",
+        "Detecta variações relevantes por conta frente ao mês anterior acima dos limiares de auditoria.",
+    ),
+}
+
+
+def _pill_status_auditoria_cls(status: str) -> str:
+    st_u = str(status or "").strip().upper()
+    if st_u == "OK":
+        return "ef-fc-pill is-pos"
+    if st_u == "ALERTA":
+        return "ef-fc-pill is-warn"
+    if st_u == "ERRO":
+        return "ef-fc-pill is-neg"
+    return "ef-dre-badge-muted"
+
+
+def _render_tip_fpna(texto: str, *, align: str = "center", down: bool = True) -> str:
+    esc = html.escape(str(texto or ""), quote=True)
+    classes = ["ef-tip"]
+    if align == "left":
+        classes.append("is-left")
+    elif align == "right":
+        classes.append("is-right")
+    if down:
+        classes.append("is-down")
+    return (
+        f'<span class="{" ".join(classes)}" tabindex="0">'
+        f'<span class="ef-tip-btn" role="img" aria-label="{esc}">?</span>'
+        f'<span class="ef-tip-box" role="tooltip">{esc}</span>'
+        "</span>"
+    )
+
+
+def construir_cards_auditorias_estruturais_html(df_aud: pd.DataFrame) -> list[str]:
+    """Cards executivos (.ef-fc-hero.is-compact) para as 5 auditorias estruturais FP&A."""
+    if df_aud is None or df_aud.empty:
+        return []
+    ordem = {"ERRO": 0, "ALERTA": 1, "INFO": 2, "OK": 3}
+    resumo = (
+        df_aud.assign(_prio=df_aud["status"].map(ordem).fillna(9))
+        .sort_values(["_prio", "regra"])
+        .groupby("regra", as_index=False)
+        .first()
+        .head(5)
+        .reset_index(drop=True)
+    )
+    total = len(resumo)
+    cards_html: list[str] = []
+    for idx, row in resumo.iterrows():
+        regra_raw = str(row.get("regra") or "").strip().upper()
+        status_raw = str(row.get("status") or "").strip().upper() or "INFO"
+        titulo, tip = _META_AUDITORIAS_ESTRUTURAIS.get(
+            regra_raw,
+            (regra_raw.replace("_", " ").title(), "Regra automática de auditoria estrutural sobre o fluxo de caixa."),
+        )
+        val_raw = row.get("valor_ref")
+        val_num = 0.0 if (val_raw is None or pd.isna(val_raw)) else float(val_raw)
+        if status_raw == "OK" and abs(val_num) < 0.005:
+            val_txt = "Sem divergência"
+        else:
+            val_txt = fmt_br(val_num, prefix="R$ ", precision=2)
+        pill_cls = _pill_status_auditoria_cls(status_raw)
+        align = "left" if idx == 0 else ("right" if idx == total - 1 else "center")
+        tip_html = _render_tip_fpna(tip, align=align, down=True)
+        cards_html.append(
+            '<div class="ef-fc-hero is-compact">'
+            f'<div class="ef-fc-hero-label">{html.escape(titulo)} {tip_html}</div>'
+            f'<div class="ef-fc-hero-val">{html.escape(val_txt)}</div>'
+            f'<div><span class="{pill_cls}">{html.escape(status_raw)}</span></div>'
+            "</div>"
+        )
+    return cards_html
+
+
+def construir_tabela_auditorias_estruturais_html(df_aud: pd.DataFrame) -> str:
+    """Tabela HTML executiva (.ef-fc-scorecard) com cabeçalhos e valores PT-BR."""
+    if df_aud is None or df_aud.empty:
+        return ""
+    ordem = {"ERRO": 0, "ALERTA": 1, "INFO": 2, "OK": 3}
+    df_ord = df_aud.assign(_prio=df_aud["status"].map(ordem).fillna(9)).sort_values(["_prio", "regra"])
+    rows_html: list[str] = []
+    for _, row in df_ord.iterrows():
+        regra_raw = str(row.get("regra") or "").strip().upper()
+        status_raw = str(row.get("status") or "").strip().upper() or "INFO"
+        titulo, _ = _META_AUDITORIAS_ESTRUTURAIS.get(
+            regra_raw,
+            (regra_raw.replace("_", " ").title(), ""),
+        )
+        detalhe = str(row.get("detalhe") or "—")
+        val_raw = row.get("valor_ref")
+        val_num = 0.0 if (val_raw is None or pd.isna(val_raw)) else float(val_raw)
+        val_fmt = fmt_br(val_num, prefix="R$ ", precision=2)
+        tr_cls = ' class="is-highlight"' if status_raw in ("ALERTA", "ERRO") else ""
+        pill_cls = _pill_status_auditoria_cls(status_raw)
+        val_cls = "ef-fc-warn" if status_raw == "ALERTA" else ("ef-fc-neg" if status_raw == "ERRO" else "")
+        cls_attr = f" {val_cls}" if val_cls else ""
+        rows_html.append(
+            f"<tr{tr_cls}>"
+            f'<td class="col-left">{html.escape(titulo)}</td>'
+            f'<td style="text-align:center;"><span class="{pill_cls}">{html.escape(status_raw)}</span></td>'
+            f'<td class="col-left">{html.escape(detalhe)}</td>'
+            f'<td style="text-align:right;"><span class="ef-fc-sc-main{cls_attr}">{html.escape(val_fmt)}</span></td>'
+            "</tr>"
+        )
+    return (
+        '<div class="ef-fc-scorecard-wrap">'
+        '<table class="ef-fc-scorecard">'
+        "<thead><tr>"
+        '<th class="col-left">Regra</th>'
+        '<th style="text-align:center;">Status</th>'
+        '<th class="col-left">Detalhe da Auditoria</th>'
+        '<th style="text-align:right;">Valor de Referência</th>'
+        "</tr></thead>"
+        f'<tbody>{"".join(rows_html)}</tbody>'
+        "</table>"
+        "</div>"
+    )
+
+
 def render_aba_conciliacao_fpna():
     """Aba de Conciliação de Regime de Caixa (FP&A) — 3 sub-abas limpas sobre SQLite."""
     st.subheader("Conciliação de Regime de Caixa (FP&A)")
@@ -971,25 +1113,15 @@ def render_aba_conciliacao_fpna():
         if df_aud.empty:
             st.info("Nenhum lançamento encontrado no banco para este mês.")
         else:
-            ordem = {"ERRO": 0, "ALERTA": 1, "INFO": 2, "OK": 3}
-            resumo = (
-                df_aud.assign(_prio=df_aud["status"].map(ordem).fillna(9))
-                .sort_values("_prio")
-                .groupby("regra", as_index=False)
-                .first()
-            )
-            cards = st.columns(len(resumo) if len(resumo) <= 5 else 5)
-            for i, row in resumo.iterrows():
-                with cards[i % len(cards)]:
-                    st.metric(
-                        f"{_status_icon(row['status'])} {row['regra']}",
-                        row["status"],
-                        delta=fmt_br(row["valor_ref"], precision=2) if row["valor_ref"] else None,
-                        delta_color="off",
-                    )
+            cards_html = construir_cards_auditorias_estruturais_html(df_aud)
+            if cards_html:
+                cards_cols = st.columns(len(cards_html), gap="small")
+                for col, c_html in zip(cards_cols, cards_html):
+                    with col:
+                        st.markdown(c_html, unsafe_allow_html=True)
 
             st.markdown("##### Detalhe das auditorias")
-            st.dataframe(df_aud[["regra", "status", "detalhe", "valor_ref"]], width="stretch", hide_index=True)
+            st.markdown(construir_tabela_auditorias_estruturais_html(df_aud), unsafe_allow_html=True)
 
             df_var = df_aud[df_aud["regra"] == "VARIACAO"]
             if not df_var.empty and (df_var["status"] == "ALERTA").any():

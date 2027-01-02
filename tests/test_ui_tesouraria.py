@@ -170,10 +170,10 @@ def test_grafico_14_dias_somente_barras_sem_linha_redundante_e_anotacoes() -> No
     # Rótulos compactos em cada barra
     assert list(fig.data[0].text) == ["+128k", "+36k", "-47k", "-207k"]
 
-    # Fim de semana (sábado 02/01) tem opacidade mais suave que dia útil (terça 29/12)
+    # Dia útil positivo sólido (ACCENT); fim de semana positivo encorpado (>= 0.60, não lavado)
     cores = list(fig.data[0].marker.color)
-    assert "0.90" in cores[0]  # terça útil positiva
-    assert "0.40" in cores[1]  # sábado positivo mais suave
+    assert cores[0].upper() == "#3D906B"  # terça útil positiva sólida
+    assert "61, 144, 107" in cores[1] and "0.68" in cores[1]  # sábado positivo >= 0.60
     assert "0.92" in cores[2]  # segunda negativa
 
     # Até 2 anotações automáticas limpas (1º negativo + pior vale)

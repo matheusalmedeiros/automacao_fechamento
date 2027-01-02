@@ -289,6 +289,22 @@ def test_graficos_balanco_light_dark_lacunas_e_sem_azul() -> None:
             # 3. Composição do Balanço (Balanço em "T" vertical espelhado)
             traces_por_nome = {t.name: t for t in f_cp.data}
             assert traces_por_nome["PL Ajustado"].marker.color != traces_por_nome["Estoques"].marker.color
+            assert traces_por_nome["Clientes / Cartões"].marker.color != traces_por_nome["Estoques"].marker.color
+            assert traces_por_nome["Clientes / Cartões"].marker.color != traces_por_nome["PL Ajustado"].marker.color
+            # Paridade semântica Light ↔ Dark (sem âmbar/marrom em Fornecedores/Empréstimos)
+            cor_forn = str(traces_por_nome["Fornecedores"].marker.color).lower()
+            cor_emp = str(traces_por_nome["Empréstimos (CP + LP)"].marker.color).lower()
+            cor_obrig = str(traces_por_nome["Obrig. Trab. & Trib."].marker.color).lower()
+            assert ("#b91c1c" in cor_forn) or ("185, 28, 28" in cor_forn) or ("185,28,28" in cor_forn), f"Fornecedores fora de DANGER ({tema}): {cor_forn}"
+            assert ("#b91c1c" in cor_emp) or ("185, 28, 28" in cor_emp) or ("185,28,28" in cor_emp), f"Empréstimos fora de DANGER ({tema}): {cor_emp}"
+            assert ("#f0b429" in cor_obrig) or ("240, 180, 41" in cor_obrig) or ("240,180,41" in cor_obrig), f"Obrig fora de AMBER ({tema}): {cor_obrig}"
+            assert "240,180,41" not in cor_forn and "#f0b429" not in cor_forn
+            assert "240,180,41" not in cor_emp and "#f0b429" not in cor_emp
+            # Descasamento em DANGER nos dois temas
+            ann_desc = [a for a in f_cp.layout.annotations if "Descasamento" in str(a.text)]
+            assert len(ann_desc) == 1
+            bd_desc = str(ann_desc[0].bordercolor).lower()
+            assert ("#b91c1c" in bd_desc) or ("185,28,28" in bd_desc) or ("185, 28, 28" in bd_desc), f"Descasamento fora de DANGER ({tema}): {bd_desc}"
             for tr in f_cp.data:
                 if getattr(tr, "type", "") == "bar":
                     assert getattr(tr.marker, "cornerradius", 0) == 0

@@ -127,10 +127,10 @@ def test_graficos_caixa_margens_preservadas_e_zero_azul() -> None:
     df_d = pd.DataFrame([{"Macro_Categoria": "FORNECEDORES", "Valor Abs": 120_000.0}])
     df_e = pd.DataFrame(
         [
-            {"Macro_Categoria": "VENDAS", "Valor (R$)": 500_000.0, "Grupo": "Operacional"},
-            {"Macro_Categoria": "JUROS", "Valor (R$)": 10_000.0, "Grupo": "Abaixo do EBITDA"},
-            {"Macro_Categoria": "APORTE", "Valor (R$)": 20_000.0, "Grupo": "Não operacional"},
-            {"Macro_Categoria": "DEVOLUCOES", "Valor (R$)": 5_000.0, "Grupo": "Ajuste/Estorno"},
+            {"Macro_Categoria": "RECEITA_OPERACIONAL_BRUTA", "Valor (R$)": 500_000.0},
+            {"Macro_Categoria": "DESPESAS_FINANCEIRAS", "Valor (R$)": 10_000.0},
+            {"Macro_Categoria": "EMPRESTIMOS_FINANCIAMENTOS", "Valor (R$)": 20_000.0},
+            {"Macro_Categoria": "DEVOLUCOES", "Valor (R$)": 5_000.0},
         ]
     )
     df_c = pd.DataFrame(
@@ -148,6 +148,17 @@ def test_graficos_caixa_margens_preservadas_e_zero_azul() -> None:
             # Margens customizadas preservadas APÓS aplicar_tema_plotly
             assert int(fe.layout.margin.r) == 125
             assert int(fc.layout.margin.t) == 90
+            # Paridade semântica em Entradas por categoria (nunca verde em empréstimo/devolução)
+            cores_ent = {tr.name: str(tr.marker.color).lower() for tr in fe.data}
+            assert cores_ent["Não operacional"] == theme.AMBER.lower()
+            assert "240, 180, 41" in cores_ent["Abaixo do EBITDA"] or "240,180,41" in cores_ent["Abaixo do EBITDA"]
+            assert "185, 28, 28" in cores_ent["Ajuste/Estorno"] or "185,28,28" in cores_ent["Ajuste/Estorno"]
+            assert "93, 220, 163" not in cores_ent["Não operacional"]
+            assert "61, 144, 107" not in cores_ent["Não operacional"]
+            assert "45, 106, 79" not in cores_ent["Não operacional"]
+            assert "93, 220, 163" not in cores_ent["Ajuste/Estorno"]
+            assert "61, 144, 107" not in cores_ent["Ajuste/Estorno"]
+            assert "45, 106, 79" not in cores_ent["Ajuste/Estorno"]
             for fig in (fd, fe, fc):
                 assert fig.layout.hovermode == "closest"
                 assert fig.layout.xaxis.showspikes is False
@@ -199,3 +210,56 @@ def test_styler_ultimos_8d_e_dashboard_fpa_dark_light() -> None:
         for h in (h1, h2, h3):
             for ban in ("#e8eef5", "#fff3cd", "#f8d7da", "#d9ead3", "#c6efce", "#a9d08e", "#1f2937"):
                 assert ban not in h.lower()
+
+
+def test_auditorias_estruturais_cards_e_scorecard_ptbr() -> None:
+    import dashboard
+
+    df_aud = pd.DataFrame(
+        [
+            {"regra": "BPV_41497", "status": "ALERTA", "detalhe": "Saldo 41497 pendente", "valor_ref": 1858.0},
+            {"regra": "ESTORNOS", "status": "OK", "detalhe": "Sintético soma zero", "valor_ref": 0.0},
+            {"regra": "IMOBILIZADO", "status": "INFO", "detalhe": "Aquisição TI <100%", "valor_ref": 833.33},
+            {"regra": "TRANSFERENCIAS", "status": "ERRO", "detalhe": "Diferença interna", "valor_ref": 155.8},
+            {"regra": "VARIACAO", "status": "OK", "detalhe": "Sem desvios", "valor_ref": 0.0},
+        ]
+    )
+    cards = dashboard.construir_cards_auditorias_estruturais_html(df_aud)
+    assert len(cards) == 5
+    cards_joined = "\n".join(cards)
+    assert "ef-fc-hero is-compact" in cards_joined
+    assert "ef-fc-pill is-warn" in cards_joined
+    assert "ef-fc-pill is-neg" in cards_joined
+    assert "ef-fc-pill is-pos" in cards_joined
+    assert "ef-dre-badge-muted" in cards_joined
+    assert "BPV · 41497" in cards_joined
+    assert "R$ 1.858,00" in cards_joined
+    assert "Sem divergência" in cards_joined
+    for emoji in ("✅", "⚠️", "ℹ️", "❌"):
+        assert emoji not in cards_joined
+
+    tabela = dashboard.construir_tabela_auditorias_estruturais_html(df_aud)
+    assert 'class="ef-fc-scorecard"' in tabela
+    assert "Valor de Referência" in tabela
+    assert "Detalhe da Auditoria" in tabela
+    assert "valor_ref" not in tabela
+    assert "R$ 1.858,00" in tabela
+    assert "R$ 833,33" in tabela
+    assert "R$ 155,80" in tabela
+    assert "R$ 0,00" in tabela
+    assert "&lt;100%" in tabela
+    assert 'class="is-highlight"' in tabela
+    assert "ef-fc-pill is-warn" in tabela
+
+    # Confirma ausência de st.metric em render_aba_conciliacao_fpna
+    dash_src = (RAIZ / "dashboard.py").read_text(encoding="utf-8")
+    bloco_fpna = dash_src.split("def render_aba_conciliacao_fpna():", 1)[1].split("\ndef ", 1)[0]
+    assert "st.metric(" not in bloco_fpna
+    assert 'st.dataframe(df_aud[["regra"' not in bloco_fpna
+
+    # _agrupar_entradas marca cauda como Grupo="Outros"
+    df_many = pd.DataFrame(
+        [{"Macro_Categoria": f"CAT_{i}", "Valor (R$)": float(100 - i)} for i in range(15)]
+    )
+    ag = caixa_page._agrupar_entradas(df_many, top_n=12)
+    assert ag.loc[ag["Macro_Categoria"] == "Outros", "Grupo"].iloc[0] == "Outros"

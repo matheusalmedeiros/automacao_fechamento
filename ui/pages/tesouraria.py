@@ -406,16 +406,17 @@ def construir_grafico_previsao(df_prev: pd.DataFrame, *, dias: int = 14) -> go.F
     fds_flags = list(df_prev["eh_fds"]) if "eh_fds" in df_prev.columns else [_eh_fim_de_semana(d) for d in datas_iso]
 
     dark = _theme_type() == "dark"
-    cor_pos_base = MINT if dark else ACCENT
     cor_neg_base = DANGER
     cor_label = CHART_LABEL_DARK if dark else CHART_LABEL_LIGHT
-    cor_hline = AMBER if dark else DANGER
+    cor_hline = hex_to_rgba(DANGER, 0.85) if dark else DANGER
     cores: List[str] = []
     for v, fds in zip(vals, fds_flags):
         if v < 0:
             cores.append(hex_to_rgba(cor_neg_base, 0.45 if fds else 0.92))
+        elif dark:
+            cores.append(hex_to_rgba(MINT, 0.55 if fds else 0.90))
         else:
-            cores.append(hex_to_rgba(cor_pos_base, 0.40 if fds else 0.90))
+            cores.append(hex_to_rgba(ACCENT, 0.68) if fds else ACCENT)
 
     neg_indices = [i for i, v in enumerate(vals) if v < 0]
     if modo_30:
@@ -500,7 +501,7 @@ def construir_grafico_previsao(df_prev: pd.DataFrame, *, dias: int = 14) -> go.F
         ann_crit_bg = hex_to_rgba(DANGER, 0.22 if dark else 0.12)
         ann_crit_bd = hex_to_rgba(DANGER, 0.50) if dark else DANGER
 
-        ann_warn_arrow = AMBER if dark else DANGER
+        ann_warn_arrow = AMBER
         ann_warn_fg = AMBER if dark else TEXT
         ann_warn_bg = hex_to_rgba(AMBER, 0.15 if dark else 0.18)
         ann_warn_bd = hex_to_rgba(AMBER, 0.42) if dark else AMBER

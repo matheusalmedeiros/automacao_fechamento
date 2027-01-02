@@ -21,6 +21,7 @@ from ui.export_excel import download_excel_button
 from ui.pages.tesouraria import fmt_mes_curto, fmt_moeda_compacta, fmt_moeda_tesouraria
 from ui.theme import (
     ACCENT,
+    AMBER,
     BG_DARK,
     BORDER,
     BORDER_DARK,
@@ -1151,7 +1152,8 @@ def construir_fig_composicao_balanco(
     cor_card = CARD_DARK if dark else CARD
     cor_borda = BORDER_DARK if dark else BORDER
     cor_muted = MUTED_DARK if dark else MUTED
-    cor_neg = DELTA_NEG_DARK if dark else DANGER
+    cor_neg = DANGER
+    cor_pl_neg_txt = DELTA_NEG_DARK if dark else DANGER
     cor_pos = MINT if dark else ACCENT
 
     comp_lbl = competencia_label or _fmt_comp_br(str(row.get("competencia") or ""))
@@ -1175,20 +1177,21 @@ def construir_fig_composicao_balanco(
     pl_pos = max(0.0, pl_aj)
 
     # Ordem topo → base (liquidez no Ativo; exigibilidade no Passivo + PL)
+    # Paridade semântica estrita Light ↔ Dark: mesma família de cor nos dois temas
     blocos_ativo = [
-        ("Disponibilidades", "Disponib.", disp, MINT_BRIGHT if dark else MINT, cor_dark_txt),
+        ("Disponibilidades", "Disponib.", disp, MINT_BRIGHT if dark else MINT, BG_DARK if dark else TEXT),
         ("Clientes / Cartões", "Clientes/Cartões", rec, _hex_to_rgba(MINT, 0.65) if dark else _hex_to_rgba(ACCENT, 0.72), BG_DARK if dark else CARD),
-        ("Estoques", "Estoques", est, ACCENT if dark else FOREST, CARD),
-        ("Créditos Tributários", "Créd. Trib.", cred_trib, _hex_to_rgba(MINT, 0.40), cor_dark_txt),
+        ("Estoques", "Estoques", est, ACCENT if dark else FOREST, TEXT_DARK if dark else CARD),
+        ("Créditos Tributários", "Créd. Trib.", cred_trib, MINT_SOFT_DARK if dark else MINT_SOFT, cor_dark_txt),
         ("Outros AC", "Outros AC", outros_ac, _hex_to_rgba(cor_muted, 0.45), cor_dark_txt),
-        ("Imobilizado / ANC", "Imobilizado/ANC", anc, BORDER_DARK if dark else _hex_to_rgba(FOREST, 0.52), CARD),
+        ("Imobilizado / ANC", "Imobilizado/ANC", anc, _hex_to_rgba(MUTED_DARK, 0.45) if dark else _hex_to_rgba(MUTED, 0.58), TEXT_DARK if dark else CARD),
     ]
     blocos_pass = [
-        ("Fornecedores", "Fornecedores", forn, DELTA_NEG_DARK if dark else _hex_to_rgba(DANGER, 0.85), BG_DARK if dark else CARD),
-        ("Obrig. Trab. & Trib.", "Obrig. Trab./Trib.", obrig_tt, _hex_to_rgba(DELTA_NEG_DARK, 0.65), cor_dark_txt),
-        ("Empréstimos (CP + LP)", "Empréstimos", emp_tot, _hex_to_rgba(DANGER if not dark else DELTA_NEG_DARK, 0.48), cor_dark_txt),
-        ("Credores / Outros Pass.", "Credores/Outros", outros_pass, _hex_to_rgba(cor_muted, 0.50), cor_dark_txt),
-        ("PL Ajustado", "PL Ajustado", pl_pos, MINT_BRIGHT if dark else ACCENT, BG_DARK if dark else CARD),
+        ("Fornecedores", "Fornecedores", forn, _hex_to_rgba(DANGER, 0.88) if dark else DANGER, TEXT_DARK if dark else CARD),
+        ("Obrig. Trab. & Trib.", "Obrig. Trab./Trib.", obrig_tt, _hex_to_rgba(AMBER, 0.85 if dark else 0.78), BG_DARK if dark else TEXT),
+        ("Empréstimos (CP + LP)", "Empréstimos", emp_tot, _hex_to_rgba(DANGER, 0.48 if dark else 0.50), TEXT_DARK if dark else TEXT),
+        ("Credores / Outros Pass.", "Credores/Outros", outros_pass, BORDER_DARK if dark else _hex_to_rgba(MUTED, 0.45), cor_dark_txt),
+        ("PL Ajustado", "PL Ajustado", pl_pos, MINT if dark else ACCENT, BG_DARK if dark else CARD),
     ]
 
     soma_at = sum(v for _, _, v, _, _ in blocos_ativo)
@@ -1366,7 +1369,10 @@ def construir_fig_composicao_balanco(
             x1=x_pp - bar_w / 2.0 - 0.08,
             y0=min(y_ac_cut, y_pc_cut),
             y1=max(y_ac_cut, y_pc_cut),
-            fillcolor=_hex_to_rgba(DANGER if ccl < 0 else MINT, 0.14 if dark else 0.12),
+            fillcolor=_hex_to_rgba(
+                DANGER if ccl < 0 else MINT,
+                (0.24 if ccl < 0 else 0.14) if dark else 0.12,
+            ),
             line_width=0,
             layer="below",
         )
@@ -1399,9 +1405,9 @@ def construir_fig_composicao_balanco(
         yref="y",
         text=pill_txt,
         showarrow=False,
-        font=dict(color=cor_ponte, size=9),
-        bgcolor=_hex_to_rgba(cor_card, 0.94),
-        bordercolor=cor_ponte,
+        font=dict(color=TEXT_DARK if (dark and ccl < 0) else cor_ponte, size=9),
+        bgcolor=_hex_to_rgba(DANGER, 0.24) if (dark and ccl < 0) else _hex_to_rgba(cor_card, 0.94),
+        bordercolor=_hex_to_rgba(DANGER, 0.70) if (dark and ccl < 0) else cor_ponte,
         borderwidth=1,
         borderpad=3,
         align="center",
@@ -1429,7 +1435,7 @@ def construir_fig_composicao_balanco(
             yref="paper",
             showarrow=False,
             text=f"Atenção: PL Ajustado negativo ({fmt_moeda_tesouraria(pl_aj)}) — omitido da barra empilhada.",
-            font=dict(color=cor_neg, size=9.5),
+            font=dict(color=cor_pl_neg_txt, size=9.5),
         )
 
     fig.update_layout(

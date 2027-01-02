@@ -1183,3 +1183,36 @@ def test_tooltips_forecast_cobertura_css_e_escape(tmp_path: Path) -> None:
     # Zero hex literal em ui/pages/forecast.py
     fc_src = (RAIZ / "ui" / "pages" / "forecast.py").read_text(encoding="utf-8")
     assert not re.findall(r"#[0-9A-Fa-f]{6}\b", fc_src), "Hex literal encontrado em ui/pages/forecast.py"
+
+
+def test_tendencia_estatistica_forecast_fill_exclusivo_e_vrect() -> None:
+    df_mes = pd.DataFrame(
+        [
+            {"Mês_Exibicao": "09/2026", "Data Fim DT": pd.Timestamp("2026-09-30"), "Venda Total": 1_350_000.0},
+            {"Mês_Exibicao": "10/2026", "Data Fim DT": pd.Timestamp("2026-10-31"), "Venda Total": 1_450_000.0},
+            {"Mês_Exibicao": "11/2026", "Data Fim DT": pd.Timestamp("2026-11-30"), "Venda Total": 1_520_000.0},
+            {"Mês_Exibicao": "12/2026", "Data Fim DT": pd.Timestamp("2026-12-31"), "Venda Total": 1_590_000.0},
+        ]
+    )
+    for tema in ("light", "dark"):
+        with patch.object(fc_page, "_theme_type", return_value=tema):
+            fig = fc_page.construir_fig_tendencia_estatistica_forecast(df_mes)
+        por_nome = {t.name: t for t in fig.data}
+        assert set(por_nome) == {"Realizado", "Regressão Linear", "Projeção"}
+        assert por_nome["Realizado"].fill == "tozeroy"
+        fg_real = getattr(por_nome["Realizado"], "fillgradient", None)
+        assert fg_real is None or getattr(fg_real, "type", None) in (None, "none")
+        for nome_sem_fill in ("Regressão Linear", "Projeção"):
+            tr = por_nome[nome_sem_fill]
+            assert tr.fill in (None, "none"), f"{nome_sem_fill} com fill inesperado ({tema}): {tr.fill}"
+            fg = getattr(tr, "fillgradient", None)
+            assert fg is None or getattr(fg, "type", None) in (None, "none")
+        assert fig.layout.yaxis.tickprefix == "R$ "
+        assert fig.layout.hovermode == "closest"
+        assert fig.layout.xaxis.showspikes is False
+        assert fig.layout.yaxis.showspikes is False
+        assert any(s.type == "rect" for s in fig.layout.shapes)
+        assert any("Projeção (+2m)" in str(a.text) for a in fig.layout.annotations)
+        js = fig.to_json().lower()
+        for azul in ("#2563eb", "#636efa", "#1f77b4", "#3b82f6"):
+            assert azul not in js, f"Azul Plotly em tendência estatística ({tema}): {azul}"

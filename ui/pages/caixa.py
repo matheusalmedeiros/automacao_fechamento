@@ -13,12 +13,12 @@ from ui.export_excel import download_excel_button
 from ui.theme import (
     ACCENT,
     AMBER,
+    BORDER_DARK,
     DANGER,
     FOREST,
     MINT,
     MINT_BRIGHT,
     MUTED,
-    MUTED_DARK,
     _theme_type,
     aplicar_tema_plotly,
     hex_to_rgba,
@@ -64,10 +64,11 @@ def construir_fig_entradas_caixa(df_ent: pd.DataFrame, fmt_br: Callable):
         text=df_plot_e["Valor (R$)"].apply(lambda x: fmt_br(x, prefix="R$ ", precision=2)),
         title="",
         color_discrete_map={
-            "Operacional": MINT_BRIGHT if dark else FOREST,
-            "Abaixo do EBITDA": AMBER,
-            "Não operacional": MINT if dark else ACCENT,
-            "Ajuste/Estorno": MUTED_DARK if dark else MUTED,
+            "Operacional": MINT if dark else FOREST,
+            "Não operacional": AMBER,
+            "Abaixo do EBITDA": hex_to_rgba(AMBER, 0.65 if dark else 0.68),
+            "Ajuste/Estorno": hex_to_rgba(DANGER, 0.85 if dark else 0.82),
+            "Outros": BORDER_DARK if dark else MUTED,
         },
     )
     fig_ent.update_traces(textposition="outside", cliponaxis=False)
@@ -150,7 +151,7 @@ def _agrupar_entradas(df_ent: pd.DataFrame, top_n: int = TOP_N_ENTRADAS) -> pd.D
         return df
     head = df.iloc[:top_n]
     tail_sum = float(df.iloc[top_n:]["Valor (R$)"].sum())
-    outros = pd.DataFrame([{"Macro_Categoria": "Outros", "Valor (R$)": tail_sum, "Grupo": "Operacional"}])
+    outros = pd.DataFrame([{"Macro_Categoria": "Outros", "Valor (R$)": tail_sum, "Grupo": "Outros"}])
     return pd.concat([head[["Macro_Categoria", "Valor (R$)", "Grupo"]], outros], ignore_index=True)
 
 

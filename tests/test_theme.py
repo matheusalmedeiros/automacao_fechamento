@@ -293,3 +293,94 @@ st.write(json.dumps({{
         assert d_light2["grid"] == theme.BORDER
         assert not wlist, f"Warnings inesperados: {[str(w.message) for w in wlist]}"
 
+
+def test_feriados_calendario_ambar_e_barra_filtros_compacta() -> None:
+    import json
+    from streamlit.testing.v1 import AppTest
+    from ui import filters_panel
+
+    theme_src = (RAIZ / "ui" / "theme.py").read_text(encoding="utf-8")
+
+    # 1. Feriados em AMBER (#F0B429) com alto contraste escuro e sem DANGER
+    bloco_hol_l = theme_src.split("  .ef-cal-cell.day-holiday {{", 1)[1].split("}}", 1)[0]
+    assert "background: {AMBER} !important;" in bloco_hol_l
+    assert "color: {TEXT} !important;" in bloco_hol_l
+    assert "{DANGER}" not in bloco_hol_l
+
+    bloco_hol_d = theme_src.split('html[data-ef-theme="dark"] .ef-cal-cell.day-holiday {{', 1)[1].split("}}", 1)[0]
+    assert "background: {AMBER} !important;" in bloco_hol_d
+    assert "color: {BG_DARK} !important;" in bloco_hol_d
+    assert "{DANGER}" not in bloco_hol_d
+
+    bloco_sw_l = theme_src.split("  .ef-cal-swatch.hol {{", 1)[1].split("}}", 1)[0]
+    assert "background: {AMBER};" in bloco_sw_l and "{DANGER}" not in bloco_sw_l
+    bloco_sw_d = theme_src.split('html[data-ef-theme="dark"] .ef-cal-swatch.hol {{', 1)[1].split("}}", 1)[0]
+    assert "background: {AMBER};" in bloco_sw_d and "{DANGER}" not in bloco_sw_d
+
+    bloco_fac_l = theme_src.split("  .ef-cal-cell.day-facultativo {{", 1)[1].split("}}", 1)[0]
+    assert "1px solid {AMBER}" in bloco_fac_l and "rgba(240, 180, 41, 0.20)" in bloco_fac_l
+
+    # Sem bolinha amarela sobre fundo âmbar sólido em feriados
+    cal_src = (RAIZ / "ui" / "hub_calendar.py").read_text(encoding="utf-8")
+    assert 'class="ef-cal-holiday-dot"' not in cal_src
+    assert 'class="ef-cal-holiday-dot facultativo"' in cal_src
+
+    # 2. Barra compacta e CTA Filtros em destaque (Light FOREST/ACCENT, Dark MINT/BG_DARK/MINT_BRIGHT)
+    assert ".ef-filter-bar-compact-mark" in theme_src
+    bloco_cta_l = theme_src.split(
+        '[data-testid="stHorizontalBlock"]:has(.ef-filter-bar-compact-mark) [data-testid="stPopover"] button {{', 1
+    )[1].split("}}", 1)[0]
+    assert "background: {FOREST} !important;" in bloco_cta_l
+    assert "color: {CARD} !important;" in bloco_cta_l
+    bloco_cta_d = theme_src.split(
+        'html[data-ef-theme="dark"] [data-testid="stHorizontalBlock"]:has(.ef-filter-bar-compact-mark) [data-testid="stPopover"] button {{', 1
+    )[1].split("}}", 1)[0]
+    assert "background: {MINT} !important;" in bloco_cta_d
+    assert "color: {BG_DARK} !important;" in bloco_cta_d
+    assert "background: {MINT_BRIGHT} !important;" in theme_src
+
+    # HTML da barra compacta com escape seguro
+    html_bar = filters_panel.construir_barra_filtros_compacta_html(
+        "Visão Operacional", 'Loja <A> & "B"', "31/12/2026", "30/11/2026"
+    )
+    assert "ef-filter-bar-compact-mark" in html_bar
+    assert "Unidade:" in html_bar and "Base:" in html_bar and "Comp.:" in html_bar
+    assert "Loja &lt;A&gt; &amp; &quot;B&quot;" in html_bar
+
+    # 3. AppTest validando popover + reatividade dos 3 filtros em modo compacto
+    script = f"""
+import sys, json
+sys.path.insert(0, {str(RAIZ)!r})
+import pandas as pd
+import streamlit as st
+from ui.filters_panel import render_topbar_filters
+
+df_g = pd.DataFrame([
+    {{"Nome da Loja": "Centro", "Data inicial": "01/11/2026", "Data Fim": "30/11/2026", "Qtde Dias Uteis": 21.0, "Venda Total": 100.0}},
+    {{"Nome da Loja": "Centro", "Data inicial": "01/12/2026", "Data Fim": "31/12/2026", "Qtde Dias Uteis": 22.0, "Venda Total": 120.0}},
+    {{"Nome da Loja": "Sul", "Data inicial": "01/11/2026", "Data Fim": "30/11/2026", "Qtde Dias Uteis": 21.0, "Venda Total": 80.0}},
+    {{"Nome da Loja": "Sul", "Data inicial": "01/12/2026", "Data Fim": "31/12/2026", "Qtde Dias Uteis": 22.0, "Venda Total": 90.0}},
+])
+f = render_topbar_filters(df_g, pagina_label="Visão Operacional", exibir_topbar=True, compacto=True, pagina_key="operacional")
+st.write(json.dumps({{
+    "loja": f["loja_selecionada"],
+    "per": f["periodo_selecionado"],
+    "ant": f["periodo_anterior"],
+}}))
+"""
+    at = AppTest.from_string(script, default_timeout=20).run()
+    assert not at.exception
+    md_init = "\n".join(str(m.value) for m in at.markdown)
+    assert "Unidade:" in md_init and "Toda a Rede" in md_init
+    assert "Base:" in md_init and "31/12/2026" in md_init
+    assert "Comp.:" in md_init and "30/11/2026" in md_init
+
+    at.selectbox(key="ef_filtro_loja").set_value("Sul").run()
+    assert not at.exception
+    md_sul = "\n".join(str(m.value) for m in at.markdown)
+    assert "Sul" in md_sul
+    payload = json.loads(at.markdown[-1].value)
+    assert payload["loja"] == "Sul"
+    assert payload["per"] == "31/12/2026"
+    assert payload["ant"] == "30/11/2026"
+

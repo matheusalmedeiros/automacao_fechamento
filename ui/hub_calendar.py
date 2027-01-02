@@ -646,7 +646,6 @@ def render_calendario_comercial(ctx: Any) -> None:
             if eh_feriado:
                 safe_nome = html_mod.escape(nome_fer, quote=True)
                 title_attr = f' title="{safe_nome}" data-feriado="{safe_nome}"'
-                dot = '<span class="ef-cal-holiday-dot" aria-hidden="true"></span>'
             elif nome_fac:
                 safe_fac = html_mod.escape(nome_fac, quote=True)
                 title_attr = f' title="{safe_fac}" data-feriado="{safe_fac}"'

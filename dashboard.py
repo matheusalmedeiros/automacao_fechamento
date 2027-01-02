@@ -1994,6 +1994,8 @@ else:
             df_geral,
             pagina_label=pagina_label,
             exibir_topbar=(pagina not in ("caixa", "fpna", "tesouraria", "dre")),
+            compacto=(pagina in ("operacional", "forecast")),
+            pagina_key=pagina,
         )
 
     with st.sidebar:

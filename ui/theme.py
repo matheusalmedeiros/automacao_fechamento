@@ -930,6 +930,136 @@ def inject_styles() -> None:
     color: var(--ef-text) !important;
   }}
 
+  /* Barra compacta de filtros em 1 linha (Visão Operacional & Simulador / Forecast) */
+  .ef-filter-bar-compact-mark {{
+    display: none !important;
+  }}
+  [data-testid="stHorizontalBlock"]:has(.ef-filter-bar-compact-mark) {{
+    align-items: center !important;
+    background: var(--ef-card);
+    border: 1px solid var(--ef-border);
+    border-radius: var(--ef-radius-lg);
+    padding: var(--ef-space-1) var(--ef-space-2);
+    margin: 0 0 var(--ef-space-2) 0;
+    box-shadow: 0 1px 0 rgba(45, 106, 79, 0.06);
+    gap: var(--ef-space-1) !important;
+  }}
+  html[data-ef-theme="dark"] [data-testid="stHorizontalBlock"]:has(.ef-filter-bar-compact-mark) {{
+    background: {SIDEBAR_BG_DARK};
+    border-color: rgba(78, 107, 92, 0.45);
+  }}
+  [data-testid="stHorizontalBlock"]:has(.ef-filter-bar-compact-mark) [data-testid="stMarkdownContainer"],
+  [data-testid="stHorizontalBlock"]:has(.ef-filter-bar-compact-mark) [data-testid="stMarkdownContainer"] p {{
+    margin: 0 !important;
+    padding: 0 !important;
+  }}
+  .ef-filter-compact-left {{
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--ef-space-1);
+    line-height: 1.25;
+  }}
+  .ef-filter-compact-title {{
+    font-size: var(--ef-text-md);
+    font-weight: 700;
+    color: var(--ef-label);
+    letter-spacing: -0.01em;
+    margin-right: var(--ef-space-0);
+    white-space: nowrap;
+  }}
+  .ef-filter-ctx-chip {{
+    display: inline-flex;
+    align-items: center;
+    gap: var(--ef-space-0);
+    padding: var(--ef-space-0) var(--ef-space-1);
+    border-radius: var(--ef-radius-pill);
+    background: var(--ef-bg);
+    border: 1px solid var(--ef-border);
+    color: var(--ef-text);
+    font-size: var(--ef-text-xs);
+    white-space: nowrap;
+    line-height: 1.3;
+  }}
+  .ef-filter-ctx-chip.is-primary {{
+    background: var(--ef-mint-soft);
+    border-color: var(--ef-border);
+    color: {FOREST};
+  }}
+  .ef-filter-ctx-lbl {{
+    color: var(--ef-muted);
+    font-weight: 600;
+  }}
+  .ef-filter-ctx-val {{
+    color: var(--ef-text);
+    font-weight: 700;
+  }}
+  .ef-filter-ctx-chip.is-primary .ef-filter-ctx-val {{
+    color: {FOREST};
+  }}
+  html[data-ef-theme="dark"] .ef-filter-ctx-chip {{
+    background: {CARD_DARK};
+    border-color: {BORDER_DARK};
+    color: {TEXT_DARK};
+  }}
+  html[data-ef-theme="dark"] .ef-filter-ctx-chip.is-primary {{
+    background: {MINT_SOFT_DARK};
+    border-color: rgba(93, 220, 163, 0.35);
+    color: {MINT};
+  }}
+  html[data-ef-theme="dark"] .ef-filter-ctx-chip.is-primary .ef-filter-ctx-val {{
+    color: {MINT};
+  }}
+  html[data-ef-theme="dark"] .ef-filter-ctx-lbl {{
+    color: {MUTED_DARK};
+  }}
+  html[data-ef-theme="dark"] .ef-filter-ctx-val {{
+    color: {TEXT_DARK};
+  }}
+  /* Destaque exclusivo do CTA ⚙ Filtros na barra compacta (sem alterar o Hub) */
+  [data-testid="stHorizontalBlock"]:has(.ef-filter-bar-compact-mark) [data-testid="stPopover"] button {{
+    background: {FOREST} !important;
+    border: 1px solid {FOREST} !important;
+    color: {CARD} !important;
+    -webkit-text-fill-color: {CARD} !important;
+    font-weight: 700 !important;
+    border-radius: var(--ef-radius-md) !important;
+    min-height: 40px !important;
+    box-shadow: 0 6px 18px rgba(26, 51, 46, 0.05) !important;
+    transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  }}
+  [data-testid="stHorizontalBlock"]:has(.ef-filter-bar-compact-mark) [data-testid="stPopover"] button *,
+  [data-testid="stHorizontalBlock"]:has(.ef-filter-bar-compact-mark) [data-testid="stPopover"] button svg {{
+    color: {CARD} !important;
+    -webkit-text-fill-color: {CARD} !important;
+    fill: {CARD} !important;
+    stroke: {CARD} !important;
+  }}
+  [data-testid="stHorizontalBlock"]:has(.ef-filter-bar-compact-mark) [data-testid="stPopover"] button:hover {{
+    background: {ACCENT} !important;
+    border-color: {ACCENT} !important;
+  }}
+  html[data-ef-theme="dark"] [data-testid="stHorizontalBlock"]:has(.ef-filter-bar-compact-mark) [data-testid="stPopover"] button {{
+    background: {MINT} !important;
+    border-color: {MINT} !important;
+    color: {BG_DARK} !important;
+    -webkit-text-fill-color: {BG_DARK} !important;
+    font-weight: 700 !important;
+    border-radius: var(--ef-radius-md) !important;
+    min-height: 40px !important;
+  }}
+  html[data-ef-theme="dark"] [data-testid="stHorizontalBlock"]:has(.ef-filter-bar-compact-mark) [data-testid="stPopover"] button *,
+  html[data-ef-theme="dark"] [data-testid="stHorizontalBlock"]:has(.ef-filter-bar-compact-mark) [data-testid="stPopover"] button svg {{
+    color: {BG_DARK} !important;
+    -webkit-text-fill-color: {BG_DARK} !important;
+    fill: {BG_DARK} !important;
+    stroke: {BG_DARK} !important;
+  }}
+  html[data-ef-theme="dark"] [data-testid="stHorizontalBlock"]:has(.ef-filter-bar-compact-mark) [data-testid="stPopover"] button:hover {{
+    background: {MINT_BRIGHT} !important;
+    border-color: {MINT_BRIGHT} !important;
+  }}
+
   .ef-sticky-keys {{
     background: var(--ef-card);
     border: 1px solid var(--ef-border);
@@ -1567,17 +1697,17 @@ def inject_styles() -> None:
     opacity: 0.85;
   }}
 
-  /* 4. Feriado (0,0) — DANGER da Paleta 6 em TODOS os meses */
+  /* 4. Feriado (0,0) — AMBER oficial da Paleta 6 em TODOS os meses (igual Gasto Fixo do Sankey) */
   .ef-cal-cell.day-holiday {{
     position: relative;
-    background: {DANGER} !important;
-    border: 2px solid {DANGER} !important;
-    color: {CARD} !important;
+    background: {AMBER} !important;
+    border: 2px solid {AMBER} !important;
+    color: {TEXT} !important;
     font-weight: 700;
   }}
   .ef-cal-cell.day-holiday .ef-cal-day,
   .ef-cal-cell.day-holiday .ef-cal-peso {{
-    color: {CARD} !important;
+    color: {TEXT} !important;
     font-weight: 700;
     opacity: 1;
   }}
@@ -1586,15 +1716,15 @@ def inject_styles() -> None:
     letter-spacing: 0.01em;
   }}
 
-  /* Ponto facultativo (Carnaval peso 1,0): AMBER da Paleta 6 com contraste seguro no Light */
+  /* Ponto facultativo (Carnaval peso 1,0): AMBER translúcido com contraste seguro no Light */
   .ef-cal-cell.day-facultativo {{
     position: relative;
-    border: 2px dashed {AMBER} !important;
-    background: rgba(240, 180, 41, 0.18);
+    border: 1px solid {AMBER} !important;
+    background: rgba(240, 180, 41, 0.20);
     color: {TEXT};
   }}
   html[data-ef-theme="dark"] .ef-cal-cell.day-facultativo {{
-    border: 2px dashed {AMBER} !important;
+    border: 1px solid {AMBER} !important;
     background: rgba(240, 180, 41, 0.16);
     color: {AMBER};
   }}
@@ -1650,9 +1780,13 @@ def inject_styles() -> None:
     color: {MUTED_DARK};
   }}
   html[data-ef-theme="dark"] .ef-cal-cell.day-holiday {{
-    background: rgba(185, 28, 28, 0.85) !important;
-    border-color: {DANGER} !important;
-    color: {TEXT_DARK} !important;
+    background: {AMBER} !important;
+    border-color: {AMBER} !important;
+    color: {BG_DARK} !important;
+  }}
+  html[data-ef-theme="dark"] .ef-cal-cell.day-holiday .ef-cal-day,
+  html[data-ef-theme="dark"] .ef-cal-cell.day-holiday .ef-cal-peso {{
+    color: {BG_DARK} !important;
   }}
 
   .ef-cal-cell[data-feriado]:hover::after {{
@@ -1709,8 +1843,8 @@ def inject_styles() -> None:
     border: 1px solid {BORDER};
   }}
   .ef-cal-swatch.hol {{
-    background: {DANGER};
-    border: 1px solid {DANGER};
+    background: {AMBER};
+    border: 1px solid {AMBER};
   }}
   html[data-ef-theme="dark"] .ef-cal-swatch.work {{
     background: {ACCENT};
@@ -1725,8 +1859,8 @@ def inject_styles() -> None:
     border-color: rgba(78, 107, 92, 0.55);
   }}
   html[data-ef-theme="dark"] .ef-cal-swatch.hol {{
-    background: rgba(185, 28, 28, 0.85);
-    border-color: {DANGER};
+    background: {AMBER};
+    border-color: {AMBER};
   }}
   .ef-cal-meta {{
     margin: var(--ef-space-0) 0 var(--ef-space-1) 0;

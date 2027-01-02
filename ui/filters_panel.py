@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import html
+import re
 from typing import Any, Callable, Dict, List
 
 import pandas as pd
@@ -337,16 +338,77 @@ def render_filtros_seletores_compactos(df_geral: pd.DataFrame) -> Dict[str, Any]
     return _montar_filtros_dict(df_geral, loja_selecionada, periodo_selecionado, periodo_anterior)
 
 
+def construir_barra_filtros_compacta_html(
+    pagina_label: str,
+    loja: str,
+    periodo: str,
+    periodo_ant: str = "",
+) -> str:
+    """HTML em 1 linha com título + 3 chips legíveis (Unidade / Base / Comp.)."""
+    title_html = (
+        f'<span class="ef-filter-compact-title">{html.escape(pagina_label)}</span>'
+        if pagina_label
+        else ""
+    )
+    loja_s = html.escape(loja or "—")
+    per_s = html.escape(periodo or "—")
+    ant_s = html.escape(periodo_ant or "—")
+    return (
+        '<div class="ef-filter-bar-compact-mark"></div>'
+        '<div class="ef-filter-compact-left">'
+        f"{title_html}"
+        f'<span class="ef-filter-ctx-chip is-primary"><span class="ef-filter-ctx-lbl">Unidade:</span> <span class="ef-filter-ctx-val">{loja_s}</span></span>'
+        f'<span class="ef-filter-ctx-chip"><span class="ef-filter-ctx-lbl">Base:</span> <span class="ef-filter-ctx-val">{per_s}</span></span>'
+        f'<span class="ef-filter-ctx-chip"><span class="ef-filter-ctx-lbl">Comp.:</span> <span class="ef-filter-ctx-val">{ant_s}</span></span>'
+        "</div>"
+    )
+
+
+def _popover_filtros_destaque(label: str, *, key: str):
+    """Popover CTA destacado para os filtros globais com fallbacks seguros."""
+    pop_fn = getattr(st, "popover", None)
+    if callable(pop_fn):
+        try:
+            return pop_fn(
+                label,
+                type="primary",
+                width="stretch",
+                key=key,
+                help="Alterar unidade, período base e período de comparação.",
+            )
+        except TypeError:
+            try:
+                return pop_fn(label, width="stretch")
+            except TypeError:
+                try:
+                    return pop_fn(label)
+                except Exception:
+                    pass
+    return st.expander(label, expanded=False)
+
+
+def _render_compact_header_columns():
+    try:
+        return st.columns([6.0, 1.35], gap="small", vertical_alignment="center")
+    except TypeError:
+        return st.columns([6.0, 1.35], gap="small")
+
+
 def render_topbar_filters(
     df_geral: pd.DataFrame,
     pagina_label: str = "",
     exibir_topbar: bool = True,
+    *,
+    compacto: bool = False,
+    pagina_key: str = "",
 ) -> Dict[str, Any]:
     """
     Barra superior fixa no main: loja | período | comparação | auditoria | chip.
     Valores espelhados em ef_persist_* para sobreviver a frames sem topbar.
     Quando ``exibir_topbar=False`` (abas de Caixa/FP&A), oculta os filtros FCERTA
     preservando o estado salvo nos espelhos e exibe uma barra de contexto da Rede.
+    Quando ``compacto=True`` (Visão Operacional / Forecast), renderiza em 1 linha
+    com chips de contexto e botão ``⚙ Filtros`` destacado (st.popover).
     """
     global _DF_GERAL_REF
     _DF_GERAL_REF = df_geral
@@ -370,6 +432,24 @@ def render_topbar_filters(
         if opcoes_periodos and periodo_anterior not in opcoes_periodos:
             periodo_anterior = default_ant
         render_context_bar(pagina_label, "Rede Consolidada (Conta Azul)", "Regime de Caixa")
+    elif compacto:
+        ctx_prev = resolver_contexto_filtros(df_geral)
+        c_info, c_pop = _render_compact_header_columns()
+        with c_info:
+            st.markdown(
+                construir_barra_filtros_compacta_html(
+                    pagina_label,
+                    ctx_prev["loja_selecionada"],
+                    ctx_prev["periodo_selecionado"],
+                    ctx_prev["periodo_anterior"],
+                ),
+                unsafe_allow_html=True,
+            )
+        safe_key = re.sub(r"[^a-z0-9_]+", "_", (pagina_key or pagina_label or "page").lower()).strip("_") or "page"
+        with c_pop:
+            with _popover_filtros_destaque("⚙ Filtros", key=f"ef_filtros_popover_{safe_key}"):
+                filtros_res = render_filtros_seletores_compactos(df_geral)
+        return filtros_res
     else:
         _hydrate_widget_from_persist(KEY_LOJA, PERSIST_LOJA, default_loja, opcoes_loja)
 

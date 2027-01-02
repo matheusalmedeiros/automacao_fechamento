@@ -780,6 +780,7 @@ def test_render_calendario_comercial_meses_passado_atual_e_futuro(
     if ym_alvo in ((2026, 12), (2027, 1)):
         assert "day-holiday" in junto
         assert ">Feriado<" in junto
+        assert 'class="ef-cal-holiday-dot"' not in junto
 
 
 def test_render_hub_completo_sem_excecoes() -> None:
